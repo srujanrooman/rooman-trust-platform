@@ -4,7 +4,7 @@ import { useAuth } from '../services/auth'
 /** Navigation mirrors the Step 11 UI spec. Items hidden here are a UX hint only; the server enforces permissions. */
 export const NAV_ITEMS = [
   { to: '/', label: 'Dashboard' },
-  { to: '/vendors', label: 'Vendors' },
+  { to: '/vendors', label: 'Vendors', permission: 'vendor.read' },
   { to: '/contracts', label: 'Contracts' },
   { to: '/forms', label: 'Forms' },
   { to: '/vault', label: 'Vault' },

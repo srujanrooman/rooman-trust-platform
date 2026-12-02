@@ -14,6 +14,10 @@ x-backend-env: &backend-env
   TRUST_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
   TRUST_S3_BUCKET_QUARANTINE: ${TRUST_S3_BUCKET_QUARANTINE:-trust-quarantine}
   TRUST_S3_BUCKET_RELEASED: ${TRUST_S3_BUCKET_RELEASED:-trust-released}
+  TRUST_MAILER_BACKEND: file  # dev only: mails are written to ./data/dev-mailbox (never sent)
+  TRUST_MAILER_FILE_DIR: /mailbox
+  TRUST_APP_BASE_URL: http://127.0.0.1:5173
+  TRUST_HASH_PEPPER: ${TRUST_HASH_PEPPER:-change-me-local-pepper}
 
 services:
   postgres:
@@ -93,6 +97,7 @@ services:
     build: { context: ., dockerfile: infrastructure/docker/backend.Dockerfile }
     command: ["uvicorn", "trust.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
     environment: *backend-env
+    volumes: ["./data/dev-mailbox:/mailbox"]
     ports: ["127.0.0.1:8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
