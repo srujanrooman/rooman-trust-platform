@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test'
 
-test('application shell loads and reaches the API', async ({ page }) => {
+test('anonymous visitors are sent to sign-in and cannot see the application shell', async ({
+  page,
+}) => {
   await page.goto('/')
-  await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible()
-  await expect(page.getByText(/rooman-trust-api v/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: /Sign in to Rooman Trust/ })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Primary' })).toHaveCount(0)
 })

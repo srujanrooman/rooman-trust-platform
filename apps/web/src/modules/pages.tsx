@@ -1,20 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getMeta } from '../services/api'
 
-export function LoginPage() {
-  return (
-    <div className="mx-auto mt-24 max-w-sm rounded border bg-white p-6">
-      <h1 className="mb-2 text-xl font-semibold">Sign in to Rooman Trust</h1>
-      <p className="mb-4 text-sm text-slate-600">
-        Placeholder. Standalone and Rooman federated sign-in are implemented in Step 13.
-      </p>
-      <button type="button" disabled className="w-full rounded bg-slate-300 px-4 py-2">
-        Sign in (not available yet)
-      </button>
-    </div>
-  )
-}
-
 export function DashboardPage() {
   const meta = useQuery({ queryKey: ['meta'], queryFn: getMeta })
   return (

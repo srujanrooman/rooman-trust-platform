@@ -1,14 +1,26 @@
 /**
- * API communication layer. Authentication integration point: `getAccessToken` is a stub until
- * Step 13 wires OIDC. The tenant is derived server-side from the token, never chosen here.
+ * API communication layer.
+ *
+ * Security model: the short-lived access token lives ONLY in memory (never localStorage); the
+ * long-lived refresh credential is an httpOnly SameSite=Strict cookie the browser sends to
+ * /api/v1/auth/*. The tenant is derived server-side from the token and is never chosen here.
  */
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000'
 
-let getAccessToken: () => string | null = () => null
+let accessToken: string | null = null
+let onSessionLost: () => void = () => undefined
 
-export function setAccessTokenProvider(provider: () => string | null): void {
-  getAccessToken = provider
+export function setAccessToken(token: string | null): void {
+  accessToken = token
+}
+
+export function getAccessToken(): string | null {
+  return accessToken
+}
+
+export function setSessionLostHandler(handler: () => void): void {
+  onSessionLost = handler
 }
 
 export class ApiError extends Error {
@@ -25,28 +37,85 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export interface SessionResponse {
+  access_token: string
+  expires_in: number
+  tenant_id: string
+  organizations: { tenant_id: string; name: string; slug: string }[]
+}
+
+async function toError(response: Response): Promise<ApiError> {
+  const correlationId = response.headers.get('X-Correlation-Id') ?? undefined
+  let title = response.statusText
+  let code: string | undefined
+  try {
+    const problem = (await response.json()) as {
+      title?: string
+      detail?: string | { msg?: string }[]
+      code?: string
+    }
+    const detail = typeof problem.detail === 'string' ? problem.detail : undefined
+    title = detail ?? problem.title ?? title
+    code = problem.code
+  } catch {
+    /* non-JSON error body */
+  }
+  return new ApiError(response.status, title, code, correlationId)
+}
+
+let refreshing: Promise<boolean> | null = null
+
+/** Single-flight refresh so concurrent 401s trigger exactly one rotation. */
+export function refreshSession(): Promise<boolean> {
+  refreshing ??= (async () => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { Accept: 'application/json' },
+      })
+      if (!response.ok) {
+        accessToken = null
+        return false
+      }
+      accessToken = ((await response.json()) as SessionResponse).access_token
+      return true
+    } catch {
+      accessToken = null
+      return false
+    } finally {
+      refreshing = null
+    }
+  })()
+  return refreshing
+}
+
+async function send(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
-  const token = getAccessToken()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers })
-  const correlationId = response.headers.get('X-Correlation-Id') ?? undefined
-  if (!response.ok) {
-    let title = response.statusText
-    let code: string | undefined
-    try {
-      const problem = (await response.json()) as { title?: string; detail?: string; code?: string }
-      title = problem.title ?? problem.detail ?? title
-      code = problem.code
-    } catch {
-      /* non-JSON error body */
-    }
-    throw new ApiError(response.status, title, code, correlationId)
+  if (init.body !== undefined && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json')
   }
+  if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
+  return fetch(`${API_BASE_URL}${path}`, { ...init, headers, credentials: 'include' })
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response = await send(path, init)
+  if (response.status === 401 && accessToken !== null && !path.startsWith('/api/v1/auth/')) {
+    if (await refreshSession()) {
+      response = await send(path, init)
+    } else {
+      onSessionLost()
+    }
+  }
+  if (!response.ok) throw await toError(response)
+  if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
+
+export const postJson = <T>(path: string, body?: unknown): Promise<T> =>
+  apiFetch<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
 export interface Meta {
   service: string
