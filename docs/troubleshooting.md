@@ -13,4 +13,4 @@
 | Web shows "API unreachable" | API not running or CORS origin mismatch | Start API; set `TRUST_CORS_ORIGINS` to the web origin |
 | `npm ci` fails with lockfile mismatch | Edited package.json without installing | Run `npm install` and commit the lockfile |
 | Worker `--check` fails | RabbitMQ not healthy yet | Wait for `rabbitmq (healthy)`; check credentials |
-| `pip install` fails with `No such file or directory` on a `botocore` data file (Windows) | Path exceeds 260 characters | Clone to a short path (e.g. `C:\devooman-trust-platform`) or enable Windows long paths |
+| `pip install` fails with `No such file or directory` on a `botocore` data file (Windows) | Path exceeds 260 characters | Clone to a short path (e.g. `C:/dev/rooman-trust-platform`) or enable Windows long paths |
