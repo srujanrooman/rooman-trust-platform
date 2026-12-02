@@ -18,6 +18,7 @@ from trust.api.app import create_app
 from trust.platform.identity.mailer import CapturingMailer
 from trust.platform.identity.oidc import StaticJwksProvider
 from trust.shared.settings import Settings
+from trust.shared.storage import InMemoryObjectStore
 
 PASSWORD = "correct-horse-battery-42"
 ROOMAN_ISSUER = "https://idp.rooman.test"
@@ -38,8 +39,15 @@ class Account:
 
 
 class Api:
-    def __init__(self, client: TestClient, mailer: CapturingMailer, idp_key: Any) -> None:
+    def __init__(
+        self,
+        client: TestClient,
+        mailer: CapturingMailer,
+        idp_key: Any,
+        objects: InMemoryObjectStore,
+    ) -> None:
         self.client = client
+        self.objects = objects
         self.mailer = mailer
         self.idp_key = idp_key
 
@@ -73,7 +81,8 @@ class Api:
         assert r.status_code == 200, r.text
         body = r.json()
         me = (client or self.client).get(
-            "/api/v1/auth/me", headers={"Authorization": f"Bearer {body['access_token']}"}
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {body['access_token']}"},
         )
         return Account(email, pw, body["access_token"], body["tenant_id"], me.json()["user"]["id"])
 
@@ -103,7 +112,8 @@ class Api:
         )
         assert r.status_code == 200, r.text
         me = c.get(
-            "/api/v1/auth/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"}
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {r.json()['access_token']}"},
         )
         return Account(
             email,
@@ -151,11 +161,13 @@ def api(databases) -> Iterator[Api]:  # type: ignore[no-untyped-def]
         app_base_url="http://localhost:5173",
     )
     mailer = CapturingMailer()
+    objects = InMemoryObjectStore()
     app = create_app(
         settings,
         mailer=mailer,
         jwks_provider=StaticJwksProvider({ROOMAN_ISSUER: idp_key.public_key()}),
         engine=databases.app,
+        objects=objects,
     )
     with TestClient(app) as client:
-        yield Api(client, mailer, idp_key)
+        yield Api(client, mailer, idp_key, objects)

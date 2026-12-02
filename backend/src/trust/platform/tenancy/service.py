@@ -149,8 +149,21 @@ def _invitation_status(inv: Invitation) -> str:
 
 
 def create_invitation(
-    ctx: PlatformContext, actor: Principal, email: str, role_keys: list[str]
+    ctx: PlatformContext,
+    actor: Principal,
+    email: str,
+    role_keys: list[str],
+    vendor_id: uuid.UUID | None = None,
 ) -> InvitationView:
+    """`vendor_id` marks an external vendor invitation: the role is fixed to external_vendor
+    (low-privilege, vendor-scoped), so the usual escalation subset check is not applied."""
+    if vendor_id is not None and role_keys != ["external_vendor"]:
+        raise ValidationFailed("vendor invitations carry exactly the external_vendor role")
+    if vendor_id is None and "external_vendor" in role_keys:
+        # external_vendor is only meaningful bound to a vendor record (vendor-scoped access).
+        raise ValidationFailed(
+            "the external_vendor role can only be granted via a vendor invitation"
+        )
     email = identity.normalize_email(email)
     if not role_keys:
         raise ValidationFailed("at least one role is required")
@@ -158,7 +171,7 @@ def create_invitation(
     with tenant_session(actor.tenant_id, ctx.engine, actor.user_id) as s:
         roles = _system_roles(s, role_keys)
         granted = _role_permissions(s, [r.id for r in roles.values()])
-        if not can_grant(actor.permissions, granted):
+        if vendor_id is None and not can_grant(actor.permissions, granted):
             raise Forbidden("cannot invite with a role that exceeds your own permissions")
         already = s.execute(
             select(Membership.id)
@@ -173,6 +186,7 @@ def create_invitation(
             role_keys=sorted(role_keys),
             token_hash=sha256_hex(secret),
             invited_by=actor.user_id,
+            vendor_id=vendor_id,
             expires_at=_now() + timedelta(seconds=ctx.settings.invitation_ttl_seconds),
         )
         s.add(inv)
@@ -189,7 +203,10 @@ def create_invitation(
             resource_id=inv.id,
             outcome="success",
             correlation_id=actor.correlation_id,
-            metadata={"roles": sorted(role_keys)},
+            metadata={
+                "roles": sorted(role_keys),
+                "vendor_id": str(vendor_id) if vendor_id else None,
+            },
         )
         view = InvitationView(inv.id, email, inv.role_keys, inv.expires_at, "pending")
         org = tenant.name if tenant else "an organization"
@@ -306,11 +323,16 @@ def accept_invitation(
                 Membership.tenant_id == tenant_id, Membership.user_id == user.id
             )
         ).scalar_one_or_none()
+        kind = "external" if inv.vendor_id else "internal"
         if member is None:
-            member = Membership(tenant_id=tenant_id, user_id=user.id)
+            member = Membership(
+                tenant_id=tenant_id, user_id=user.id, user_kind=kind, vendor_id=inv.vendor_id
+            )
             s.add(member)
         else:
             member.status = "active"
+            member.user_kind = kind
+            member.vendor_id = inv.vendor_id
         s.flush()
         roles = _system_roles(s, list(inv.role_keys))
         s.query(MembershipRole).filter(MembershipRole.membership_id == member.id).delete()
@@ -327,6 +349,7 @@ def accept_invitation(
             resource_id=inv.id,
             outcome="success",
             correlation_id=correlation_id,
+            metadata={"vendor_id": str(inv.vendor_id) if inv.vendor_id else None},
         )
     return identity._start_session_for(  # noqa: SLF001 - same bounded context
         ctx, user_id, tenant_id, "oidc" if ext else "password", correlation_id
@@ -413,6 +436,10 @@ def set_member_roles(
         raise ValidationFailed("at least one role is required")
     with tenant_session(actor.tenant_id, ctx.engine, actor.user_id) as s:
         target = _target_member(s, membership_id)
+        if (target.user_kind == "external") != (role_keys == ["external_vendor"]):
+            raise ValidationFailed(
+                "external vendor users keep the external_vendor role only; internal members cannot receive it"
+            )
         new_roles = _system_roles(s, role_keys)
         held = _held_roles(s, target.id)
         needed = _role_permissions(s, [r.id for r in new_roles.values()] + [r.id for r in held])
@@ -477,3 +504,26 @@ def set_member_status(
         )
         s.flush()
         return _member_views(s, target.id)[0]
+
+
+def update_tenant_settings(
+    ctx: PlatformContext, actor: Principal, vendor_four_eyes: bool
+) -> dict[str, bool]:
+    with tenant_session(actor.tenant_id, ctx.engine, actor.user_id) as s:
+        tenant = s.get(Tenant, actor.tenant_id)
+        if tenant is None:
+            raise NotFound("organization not found")
+        before = tenant.vendor_four_eyes
+        tenant.vendor_four_eyes = vendor_four_eyes
+        record_tenant_event(
+            s,
+            tenant_id=actor.tenant_id,
+            actor_id=actor.user_id,
+            action="tenant.settings_changed",
+            resource_kind="tenant",
+            resource_id=actor.tenant_id,
+            outcome="success",
+            correlation_id=actor.correlation_id,
+            metadata={"vendor_four_eyes": {"before": before, "after": vendor_four_eyes}},
+        )
+        return {"vendor_four_eyes": vendor_four_eyes}

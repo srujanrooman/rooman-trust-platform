@@ -33,7 +33,7 @@ def _audit(session, tid: uuid.UUID) -> None:  # type: ignore[no-untyped-def]
 
 def test_migration_applied_and_runtime_role_is_unprivileged(databases) -> None:  # type: ignore[no-untyped-def]
     with databases.owner.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0002"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
         role = c.execute(
             text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname='trust_app'")
         ).one()
@@ -81,7 +81,10 @@ def test_no_tenant_context_returns_no_rows(databases) -> None:  # type: ignore[n
 
 def test_cannot_write_rows_for_another_tenant(databases) -> None:  # type: ignore[no-untyped-def]
     a, b = _make_tenant(databases), _make_tenant(databases)
-    with pytest.raises((DBAPIError, ProgrammingError)), tenant_session(a, databases.app) as s:
+    with (
+        pytest.raises((DBAPIError, ProgrammingError)),
+        tenant_session(a, databases.app) as s,
+    ):
         _audit(s, b)  # WITH CHECK must reject
 
 
@@ -115,7 +118,13 @@ def test_audit_event_is_append_only_for_runtime_role(databases) -> None:  # type
     a = _make_tenant(databases)
     with tenant_session(a, databases.app) as s:
         _audit(s, a)
-    with pytest.raises((DBAPIError, ProgrammingError)), tenant_session(a, databases.app) as s:
+    with (
+        pytest.raises((DBAPIError, ProgrammingError)),
+        tenant_session(a, databases.app) as s,
+    ):
         s.execute(text("UPDATE audit_event SET action='tampered'"))
-    with pytest.raises((DBAPIError, ProgrammingError)), tenant_session(a, databases.app) as s:
+    with (
+        pytest.raises((DBAPIError, ProgrammingError)),
+        tenant_session(a, databases.app) as s,
+    ):
         s.execute(text("DELETE FROM audit_event"))

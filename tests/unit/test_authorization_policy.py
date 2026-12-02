@@ -78,3 +78,8 @@ def test_password_policy() -> None:
     with pytest.raises(ValidationFailed):
         validate_password_policy("short", "a@b.co", 12)
     validate_password_policy("a-long-enough-passphrase", "a@b.co", 12)
+
+
+def test_vendor_approval_is_human_only() -> None:
+    with pytest.raises(Forbidden):
+        authorize(_p({"vendor.approve"}, kind="ai"), "vendor.approve")

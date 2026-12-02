@@ -14,6 +14,7 @@ from sqlalchemy.engine import Engine
 
 from trust import __version__
 from trust.api.health import router as health_router
+from trust.modules.vendors.router import router as vendors_router
 from trust.platform.administration.router import router as admin_router
 from trust.platform.audit.router import router as audit_router
 from trust.platform.context import PlatformContext, build_context
@@ -24,6 +25,7 @@ from trust.platform.tenancy.router import router as tenancy_router
 from trust.shared.errors import DomainError
 from trust.shared.logging import configure_logging
 from trust.shared.settings import Settings, get_settings
+from trust.shared.storage import ObjectStorePort
 
 log = logging.getLogger("trust.api")
 
@@ -36,11 +38,12 @@ def create_app(
     mailer: Mailer | None = None,
     jwks_provider: JwksProvider | None = None,
     engine: Engine | None = None,
+    objects: ObjectStorePort | None = None,
 ) -> FastAPI:
     s = settings or get_settings()
     configure_logging()
     ctx: PlatformContext = build_context(
-        s, engine=engine, mailer=mailer, jwks_provider=jwks_provider
+        s, engine=engine, mailer=mailer, jwks_provider=jwks_provider, objects=objects
     )
 
     @asynccontextmanager
@@ -77,7 +80,9 @@ def create_app(
         correlation_id = request.headers.get("X-Correlation-Id") or uuid.uuid4().hex
         request.state.correlation_id = correlation_id
         length = request.headers.get("content-length")
-        if length and length.isdigit() and int(length) > s.max_request_bytes:
+        is_upload = request.method == "POST" and request.url.path.endswith("/documents")
+        limit = s.max_upload_bytes + 65_536 if is_upload else s.max_request_bytes
+        if length and length.isdigit() and int(length) > limit:
             response: Response = JSONResponse(
                 {"type": "about:blank", "title": "Payload too large", "status": 413},
                 status_code=413,
@@ -120,4 +125,5 @@ def create_app(
     app.include_router(tenancy_router)
     app.include_router(audit_router)
     app.include_router(admin_router)
+    app.include_router(vendors_router)
     return app

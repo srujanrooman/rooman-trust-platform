@@ -67,6 +67,11 @@ class Settings(BaseSettings):
     mailer_file_dir: str = "data/dev-mailbox"
     app_base_url: str = "http://localhost:5173"
 
+    # --- Vendor onboarding (Step 14) ---
+    max_upload_bytes: int = 10_485_760
+    # Keyed hash for tax-id duplicate detection. Production must set a real secret.
+    hash_pepper: SecretStr = Field(default=SecretStr("change-me-local-pepper"))
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
@@ -85,6 +90,7 @@ class Settings(BaseSettings):
                 self.migration_database_url.get_secret_value(),
                 self.rabbitmq_url.get_secret_value(),
                 self.s3_secret_key.get_secret_value(),
+                self.hash_pepper.get_secret_value(),
             ]
             if any(_PLACEHOLDER_MARKER in s for s in secrets):
                 raise ValueError("production refuses placeholder ('change-me') credentials")

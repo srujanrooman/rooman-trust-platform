@@ -5,7 +5,14 @@ from trust.shared.logging import REDACTED, JsonFormatter, redact, redact_text
 
 
 def test_sensitive_keys_are_redacted_recursively() -> None:
-    out = redact({"user": "a", "password": "x", "nested": {"api_key": "k", "ok": 1}, "tax_id": "9"})
+    out = redact(
+        {
+            "user": "a",
+            "password": "x",
+            "nested": {"api_key": "k", "ok": 1},
+            "tax_id": "9",
+        }
+    )
     assert out["password"] == REDACTED
     assert out["nested"]["api_key"] == REDACTED
     assert out["tax_id"] == REDACTED

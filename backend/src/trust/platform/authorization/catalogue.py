@@ -20,6 +20,8 @@ PERMISSIONS: dict[str, str] = {
     "vendor.verify": "Verify vendor onboarding items",
     "vendor.approve": "Approve or reject vendors",
     "vendor.document.upload": "Upload vendor documents",
+    "vendor.submit": "Submit own vendor onboarding (external vendor user)",
+    "vendor.profile.update": "Update own vendor profile (external vendor user)",
     "contract.read": "Read contracts",
     "contract.create": "Create contracts",
     "contract.edit": "Edit contracts",
@@ -109,7 +111,14 @@ ROLES: dict[str, tuple[str, list[str]]] = {
     ),
     "external_vendor": (
         "External Vendor",
-        ["vendor.document.upload", "form.submit", "workflow.task.complete"],
+        [
+            "vendor.read",
+            "vendor.document.upload",
+            "vendor.submit",
+            "vendor.profile.update",
+            "form.submit",
+            "workflow.task.complete",
+        ],
     ),
 }
 

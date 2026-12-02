@@ -75,6 +75,7 @@ def test_docs_disabled_in_production() -> None:
         jwt_private_key_pem=_pem(),
         require_email_verification=True,
         cookie_secure=True,
+        hash_pepper="real-pepper-value",
     )
     c = TestClient(create_app(prod))
     assert c.get("/docs").status_code == 404

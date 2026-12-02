@@ -32,6 +32,10 @@ class StatusIn(BaseModel):
     status: str
 
 
+class SettingsIn(BaseModel):
+    vendor_four_eyes: bool
+
+
 def _member(m: service.MemberView) -> dict[str, Any]:
     return {
         "membership_id": str(m.membership_id),
@@ -60,7 +64,20 @@ def current_tenant(request: Request, p: Principal = Depends(get_principal)) -> d
         t = s.get(Tenant, p.tenant_id)
         if t is None:
             raise NotFound("organization not found")
-        return {"id": str(t.id), "name": t.name, "slug": t.slug, "status": t.status}
+        return {
+            "id": str(t.id),
+            "name": t.name,
+            "slug": t.slug,
+            "status": t.status,
+            "vendor_four_eyes": t.vendor_four_eyes,
+        }
+
+
+@router.put("/tenants/current/settings")
+def update_settings(
+    body: SettingsIn, request: Request, p: Principal = Depends(require_permission("tenant.admin"))
+) -> dict[str, Any]:
+    return dict(service.update_tenant_settings(get_ctx(request), p, body.vendor_four_eyes))
 
 
 @router.get("/members")

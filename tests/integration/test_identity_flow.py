@@ -99,7 +99,8 @@ def test_refresh_rotation_and_reuse_detection(api) -> None:  # type: ignore[no-u
     assert browser.post("/api/v1/auth/refresh").status_code == 401
     assert (
         api.client.get(
-            "/api/v1/auth/me", headers={"Authorization": f"Bearer {r1.json()['access_token']}"}
+            "/api/v1/auth/me",
+            headers={"Authorization": f"Bearer {r1.json()['access_token']}"},
         ).status_code
         == 401
     )
@@ -141,11 +142,13 @@ def test_password_reset_flow_single_use_and_revokes_sessions(api) -> None:  # ty
     token = api.last_link_token(email)
     new_pw = "another-long-passphrase-9"
     ok = api.client.post(
-        "/api/v1/auth/password-reset/confirm", json={"token": token, "new_password": new_pw}
+        "/api/v1/auth/password-reset/confirm",
+        json={"token": token, "new_password": new_pw},
     )
     assert ok.status_code == 204
     again = api.client.post(
-        "/api/v1/auth/password-reset/confirm", json={"token": token, "new_password": new_pw}
+        "/api/v1/auth/password-reset/confirm",
+        json={"token": token, "new_password": new_pw},
     )
     assert again.status_code == 422  # single use
     assert (
@@ -174,6 +177,11 @@ def test_audit_trail_records_security_events(api) -> None:  # type: ignore[no-un
     api.invite_and_accept(admin, ["employee"])
     events = api.client.get("/api/v1/audit-events", headers=admin.auth).json()["items"]
     actions = {e["action"] for e in events}
-    assert {"tenant.created", "auth.login", "invitation.created", "invitation.accepted"} <= actions
+    assert {
+        "tenant.created",
+        "auth.login",
+        "invitation.created",
+        "invitation.accepted",
+    } <= actions
     # No secret material ever lands in audit metadata.
     assert "token" not in str(events).lower().replace("auth.login", "")

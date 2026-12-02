@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Protocol
 
 import boto3
 from botocore.client import Config
@@ -17,6 +17,33 @@ def tenant_key(tenant_id: uuid.UUID, object_id: str) -> str:
     if "/" in object_id or ".." in object_id:
         raise ValueError("invalid object id")
     return f"{tenant_id}/{object_id}"
+
+
+class ObjectStorePort(Protocol):
+    quarantine: str
+    released: str
+
+    def put(self, bucket: str, key: str, data: bytes) -> None: ...
+    def get(self, bucket: str, key: str) -> bytes: ...
+    def delete(self, bucket: str, key: str) -> None: ...
+
+
+class InMemoryObjectStore:
+    """Test double with the same contract as the S3 adapter."""
+
+    def __init__(self) -> None:
+        self.quarantine = "quarantine"
+        self.released = "released"
+        self.objects: dict[tuple[str, str], bytes] = {}
+
+    def put(self, bucket: str, key: str, data: bytes) -> None:
+        self.objects[(bucket, key)] = data
+
+    def get(self, bucket: str, key: str) -> bytes:
+        return self.objects[(bucket, key)]
+
+    def delete(self, bucket: str, key: str) -> None:
+        self.objects.pop((bucket, key), None)
 
 
 class ObjectStore:

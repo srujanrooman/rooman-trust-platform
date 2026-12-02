@@ -16,6 +16,7 @@ from trust.platform.identity.oidc import (
 from trust.platform.identity.tokens import TokenService
 from trust.shared.db import make_engine
 from trust.shared.settings import Settings
+from trust.shared.storage import ObjectStore, ObjectStorePort
 
 
 @dataclass
@@ -26,6 +27,7 @@ class PlatformContext:
     tokens: TokenService
     jwks_provider: JwksProvider
     issuers: list[TrustedIssuer]
+    objects: ObjectStorePort
 
 
 def build_context(
@@ -33,6 +35,7 @@ def build_context(
     engine: Engine | None = None,
     mailer: Mailer | None = None,
     jwks_provider: JwksProvider | None = None,
+    objects: ObjectStorePort | None = None,
 ) -> PlatformContext:
     return PlatformContext(
         settings=settings,
@@ -41,4 +44,5 @@ def build_context(
         tokens=TokenService(settings),
         jwks_provider=jwks_provider or HttpJwksProvider(),
         issuers=load_trusted_issuers(settings),
+        objects=objects or ObjectStore(settings),
     )

@@ -68,7 +68,8 @@ def test_audit_events_are_tenant_scoped(api) -> None:  # type: ignore[no-untyped
 def test_forged_tenant_header_is_ignored(api) -> None:  # type: ignore[no-untyped-def]
     a, b = api.signup("Org A"), api.signup("Org B")
     r = api.client.get(
-        "/api/v1/members", headers={**a.auth, "X-Tenant-Id": b.tenant_id, "X-Tenant": b.tenant_id}
+        "/api/v1/members",
+        headers={**a.auth, "X-Tenant-Id": b.tenant_id, "X-Tenant": b.tenant_id},
     )
     assert {m["email"] for m in r.json()["items"]} == {a.email}
 
@@ -77,13 +78,19 @@ def test_invitation_token_for_other_tenant_prefix_is_rejected(api) -> None:  # t
     a, b = api.signup("Org A"), api.signup("Org B")
     email = "target@example.com"
     api.client.post(
-        "/api/v1/invitations", headers=a.auth, json={"email": email, "role_keys": ["employee"]}
+        "/api/v1/invitations",
+        headers=a.auth,
+        json={"email": email, "role_keys": ["employee"]},
     )
     secret = api.last_link_token(email).split(".", 1)[1]
     forged = f"{b.tenant_id}.{secret}"  # right secret, wrong tenant
     r = api.new_client().post(
         "/api/v1/invitations/accept",
-        json={"token": forged, "display_name": "X", "password": "correct-horse-battery-42"},
+        json={
+            "token": forged,
+            "display_name": "X",
+            "password": "correct-horse-battery-42",
+        },
     )
     assert r.status_code == 422
 
@@ -184,7 +191,7 @@ def test_jwks_exposes_public_key_only(api) -> None:  # type: ignore[no-untyped-d
 
 
 def _count(session, table: str) -> int:  # type: ignore[no-untyped-def]
-    return int(session.execute(text(f"SELECT count(*) FROM {table}")).scalar_one())  # noqa: S608
+    return int(session.execute(text(f"SELECT count(*) FROM {table}")).scalar_one())
 
 
 def test_rls_membership_scoped_by_tenant_and_empty_without_context(api, databases) -> None:  # type: ignore[no-untyped-def]
@@ -205,7 +212,10 @@ def test_user_session_sees_only_own_memberships_and_cannot_write(api, databases)
         rows = s.execute(text("SELECT tenant_id::text FROM membership")).scalars().all()
         assert rows == [a.tenant_id]
     # self_select is SELECT-only: no insert path exists through it.
-    with pytest.raises(DBAPIError), user_session(uuid.UUID(a.user_id), databases.app) as s:
+    with (
+        pytest.raises(DBAPIError),
+        user_session(uuid.UUID(a.user_id), databases.app) as s,
+    ):
         s.execute(
             text("INSERT INTO membership (tenant_id, user_id) VALUES (:t, :u)"),
             {"t": b.tenant_id, "u": a.user_id},
@@ -214,7 +224,10 @@ def test_user_session_sees_only_own_memberships_and_cannot_write(api, databases)
 
 def test_cross_tenant_writes_blocked_by_rls(api, databases) -> None:  # type: ignore[no-untyped-def]
     a, b = api.signup("Org A"), api.signup("Org B")
-    with pytest.raises(DBAPIError), tenant_session(uuid.UUID(a.tenant_id), databases.app) as s:
+    with (
+        pytest.raises(DBAPIError),
+        tenant_session(uuid.UUID(a.tenant_id), databases.app) as s,
+    ):
         s.execute(
             text(
                 "INSERT INTO invitation (tenant_id, email, role_keys, token_hash, invited_by,"
@@ -231,7 +244,10 @@ def test_membership_role_cannot_point_at_other_tenants_membership(api, databases
             text("SELECT id FROM membership WHERE tenant_id = :t"), {"t": b.tenant_id}
         ).scalar_one()
         role = c.execute(text("SELECT id FROM role WHERE key = 'employee'")).scalar_one()
-    with pytest.raises(DBAPIError), tenant_session(uuid.UUID(a.tenant_id), databases.app) as s:
+    with (
+        pytest.raises(DBAPIError),
+        tenant_session(uuid.UUID(a.tenant_id), databases.app) as s,
+    ):
         s.execute(
             text(
                 "INSERT INTO membership_role (membership_id, role_id, tenant_id)"
@@ -250,7 +266,10 @@ def test_runtime_role_cannot_modify_audit_or_catalogue(api, databases) -> None: 
         "DELETE FROM role_permission",
         "UPDATE platform_audit_event SET outcome='x'",
     ):
-        with pytest.raises(DBAPIError), tenant_session(uuid.UUID(a.tenant_id), databases.app) as s:
+        with (
+            pytest.raises(DBAPIError),
+            tenant_session(uuid.UUID(a.tenant_id), databases.app) as s,
+        ):
             s.execute(text(stmt))
 
 
@@ -299,10 +318,15 @@ def test_suspended_member_loses_access_immediately(api) -> None:  # type: ignore
         if m["email"] == member.email
     )
     r = api.client.put(
-        f"/api/v1/members/{mid}/status", headers=admin.auth, json={"status": "suspended"}
+        f"/api/v1/members/{mid}/status",
+        headers=admin.auth,
+        json={"status": "suspended"},
     )
     assert r.status_code == 200
-    assert api.client.get("/api/v1/auth/me", headers=member.auth).status_code in (401, 403)
+    assert api.client.get("/api/v1/auth/me", headers=member.auth).status_code in (
+        401,
+        403,
+    )
     assert api.login(member.email).status_code == 403  # no active organization
     # Reactivation restores the ability to sign in.
     api.client.put(f"/api/v1/members/{mid}/status", headers=admin.auth, json={"status": "active"})
@@ -314,11 +338,15 @@ def test_admin_cannot_suspend_self_or_remove_last_admin(api) -> None:  # type: i
     me = api.client.get("/api/v1/members", headers=admin.auth).json()["items"][0]
     mid = me["membership_id"]
     r = api.client.put(
-        f"/api/v1/members/{mid}/status", headers=admin.auth, json={"status": "suspended"}
+        f"/api/v1/members/{mid}/status",
+        headers=admin.auth,
+        json={"status": "suspended"},
     )
     assert r.status_code == 409
     r = api.client.put(
-        f"/api/v1/members/{mid}/roles", headers=admin.auth, json={"role_keys": ["employee"]}
+        f"/api/v1/members/{mid}/roles",
+        headers=admin.auth,
+        json={"role_keys": ["employee"]},
     )
     assert r.status_code == 409 and r.json()["code"] == "LAST_ADMIN"
 
@@ -333,7 +361,9 @@ def test_role_change_takes_effect_on_existing_token(api) -> None:  # type: ignor
         if m["email"] == member.email
     )
     api.client.put(
-        f"/api/v1/members/{mid}/roles", headers=admin.auth, json={"role_keys": ["employee"]}
+        f"/api/v1/members/{mid}/roles",
+        headers=admin.auth,
+        json={"role_keys": ["employee"]},
     )
     # Same access token, no re-login: permissions are read per request.
     assert api.client.get("/api/v1/members", headers=member.auth).status_code == 403
@@ -355,11 +385,15 @@ _ENDPOINTS = {
     "user.read": ("GET", "/api/v1/members"),
     "role.read": ("GET", "/api/v1/roles"),
     "audit.read": ("GET", "/api/v1/audit-events"),
-    "user.invite": ("GET", "/api/v1/invitations"),  # GET needs user.read; POST needs invite
+    "user.invite": (
+        "GET",
+        "/api/v1/invitations",
+    ),  # GET needs user.read; POST needs invite
 }
 
 
-@pytest.mark.parametrize("role", sorted(ROLES))
+# external_vendor is bound to a vendor record and covered by test_vendor_onboarding.py
+@pytest.mark.parametrize("role", sorted(set(ROLES) - {"external_vendor"}))
 def test_role_permission_matrix_enforced_by_api(api, role) -> None:  # type: ignore[no-untyped-def]
     admin = api.signup(f"Matrix {role}")
     acct = admin if role == "tenant_admin" else api.invite_and_accept(admin, [role])
@@ -371,7 +405,10 @@ def test_role_permission_matrix_enforced_by_api(api, role) -> None:  # type: ign
     r = api.client.post(
         "/api/v1/invitations",
         headers=acct.auth,
-        json={"email": f"x-{uuid.uuid4().hex[:6]}@example.com", "role_keys": ["employee"]},
+        json={
+            "email": f"x-{uuid.uuid4().hex[:6]}@example.com",
+            "role_keys": ["employee"],
+        },
     )
     assert (r.status_code == 201) == ("user.invite" in perms), (role, r.status_code)
 
@@ -391,7 +428,9 @@ def test_unknown_role_rejected_on_invite(api) -> None:  # type: ignore[no-untype
 
 def _invite(api, admin, email="inv@example.com", roles=("employee",)):  # type: ignore[no-untyped-def]
     r = api.client.post(
-        "/api/v1/invitations", headers=admin.auth, json={"email": email, "role_keys": list(roles)}
+        "/api/v1/invitations",
+        headers=admin.auth,
+        json={"email": email, "role_keys": list(roles)},
     )
     assert r.status_code == 201, r.text
     return r.json(), api.last_link_token(email)
@@ -458,7 +497,9 @@ def test_switch_tenant_requires_membership_and_changes_scope(api) -> None:  # ty
     me = api.client.get("/api/v1/auth/me", headers=other.auth).json()
     assert me["tenant"]["name"] == "Home Org"
     r = api.client.post(
-        "/api/v1/auth/switch-tenant", headers=other.auth, json={"tenant_id": admin.tenant_id}
+        "/api/v1/auth/switch-tenant",
+        headers=other.auth,
+        json={"tenant_id": admin.tenant_id},
     )
     assert r.status_code == 200
     new = {"Authorization": f"Bearer {r.json()['access_token']}"}
@@ -467,7 +508,9 @@ def test_switch_tenant_requires_membership_and_changes_scope(api) -> None:  # ty
     assert api.client.get("/api/v1/auth/me", headers=other.auth).status_code == 401
     stranger = api.signup("Stranger Org")
     r = api.client.post(
-        "/api/v1/auth/switch-tenant", headers=new, json={"tenant_id": stranger.tenant_id}
+        "/api/v1/auth/switch-tenant",
+        headers=new,
+        json={"tenant_id": stranger.tenant_id},
     )
     assert r.status_code == 403
 
@@ -560,7 +603,8 @@ def _make_platform_admin(api, databases):  # type: ignore[no-untyped-def]
     acct = api.signup("Platform Ops")
     with databases.owner.begin() as c:
         c.execute(
-            text("UPDATE app_user SET is_platform_admin = true WHERE id = :i"), {"i": acct.user_id}
+            text("UPDATE app_user SET is_platform_admin = true WHERE id = :i"),
+            {"i": acct.user_id},
         )
     return acct
 
@@ -582,7 +626,9 @@ def test_platform_admin_cannot_read_other_tenants_data(api, databases) -> None: 
     assert victim.email not in {m["email"] for m in members}  # sees only their own tenant
     assert (
         api.client.put(
-            f"/api/v1/members/{uuid.uuid4()}/status", headers=pa.auth, json={"status": "suspended"}
+            f"/api/v1/members/{uuid.uuid4()}/status",
+            headers=pa.auth,
+            json={"status": "suspended"},
         ).status_code
         == 404
     )

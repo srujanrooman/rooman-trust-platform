@@ -13,6 +13,7 @@ GOOD_PROD = {
     "jwt_private_key_pem": "placeholder-not-parsed-by-settings",
     "require_email_verification": True,
     "cookie_secure": True,
+    "hash_pepper": "real-pepper-value",
 }
 
 
@@ -28,7 +29,10 @@ def test_production_accepts_real_values_and_disables_docs() -> None:
 
 
 def test_production_rejects_placeholder_credentials() -> None:
-    bad = {**GOOD_PROD, "database_url": "postgresql+psycopg://u:change-me-local-app@db/trust"}
+    bad = {
+        **GOOD_PROD,
+        "database_url": "postgresql+psycopg://u:change-me-local-app@db/trust",
+    }
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **bad)
 
@@ -60,3 +64,8 @@ def test_secrets_are_not_exposed_in_repr() -> None:
 def test_production_identity_guards(override: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **{**GOOD_PROD, **override})
+
+
+def test_production_rejects_placeholder_pepper() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **{**GOOD_PROD, "hash_pepper": "change-me-local-pepper"})

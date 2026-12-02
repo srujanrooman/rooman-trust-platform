@@ -8,7 +8,8 @@ import pytest
 pytestmark = [
     pytest.mark.integration,
     pytest.mark.skipif(
-        os.environ.get("TRUST_TEST_SERVICES") != "1", reason="compose stack not requested"
+        os.environ.get("TRUST_TEST_SERVICES") != "1",
+        reason="compose stack not requested",
     ),
 ]
 

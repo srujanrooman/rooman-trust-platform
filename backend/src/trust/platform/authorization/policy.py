@@ -41,6 +41,7 @@ HUMAN_ONLY = frozenset(
         "vault.item.reveal",
         "ai.result.review",
         "role.assign",
+        "vendor.approve",
         "user.manage",
     }
 )
