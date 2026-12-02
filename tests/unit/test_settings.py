@@ -10,6 +10,9 @@ GOOD_PROD = {
     "rabbitmq_url": "amqp://u:realpw@mq/",
     "s3_secret_key": "realsecretvalue",
     "cors_origins": "https://trust.example.com",
+    "jwt_private_key_pem": "placeholder-not-parsed-by-settings",
+    "require_email_verification": True,
+    "cookie_secure": True,
 }
 
 
@@ -43,3 +46,17 @@ def test_wildcard_cors_rejected_outside_development() -> None:
 def test_secrets_are_not_exposed_in_repr() -> None:
     s = Settings(_env_file=None)
     assert "change-me" not in repr(s)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"jwt_private_key_pem": None},
+        {"require_email_verification": False},
+        {"cookie_secure": False},
+        {"mailer_backend": "file"},
+    ],
+)
+def test_production_identity_guards(override: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **{**GOOD_PROD, **override})

@@ -10,11 +10,18 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.engine import Engine
 
 from trust import __version__
 from trust.api.health import router as health_router
-from trust.platform.identity.auth import Principal, get_principal  # noqa: F401  (integration point)
-from trust.shared.db import get_engine
+from trust.platform.administration.router import router as admin_router
+from trust.platform.audit.router import router as audit_router
+from trust.platform.context import PlatformContext, build_context
+from trust.platform.identity.mailer import Mailer
+from trust.platform.identity.oidc import JwksProvider
+from trust.platform.identity.router import router as identity_router
+from trust.platform.tenancy.router import router as tenancy_router
+from trust.shared.errors import DomainError
 from trust.shared.logging import configure_logging
 from trust.shared.settings import Settings, get_settings
 
@@ -23,15 +30,24 @@ log = logging.getLogger("trust.api")
 _DOC_PATHS = ("/docs", "/redoc", "/openapi.json")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    mailer: Mailer | None = None,
+    jwks_provider: JwksProvider | None = None,
+    engine: Engine | None = None,
+) -> FastAPI:
     s = settings or get_settings()
     configure_logging()
+    ctx: PlatformContext = build_context(
+        s, engine=engine, mailer=mailer, jwks_provider=jwks_provider
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         log.info("startup", extra={"ctx": {"env": s.env, "version": __version__}})
         yield
-        get_engine().dispose()  # release pooled connections on shutdown
+        ctx.engine.dispose()  # release pooled connections on shutdown
         log.info("shutdown")
 
     app = FastAPI(
@@ -42,11 +58,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if s.docs_enabled else None,
         lifespan=lifespan,
     )
+    app.state.ctx = ctx
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=s.cors_origin_list,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id"],
         expose_headers=["X-Correlation-Id"],
@@ -58,6 +75,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         correlation_id = request.headers.get("X-Correlation-Id") or uuid.uuid4().hex
+        request.state.correlation_id = correlation_id
         length = request.headers.get("content-length")
         if length and length.isdigit() and int(length) > s.max_request_bytes:
             response: Response = JSONResponse(
@@ -81,5 +99,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         return response
 
+    @app.exception_handler(DomainError)
+    async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
+        body = {
+            "type": f"https://rooman-trust.local/problems/{exc.code.lower()}",
+            "title": exc.title,
+            "status": exc.status,
+            "code": exc.code,
+            "detail": exc.detail,
+            "correlation_id": getattr(request.state, "correlation_id", None),
+            **exc.extra,
+        }
+        headers = {"WWW-Authenticate": "Bearer"} if exc.status == 401 else None
+        return JSONResponse(
+            body, status_code=exc.status, media_type="application/problem+json", headers=headers
+        )
+
     app.include_router(health_router)
+    app.include_router(identity_router)
+    app.include_router(tenancy_router)
+    app.include_router(audit_router)
+    app.include_router(admin_router)
     return app

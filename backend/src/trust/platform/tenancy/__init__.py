@@ -1,5 +1,5 @@
-"""Tenancy: tenant registry model (full behaviour arrives in Step 13)."""
+"""Tenancy: tenant registry, memberships and invitations."""
 
-from trust.platform.tenancy.models import Tenant
+from trust.platform.tenancy.models import Invitation, Membership, Tenant
 
-__all__ = ["Tenant"]
+__all__ = ["Invitation", "Membership", "Tenant"]

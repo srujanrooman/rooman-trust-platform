@@ -3,8 +3,21 @@ from fastapi import Depends
 from fastapi.testclient import TestClient
 
 from trust.api.app import create_app
-from trust.platform.identity.auth import Principal, get_principal
+from trust.platform.authorization.policy import Principal
+from trust.platform.identity.auth import get_principal
 from trust.shared.settings import Settings
+
+
+def _pem() -> str:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    return key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
 
 
 @pytest.fixture
@@ -26,13 +39,13 @@ def test_liveness_ok_without_dependencies(client: TestClient) -> None:
 def test_readiness_reports_503_when_database_down(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("trust.api.health.check_database", lambda: False)
+    monkeypatch.setattr("trust.api.health.check_database", lambda *_a, **_k: False)
     r = client.get("/health/ready")
     assert r.status_code == 503 and r.json()["checks"]["database"] is False
 
 
 def test_readiness_ok_when_database_up(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("trust.api.health.check_database", lambda: True)
+    monkeypatch.setattr("trust.api.health.check_database", lambda *_a, **_k: True)
     assert client.get("/health/ready").status_code == 200
 
 
@@ -59,6 +72,9 @@ def test_docs_disabled_in_production() -> None:
         rabbitmq_url="amqp://u:pw@mq/",
         s3_secret_key="real",
         cors_origins="https://x.example.com",
+        jwt_private_key_pem=_pem(),
+        require_email_verification=True,
+        cookie_secure=True,
     )
     c = TestClient(create_app(prod))
     assert c.get("/docs").status_code == 404

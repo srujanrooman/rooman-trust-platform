@@ -45,6 +45,28 @@ class Settings(BaseSettings):
 
     redis_url: str | None = None  # optional, never authoritative
 
+    # --- Identity / tokens (Step 13) ---
+    jwt_issuer: str = "rooman-trust"
+    jwt_audience: str = "rooman-trust-api"
+    # PEM-encoded EC P-256 private key. Unset => ephemeral per-process key (non-production only).
+    jwt_private_key_pem: SecretStr | None = None
+    jwt_key_id: str = "trust-1"
+    access_token_ttl_seconds: int = 900
+    refresh_idle_ttl_seconds: int = 604_800
+    refresh_absolute_ttl_seconds: int = 2_592_000
+    invitation_ttl_seconds: int = 604_800
+    password_reset_ttl_seconds: int = 1_800
+    email_verification_ttl_seconds: int = 86_400
+    require_email_verification: bool = False  # forced on in production
+    password_min_length: int = 12
+    lockout_threshold: int = 5
+    lockout_seconds: int = 900
+    cookie_secure: bool = False  # forced on in production
+    oidc_trusted_issuers: str = "[]"  # JSON list: [{name, issuer, audience, jwks_uri}]
+    mailer_backend: Literal["log", "file"] = "log"
+    mailer_file_dir: str = "data/dev-mailbox"
+    app_base_url: str = "http://localhost:5173"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
@@ -68,6 +90,12 @@ class Settings(BaseSettings):
                 raise ValueError("production refuses placeholder ('change-me') credentials")
             if any(o.startswith("http://") for o in self.cors_origin_list):
                 raise ValueError("production requires https CORS origins")
+            if self.jwt_private_key_pem is None:
+                raise ValueError("production requires TRUST_JWT_PRIVATE_KEY_PEM")
+            if not (self.require_email_verification and self.cookie_secure):
+                raise ValueError("production requires email verification and secure cookies")
+            if self.mailer_backend == "file":
+                raise ValueError("production must not use the file mailer")
         return self
 
 

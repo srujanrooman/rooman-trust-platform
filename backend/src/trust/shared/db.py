@@ -50,15 +50,35 @@ def get_engine() -> Engine:
     return make_engine(get_settings().database_url.get_secret_value())
 
 
+def _set_context(session: Session, tenant_id: uuid.UUID | None, user_id: uuid.UUID | None) -> None:
+    # set_config(..., true) is transaction-local: discarded at COMMIT/ROLLBACK.
+    if tenant_id is not None:
+        session.execute(text("SELECT set_config('app.tenant_id', :v, true)"), {"v": str(tenant_id)})
+    if user_id is not None:
+        session.execute(text("SELECT set_config('app.user_id', :v, true)"), {"v": str(user_id)})
+
+
 @contextmanager
-def tenant_session(tenant_id: uuid.UUID, engine: Engine | None = None) -> Iterator[Session]:
-    """One transaction scoped to a tenant. Commits on success, rolls back on error."""
+def tenant_session(
+    tenant_id: uuid.UUID, engine: Engine | None = None, user_id: uuid.UUID | None = None
+) -> Iterator[Session]:
+    """One transaction scoped to a tenant (and optionally the acting user).
+
+    Commits on success, rolls back on error.
+    """
     eng = engine or get_engine()
     with Session(eng) as session, session.begin():
-        session.execute(
-            text("SELECT set_config('app.tenant_id', :tenant, true)"),
-            {"tenant": str(tenant_id)},
-        )
+        _set_context(session, tenant_id, user_id)
+        yield session
+
+
+@contextmanager
+def user_session(user_id: uuid.UUID, engine: Engine | None = None) -> Iterator[Session]:
+    """Transaction scoped to a user only: sees that user's OWN memberships across tenants
+    (the `self_select` RLS policy) and nothing else tenant-owned."""
+    eng = engine or get_engine()
+    with Session(eng) as session, session.begin():
+        _set_context(session, None, user_id)
         yield session
 
 

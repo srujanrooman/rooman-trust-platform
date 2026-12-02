@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -24,10 +24,10 @@ def live() -> dict[str, str]:
 
 
 @router.get("/health/ready")
-def ready() -> JSONResponse:
+def ready(request: Request) -> JSONResponse:
     """Dependencies required to serve traffic are reachable."""
     try:
-        db_ok = check_database()
+        db_ok = check_database(request.app.state.ctx.engine)
     except Exception:  # noqa: BLE001 - readiness must report, not raise
         db_ok = False
     body = {"status": "ok" if db_ok else "unavailable", "checks": {"database": db_ok}}
