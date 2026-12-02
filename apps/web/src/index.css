@@ -1,0 +1,16 @@
+@import 'tailwindcss';
+
+/* Neutral placeholder tokens. Rooman brand tokens/logo are applied when supplied (Step 11 UI spec). */
+@theme {
+  --color-brand: #1d4ed8;
+  --color-brand-fg: #ffffff;
+  --color-surface: #f8fafc;
+  --color-ink: #0f172a;
+}
+
+body {
+  margin: 0;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: system-ui, sans-serif;
+}

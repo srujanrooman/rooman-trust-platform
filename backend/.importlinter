@@ -1,0 +1,54 @@
+[importlinter]
+root_package = trust
+include_external_packages = True
+
+[importlinter:contract:module-independence]
+name = Business modules do not import each other (use interfaces/events)
+type = independence
+modules =
+    trust.modules.vendors
+    trust.modules.contracts
+    trust.modules.forms
+    trust.modules.vault
+    trust.modules.workflow
+    trust.modules.documents
+    trust.modules.trust_ai
+    trust.modules.privacy_compliance
+
+[importlinter:contract:platform-below-modules]
+name = Platform kernel never imports business modules
+type = forbidden
+source_modules =
+    trust.platform
+    trust.shared
+forbidden_modules =
+    trust.modules
+
+[importlinter:contract:shared-is-leaf]
+name = Shared kernel does not depend on platform, modules or HTTP layer
+type = forbidden
+source_modules =
+    trust.shared
+forbidden_modules =
+    trust.platform
+    trust.modules
+    trust.api
+
+[importlinter:contract:model-providers-only-in-ai]
+name = Only trust_ai may import model-provider SDKs (none installed yet)
+type = forbidden
+source_modules =
+    trust.platform
+    trust.shared
+    trust.api
+    trust.workers
+    trust.modules.vendors
+    trust.modules.contracts
+    trust.modules.forms
+    trust.modules.vault
+    trust.modules.workflow
+    trust.modules.documents
+    trust.modules.privacy_compliance
+forbidden_modules =
+    anthropic
+    openai

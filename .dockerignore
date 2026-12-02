@@ -1,0 +1,11 @@
+.git
+.venv
+**/node_modules
+**/__pycache__
+.env
+.env.*
+!.env.example
+apps/web/dist
+tests
+docs
+*.md

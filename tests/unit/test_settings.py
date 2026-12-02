@@ -1,0 +1,45 @@
+import pytest
+from pydantic import ValidationError
+
+from trust.shared.settings import Settings
+
+GOOD_PROD = {
+    "env": "production",
+    "database_url": "postgresql+psycopg://u:realpw@db/trust",
+    "migration_database_url": "postgresql+psycopg://o:realpw@db/trust",
+    "rabbitmq_url": "amqp://u:realpw@mq/",
+    "s3_secret_key": "realsecretvalue",
+    "cors_origins": "https://trust.example.com",
+}
+
+
+def test_development_defaults_are_valid() -> None:
+    s = Settings(_env_file=None)
+    assert s.env == "development"
+    assert s.docs_enabled is True
+
+
+def test_production_accepts_real_values_and_disables_docs() -> None:
+    s = Settings(_env_file=None, **GOOD_PROD)
+    assert s.docs_enabled is False
+
+
+def test_production_rejects_placeholder_credentials() -> None:
+    bad = {**GOOD_PROD, "database_url": "postgresql+psycopg://u:change-me-local-app@db/trust"}
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **bad)
+
+
+def test_production_rejects_http_cors_origin() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **{**GOOD_PROD, "cors_origins": "http://trust.example.com"})
+
+
+def test_wildcard_cors_rejected_outside_development() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, env="test", cors_origins="*")
+
+
+def test_secrets_are_not_exposed_in_repr() -> None:
+    s = Settings(_env_file=None)
+    assert "change-me" not in repr(s)

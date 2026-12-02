@@ -1,0 +1,5 @@
+dist
+coverage
+package-lock.json
+playwright-report
+src/services/api-schema.d.ts

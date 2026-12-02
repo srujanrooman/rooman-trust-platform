@@ -1,0 +1,140 @@
+# Local development stack. Local-only credentials come from .env (see .env.example).
+# Image tags are pinned to major/minor here; pin by digest at first CI build (VERSION-POLICY).
+name: rooman-trust-platform
+
+x-backend-env: &backend-env
+  TRUST_ENV: development
+  TRUST_LOG_LEVEL: ${TRUST_LOG_LEVEL:-INFO}
+  TRUST_CORS_ORIGINS: ${TRUST_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
+  TRUST_DATABASE_URL: postgresql+psycopg://trust_app:${TRUST_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
+  TRUST_MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+  TRUST_RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
+  TRUST_S3_ENDPOINT_URL: http://minio:9000
+  TRUST_S3_ACCESS_KEY: ${MINIO_ROOT_USER}
+  TRUST_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+  TRUST_S3_BUCKET_QUARANTINE: ${TRUST_S3_BUCKET_QUARANTINE:-trust-quarantine}
+  TRUST_S3_BUCKET_RELEASED: ${TRUST_S3_BUCKET_RELEASED:-trust-released}
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg18}
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TRUST_APP_PASSWORD: ${TRUST_APP_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./infrastructure/database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    volumes: [rabbitdata:/var/lib/rabbitmq]
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    networks: [backend]
+
+  minio:
+    image: ${MINIO_IMAGE:-cgr.dev/chainguard/minio:latest}
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes: [miniodata:/data]
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    # No healthcheck: the minimal image has no shell/curl. `minio-init` waits for readiness.
+    networks: [backend]
+
+  minio-init:
+    build: { context: ., dockerfile: infrastructure/docker/backend.Dockerfile }
+    command: ["python", "-m", "trust.shared.storage_init"]
+    environment: *backend-env
+    depends_on:
+      minio: { condition: service_started }
+    restart: "no"
+    networks: [backend]
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["cache"] # optional; never a source of truth
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [backend]
+
+  migrate:
+    build: { context: ., dockerfile: infrastructure/docker/backend.Dockerfile }
+    command: ["alembic", "-c", "/app/backend/alembic.ini", "upgrade", "head"]
+    environment: *backend-env
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+    networks: [backend]
+
+  api:
+    build: { context: ., dockerfile: infrastructure/docker/backend.Dockerfile }
+    command: ["uvicorn", "trust.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    environment: *backend-env
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      minio-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health/ready', timeout=3).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend, frontend]
+
+  worker:
+    build: { context: ., dockerfile: infrastructure/docker/backend.Dockerfile }
+    command: ["python", "-m", "trust.workers"]
+    environment: *backend-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-m", "trust.workers", "--check"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+    networks: [backend]
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+    ports: ["127.0.0.1:5173:8080"]
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [frontend]
+
+networks:
+  backend: {}
+  frontend: {}
+
+volumes:
+  pgdata: {}
+  rabbitdata: {}
+  miniodata: {}

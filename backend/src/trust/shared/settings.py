@@ -1,0 +1,76 @@
+"""Environment-based configuration (development / test / production)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_PLACEHOLDER_MARKER = "change-me"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="TRUST_", env_file=".env", extra="ignore", case_sensitive=False
+    )
+
+    env: Literal["development", "test", "production"] = "development"
+    log_level: str = "INFO"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    max_request_bytes: int = 1_048_576
+
+    # Runtime (non-owner, RLS-enforced) and migration (owner) database URLs.
+    database_url: SecretStr = Field(
+        default=SecretStr("postgresql+psycopg://trust_app:change-me-local-app@127.0.0.1:5432/trust")
+    )
+    migration_database_url: SecretStr = Field(
+        default=SecretStr(
+            "postgresql+psycopg://trust_owner:change-me-local-owner@127.0.0.1:5432/trust"
+        )
+    )
+    db_pool_size: int = 5
+    db_max_overflow: int = 5
+
+    rabbitmq_url: SecretStr = Field(
+        default=SecretStr("amqp://trust:change-me-local-mq@127.0.0.1:5672/")
+    )
+
+    s3_endpoint_url: str = "http://127.0.0.1:9000"
+    s3_access_key: SecretStr = Field(default=SecretStr("trust-minio"))
+    s3_secret_key: SecretStr = Field(default=SecretStr("change-me-local-minio"))
+    s3_bucket_quarantine: str = "trust-quarantine"
+    s3_bucket_released: str = "trust-released"
+
+    redis_url: str | None = None  # optional, never authoritative
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def docs_enabled(self) -> bool:
+        return self.env != "production"
+
+    @model_validator(mode="after")
+    def _guards(self) -> Settings:
+        if "*" in self.cors_origin_list and self.env != "development":
+            raise ValueError("wildcard CORS origin is only tolerated in development")
+        if self.env == "production":
+            secrets = [
+                self.database_url.get_secret_value(),
+                self.migration_database_url.get_secret_value(),
+                self.rabbitmq_url.get_secret_value(),
+                self.s3_secret_key.get_secret_value(),
+            ]
+            if any(_PLACEHOLDER_MARKER in s for s in secrets):
+                raise ValueError("production refuses placeholder ('change-me') credentials")
+            if any(o.startswith("http://") for o in self.cors_origin_list):
+                raise ValueError("production requires https CORS origins")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

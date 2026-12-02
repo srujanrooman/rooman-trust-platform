@@ -1,0 +1,9 @@
+# Replace the placeholder team handles with real GitHub teams when the remote is created.
+# Security-sensitive paths require security-architecture review.
+*                                   @rooman-trust/maintainers
+/backend/src/trust/platform/        @rooman-trust/security-architecture
+/backend/src/trust/shared/db.py     @rooman-trust/security-architecture
+/backend/migrations/                @rooman-trust/security-architecture
+/backend/src/trust/modules/trust_ai/ @rooman-trust/security-architecture
+/infrastructure/                    @rooman-trust/devops
+/.github/                           @rooman-trust/devops
