@@ -274,7 +274,9 @@ def create_vendor(ctx: PlatformContext, p: Principal, data: VendorInput) -> dict
         s.flush()
         _audit(s, p, "vendor.created", "vendor", v.id)
         _event(s, p, "vendor.created", v)
-        return _vendor_view(s, p, v)
+        view = _vendor_view(s, p, v)
+    ctx.dispatch_outbox(p.tenant_id)
+    return view
 
 
 def update_vendor(
@@ -356,7 +358,9 @@ def invite_vendor(ctx: PlatformContext, p: Principal, vendor_id: uuid.UUID) -> d
         v.status = "invited"
         _audit(s, p, "vendor.invited", "vendor", v.id)
         _event(s, p, "vendor.invited", v)
-        return _vendor_view(s, p, v)
+        view = _vendor_view(s, p, v)
+    ctx.dispatch_outbox(p.tenant_id)
+    return view
 
 
 # ------------------------------------------------------------- documents
@@ -642,6 +646,7 @@ def transition(
         _event(s, p, f"vendor.onboarding.{to_state}", v)
         view = _vendor_view(s, p, v)
     _mail(ctx, mails)
+    ctx.dispatch_outbox(p.tenant_id)
     return view
 
 

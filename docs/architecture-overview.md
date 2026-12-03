@@ -4,8 +4,8 @@ Authoritative sources: the SDD package (`Rooman_Trust_Development_Pack/03-archit
 
 - **Modular monolith + async workers.** One deployable backend; modules per Step 11 (`platform/*` and `modules/*`). Workers share domain code and run as separate processes.
 - **PostgreSQL authoritative** with shared-schema tenancy: `tenant_id` + forced RLS + non-owner runtime role + transaction-local tenant context (`trust.shared.db.tenant_session`).
-- **Async:** transactional outbox → RabbitMQ topic exchange `trust.events`, DLX `trust.dlx`, quorum queues; idempotent consumers via `inbox_processed`.
-- **Storage:** S3-compatible, tenant-prefixed keys, separate quarantine and released buckets.
+- **Async:** transactional outbox → RabbitMQ topic exchange `trust.events`, DLX `trust.dlx`, quorum queues (`trust.bootstrap`, `trust.contracts`); idempotent consumers via `inbox_processed`.
+- **Storage:** S3-compatible, tenant-prefixed keys, separate quarantine and released buckets (`trust.shared.files` provides shared upload sniffing, signature scanning, and text extraction across modules).
 - **Security defaults:** fail-closed auth stub, strict headers, bounded request size, redacted logs, production refuses placeholder secrets.
 
 ## Structure decision (reconciling the Step 12 proposal with Steps 10 and 11)

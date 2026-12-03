@@ -33,7 +33,7 @@ def _audit(session, tid: uuid.UUID) -> None:  # type: ignore[no-untyped-def]
 
 def test_migration_applied_and_runtime_role_is_unprivileged(databases) -> None:  # type: ignore[no-untyped-def]
     with databases.owner.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
         role = c.execute(
             text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname='trust_app'")
         ).one()
@@ -45,14 +45,32 @@ def test_migration_applied_and_runtime_role_is_unprivileged(databases) -> None: 
 
 
 def test_rls_enabled_and_forced_on_all_tenant_tables(databases) -> None:  # type: ignore[no-untyped-def]
+    tables = (
+        "outbox_event",
+        "inbox_processed",
+        "audit_event",
+        "vendor_eligibility_cache",
+        "contract_template",
+        "clause_library_item",
+        "contract",
+        "contract_version",
+        "contract_party",
+        "contract_clause",
+        "contract_comment",
+        "contract_approval",
+        "signature_request",
+        "contract_obligation",
+        "contract_ai_suggestion",
+    )
     with databases.owner.connect() as c:
         rows = c.execute(
             text(
                 "SELECT relname, relrowsecurity, relforcerowsecurity FROM pg_class "
-                "WHERE relname IN ('outbox_event','inbox_processed','audit_event')"
-            )
+                "WHERE relname = ANY(:tables)"
+            ),
+            {"tables": list(tables)},
         ).all()
-    assert len(rows) == 3
+    assert len(rows) == len(tables)
     assert all(r.relrowsecurity and r.relforcerowsecurity for r in rows)
 
 

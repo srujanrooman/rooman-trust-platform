@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint, func, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Numeric, String, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -23,6 +24,10 @@ class Tenant(Base):
     status: Mapped[str] = mapped_column(String(20), server_default="active")
     # Safest default: private-only until a tenant explicitly allows cloud AI (ADR-015).
     vendor_four_eyes: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    contract_four_eyes: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    contract_approval_threshold: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), server_default=text("100000.00")
+    )
     ai_routing_policy: Mapped[str] = mapped_column(String(20), server_default="private_only")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

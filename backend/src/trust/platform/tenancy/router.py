@@ -33,7 +33,9 @@ class StatusIn(BaseModel):
 
 
 class SettingsIn(BaseModel):
-    vendor_four_eyes: bool
+    vendor_four_eyes: bool | None = None
+    contract_four_eyes: bool | None = None
+    contract_approval_threshold: float | None = Field(default=None, ge=0)
 
 
 def _member(m: service.MemberView) -> dict[str, Any]:
@@ -70,6 +72,8 @@ def current_tenant(request: Request, p: Principal = Depends(get_principal)) -> d
             "slug": t.slug,
             "status": t.status,
             "vendor_four_eyes": t.vendor_four_eyes,
+            "contract_four_eyes": t.contract_four_eyes,
+            "contract_approval_threshold": float(t.contract_approval_threshold),
         }
 
 
@@ -77,7 +81,15 @@ def current_tenant(request: Request, p: Principal = Depends(get_principal)) -> d
 def update_settings(
     body: SettingsIn, request: Request, p: Principal = Depends(require_permission("tenant.admin"))
 ) -> dict[str, Any]:
-    return dict(service.update_tenant_settings(get_ctx(request), p, body.vendor_four_eyes))
+    return dict(
+        service.update_tenant_settings(
+            get_ctx(request),
+            p,
+            vendor_four_eyes=body.vendor_four_eyes,
+            contract_four_eyes=body.contract_four_eyes,
+            contract_approval_threshold=body.contract_approval_threshold,
+        )
+    )
 
 
 @router.get("/members")

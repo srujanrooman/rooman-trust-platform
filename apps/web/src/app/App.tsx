@@ -8,6 +8,11 @@ import {
   RegisterPage,
   ResetPasswordPage,
 } from '../modules/identity/pages'
+import {
+  ContractDetailPage,
+  ContractsPage,
+  ContractTemplatesPage,
+} from '../modules/contracts/pages'
 import { VendorDetailPage, VendorsPage } from '../modules/vendors/pages'
 import { MembersPage } from '../modules/identity/MembersPage'
 import { DashboardPage, ModulePlaceholder, NotFoundPage } from '../modules/pages'
@@ -28,7 +33,12 @@ export const routes: RouteObject[] = [
       { path: 'team', element: <MembersPage /> },
       { path: 'vendors', element: <VendorsPage /> },
       { path: 'vendors/:id', element: <VendorDetailPage /> },
-      ...NAV_ITEMS.filter((n) => n.to !== '/' && n.to !== '/team' && n.to !== '/vendors').map(
+      { path: 'contracts', element: <ContractsPage /> },
+      { path: 'contracts/templates', element: <ContractTemplatesPage /> },
+      { path: 'contracts/:id', element: <ContractDetailPage /> },
+      ...NAV_ITEMS.filter(
+        (n) => !['/', '/team', '/vendors', '/contracts'].includes(n.to),
+      ).map(
         (n) => ({
           path: n.to.slice(1),
           element: <ModulePlaceholder title={n.label} />,

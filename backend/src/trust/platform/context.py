@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, field
 
 from sqlalchemy.engine import Engine
 
@@ -15,6 +16,7 @@ from trust.platform.identity.oidc import (
 )
 from trust.platform.identity.tokens import TokenService
 from trust.shared.db import make_engine
+from trust.shared.outbox import EventSubscription, dispatch_tenant_outbox
 from trust.shared.settings import Settings
 from trust.shared.storage import ObjectStore, ObjectStorePort
 
@@ -28,6 +30,10 @@ class PlatformContext:
     jwks_provider: JwksProvider
     issuers: list[TrustedIssuer]
     objects: ObjectStorePort
+    event_subscriptions: list[EventSubscription] = field(default_factory=list)
+
+    def dispatch_outbox(self, tenant_id: uuid.UUID) -> int:
+        return dispatch_tenant_outbox(self.engine, tenant_id, self.event_subscriptions)
 
 
 def build_context(
@@ -36,6 +42,7 @@ def build_context(
     mailer: Mailer | None = None,
     jwks_provider: JwksProvider | None = None,
     objects: ObjectStorePort | None = None,
+    event_subscriptions: list[EventSubscription] | None = None,
 ) -> PlatformContext:
     return PlatformContext(
         settings=settings,
@@ -45,4 +52,5 @@ def build_context(
         jwks_provider=jwks_provider or HttpJwksProvider(),
         issuers=load_trusted_issuers(settings),
         objects=objects or ObjectStore(settings),
+        event_subscriptions=list(event_subscriptions or []),
     )

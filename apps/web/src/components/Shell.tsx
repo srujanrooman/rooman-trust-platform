@@ -5,7 +5,7 @@ import { useAuth } from '../services/auth'
 export const NAV_ITEMS = [
   { to: '/', label: 'Dashboard' },
   { to: '/vendors', label: 'Vendors', permission: 'vendor.read' },
-  { to: '/contracts', label: 'Contracts' },
+  { to: '/contracts', label: 'Contracts', permission: 'contract.read' },
   { to: '/forms', label: 'Forms' },
   { to: '/vault', label: 'Vault' },
   { to: '/ai-review', label: 'AI Review' },

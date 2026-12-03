@@ -507,14 +507,39 @@ def set_member_status(
 
 
 def update_tenant_settings(
-    ctx: PlatformContext, actor: Principal, vendor_four_eyes: bool
-) -> dict[str, bool]:
+    ctx: PlatformContext,
+    actor: Principal,
+    vendor_four_eyes: bool | None = None,
+    *,
+    contract_four_eyes: bool | None = None,
+    contract_approval_threshold: float | None = None,
+) -> dict[str, object]:
+    from decimal import Decimal
+
     with tenant_session(actor.tenant_id, ctx.engine, actor.user_id) as s:
         tenant = s.get(Tenant, actor.tenant_id)
         if tenant is None:
             raise NotFound("organization not found")
-        before = tenant.vendor_four_eyes
-        tenant.vendor_four_eyes = vendor_four_eyes
+        changes: dict[str, object] = {}
+        if vendor_four_eyes is not None:
+            changes["vendor_four_eyes"] = {
+                "before": tenant.vendor_four_eyes,
+                "after": vendor_four_eyes,
+            }
+            tenant.vendor_four_eyes = vendor_four_eyes
+        if contract_four_eyes is not None:
+            changes["contract_four_eyes"] = {
+                "before": tenant.contract_four_eyes,
+                "after": contract_four_eyes,
+            }
+            tenant.contract_four_eyes = contract_four_eyes
+        if contract_approval_threshold is not None:
+            dec = Decimal(str(round(contract_approval_threshold, 2)))
+            changes["contract_approval_threshold"] = {
+                "before": float(tenant.contract_approval_threshold),
+                "after": float(dec),
+            }
+            tenant.contract_approval_threshold = dec
         record_tenant_event(
             s,
             tenant_id=actor.tenant_id,
@@ -524,6 +549,10 @@ def update_tenant_settings(
             resource_id=actor.tenant_id,
             outcome="success",
             correlation_id=actor.correlation_id,
-            metadata={"vendor_four_eyes": {"before": before, "after": vendor_four_eyes}},
+            metadata=changes,
         )
-        return {"vendor_four_eyes": vendor_four_eyes}
+        return {
+            "vendor_four_eyes": tenant.vendor_four_eyes,
+            "contract_four_eyes": tenant.contract_four_eyes,
+            "contract_approval_threshold": float(tenant.contract_approval_threshold),
+        }

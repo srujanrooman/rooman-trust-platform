@@ -76,6 +76,7 @@ def test_docs_disabled_in_production() -> None:
         require_email_verification=True,
         cookie_secure=True,
         hash_pepper="real-pepper-value",
+        signature_webhook_secret="real-webhook-secret",
     )
     c = TestClient(create_app(prod))
     assert c.get("/docs").status_code == 404

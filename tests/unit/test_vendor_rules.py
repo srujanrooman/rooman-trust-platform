@@ -64,7 +64,9 @@ def test_scanner_and_sniffing() -> None:
         sniff_content_type(b"MZ\x00\x00")
 
 
-@pytest.mark.parametrize("raw", ["../../etc/passwd", "C:\\x\\evil.exe", None, "...", "a b<script>.pdf"])
+@pytest.mark.parametrize(
+    "raw", ["../../etc/passwd", "C:\\x\\evil.exe", None, "...", "a b<script>.pdf"]
+)
 def test_filenames_are_sanitised(raw: str | None) -> None:
     n = safe_filename(raw)
     assert "/" not in n and "\\" not in n and "<" not in n and not n.startswith(".")

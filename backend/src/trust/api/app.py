@@ -14,6 +14,8 @@ from sqlalchemy.engine import Engine
 
 from trust import __version__
 from trust.api.health import router as health_router
+from trust.modules.contracts.events import subscription as contracts_subscription
+from trust.modules.contracts.router import router as contracts_router
 from trust.modules.vendors.router import router as vendors_router
 from trust.platform.administration.router import router as admin_router
 from trust.platform.audit.router import router as audit_router
@@ -43,7 +45,12 @@ def create_app(
     s = settings or get_settings()
     configure_logging()
     ctx: PlatformContext = build_context(
-        s, engine=engine, mailer=mailer, jwks_provider=jwks_provider, objects=objects
+        s,
+        engine=engine,
+        mailer=mailer,
+        jwks_provider=jwks_provider,
+        objects=objects,
+        event_subscriptions=[contracts_subscription()],
     )
 
     @asynccontextmanager
@@ -126,4 +133,5 @@ def create_app(
     app.include_router(audit_router)
     app.include_router(admin_router)
     app.include_router(vendors_router)
+    app.include_router(contracts_router)
     return app

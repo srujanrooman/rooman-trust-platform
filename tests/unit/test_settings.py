@@ -14,6 +14,7 @@ GOOD_PROD = {
     "require_email_verification": True,
     "cookie_secure": True,
     "hash_pepper": "real-pepper-value",
+    "signature_webhook_secret": "real-webhook-secret",
 }
 
 
@@ -69,3 +70,11 @@ def test_production_identity_guards(override: dict[str, object]) -> None:
 def test_production_rejects_placeholder_pepper() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **{**GOOD_PROD, "hash_pepper": "change-me-local-pepper"})
+
+
+def test_production_rejects_placeholder_signature_secret() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            **{**GOOD_PROD, "signature_webhook_secret": "change-me-local-signature-secret"},
+        )

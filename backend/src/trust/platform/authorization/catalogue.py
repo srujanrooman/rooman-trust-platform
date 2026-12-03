@@ -116,6 +116,7 @@ ROLES: dict[str, tuple[str, list[str]]] = {
             "vendor.document.upload",
             "vendor.submit",
             "vendor.profile.update",
+            "contract.read",
             "form.submit",
             "workflow.task.complete",
         ],

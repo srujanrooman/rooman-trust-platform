@@ -72,6 +72,13 @@ class Settings(BaseSettings):
     # Keyed hash for tax-id duplicate detection. Production must set a real secret.
     hash_pepper: SecretStr = Field(default=SecretStr("change-me-local-pepper"))
 
+    # --- Contracts & signature webhooks (Step 15) ---
+    # Shared HMAC secret for verifying inbound signature-provider webhooks (SEC-20).
+    signature_webhook_secret: SecretStr = Field(
+        default=SecretStr("change-me-local-signature-secret")
+    )
+    signature_webhook_max_age_seconds: int = 300
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
@@ -91,6 +98,7 @@ class Settings(BaseSettings):
                 self.rabbitmq_url.get_secret_value(),
                 self.s3_secret_key.get_secret_value(),
                 self.hash_pepper.get_secret_value(),
+                self.signature_webhook_secret.get_secret_value(),
             ]
             if any(_PLACEHOLDER_MARKER in s for s in secrets):
                 raise ValueError("production refuses placeholder ('change-me') credentials")

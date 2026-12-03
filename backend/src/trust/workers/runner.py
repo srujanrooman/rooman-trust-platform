@@ -1,9 +1,4 @@
-"""Worker bootstrap: RabbitMQ connectivity, topology, and a bootstrap consumer.
-
-Business consumers (idempotent, tenant-aware) arrive in later steps. This runner
-proves broker connectivity, declares the durable topology (topic exchange, DLX,
-quorum queue) and can run a publish/consume round trip for health checks.
-"""
+"""Worker runner: RabbitMQ topology, outbox publisher, and idempotent domain consumers."""
 
 from __future__ import annotations
 
@@ -12,12 +7,20 @@ import logging
 import signal
 import sys
 import uuid
+from datetime import UTC, datetime
 from types import FrameType
 
 import pika
 from pika.adapters.blocking_connection import BlockingChannel
+from sqlalchemy import select
+from sqlalchemy.engine import Engine
 
+from trust.modules.contracts.events import CONSUMER_NAME as CONTRACTS_CONSUMER
+from trust.modules.contracts.events import handle_vendor_event
+from trust.platform.tenancy.models import Tenant
+from trust.shared.db import get_engine, tenant_session, unscoped_session
 from trust.shared.logging import configure_logging
+from trust.shared.outbox import EventEnvelope, OutboxEvent, consume_idempotent
 from trust.shared.settings import get_settings
 
 log = logging.getLogger("trust.worker")
@@ -26,6 +29,8 @@ EXCHANGE = "trust.events"
 DLX = "trust.dlx"
 QUEUE = "trust.bootstrap"
 DLQ = "trust.bootstrap.dlq"
+CONTRACTS_QUEUE = "trust.contracts"
+CONTRACTS_DLQ = "trust.contracts.dlq"
 
 
 def connect() -> pika.BlockingConnection:
@@ -47,6 +52,79 @@ def declare_topology(ch: BlockingChannel) -> None:
         arguments={"x-queue-type": "quorum", "x-dead-letter-exchange": DLX},
     )
     ch.queue_bind(QUEUE, EXCHANGE, routing_key="bootstrap.#")
+
+    ch.queue_declare(CONTRACTS_DLQ, durable=True, arguments={"x-queue-type": "quorum"})
+    ch.queue_bind(CONTRACTS_DLQ, DLX)
+    ch.queue_declare(
+        CONTRACTS_QUEUE,
+        durable=True,
+        arguments={"x-queue-type": "quorum", "x-dead-letter-exchange": DLX},
+    )
+    ch.queue_bind(CONTRACTS_QUEUE, EXCHANGE, routing_key="vendor.onboarding.#")
+
+
+def publish_pending_outbox(engine: Engine, ch: BlockingChannel) -> int:
+    """Publish unpublished outbox rows per active tenant to `trust.events`."""
+    published = 0
+    with unscoped_session(engine) as s:
+        tenant_ids = list(s.execute(select(Tenant.id).where(Tenant.status == "active")).scalars())
+    now = datetime.now(UTC)
+    for tid in tenant_ids:
+        with tenant_session(tid, engine) as s:
+            rows = (
+                s.execute(
+                    select(OutboxEvent)
+                    .where(OutboxEvent.published_at.is_(None))
+                    .order_by(OutboxEvent.created_at)
+                    .limit(100)
+                )
+                .scalars()
+                .all()
+            )
+            for row in rows:
+                envelope = {
+                    "event_id": str(row.id),
+                    "type": row.type,
+                    "schema_version": row.schema_version,
+                    "tenant_id": str(row.tenant_id),
+                    "occurred_at": row.created_at.isoformat(),
+                    "correlation_id": row.correlation_id,
+                    "data": row.payload,
+                }
+                ch.basic_publish(
+                    EXCHANGE,
+                    row.type,
+                    json.dumps(envelope).encode(),
+                    properties=pika.BasicProperties(
+                        delivery_mode=2,
+                        content_type="application/json",
+                        message_id=str(row.id),
+                        correlation_id=row.correlation_id,
+                    ),
+                )
+                row.published_at = now
+                published += 1
+    return published
+
+
+def process_contracts_delivery(engine: Engine, body: bytes) -> bool:
+    """Parse an event envelope and run the contracts consumer idempotently under RLS."""
+    raw = json.loads(body.decode("utf-8"))
+    tenant_id = uuid.UUID(str(raw["tenant_id"]))
+    event = EventEnvelope(
+        event_id=uuid.UUID(str(raw["event_id"])),
+        type=str(raw["type"]),
+        schema_version=int(raw.get("schema_version", 1)),
+        tenant_id=tenant_id,
+        payload=dict(raw.get("data", {})),
+        correlation_id=str(raw.get("correlation_id", "worker")),
+    )
+    with unscoped_session(engine) as s:
+        t = s.get(Tenant, tenant_id)
+        if t is None or t.status != "active":
+            return False
+    with tenant_session(tenant_id, engine) as s:
+        return consume_idempotent(s, CONTRACTS_CONSUMER, event, handle_vendor_event)
 
 
 def roundtrip_check() -> bool:
@@ -84,27 +162,45 @@ def roundtrip_check() -> bool:
 
 def run() -> None:
     configure_logging()
+    engine = get_engine()
     conn = connect()
     ch = conn.channel()
     declare_topology(ch)
+    ch.confirm_delivery()
     ch.basic_qos(prefetch_count=10)
+    running = True
 
-    def on_message(
+    def on_bootstrap(
         channel: BlockingChannel, method: pika.spec.Basic.Deliver, _p: object, body: bytes
     ) -> None:
         log.info("bootstrap message", extra={"ctx": {"bytes": len(body)}})
         channel.basic_ack(method.delivery_tag or 0)
 
+    def on_contracts(
+        channel: BlockingChannel, method: pika.spec.Basic.Deliver, _p: object, body: bytes
+    ) -> None:
+        try:
+            process_contracts_delivery(engine, body)
+            channel.basic_ack(method.delivery_tag or 0)
+        except Exception:
+            log.exception("contracts consumer error")
+            channel.basic_nack(method.delivery_tag or 0, requeue=False)
+
     def stop(_signum: int, _frame: FrameType | None) -> None:
+        nonlocal running
+        running = False
         log.info("worker stopping")
         ch.stop_consuming()
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    ch.basic_consume(QUEUE, on_message)
-    log.info("worker started", extra={"ctx": {"queue": QUEUE}})
+    ch.basic_consume(QUEUE, on_bootstrap)
+    ch.basic_consume(CONTRACTS_QUEUE, on_contracts)
+    log.info("worker started", extra={"ctx": {"queues": [QUEUE, CONTRACTS_QUEUE]}})
     try:
-        ch.start_consuming()
+        while running:
+            publish_pending_outbox(engine, ch)
+            conn.process_data_events(time_limit=1.0)
     finally:
         conn.close()
 
