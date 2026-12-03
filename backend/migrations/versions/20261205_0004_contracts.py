@@ -400,7 +400,8 @@ def upgrade() -> None:
             f"USING (tenant_id = {TENANT_CTX}) WITH CHECK (tenant_id = {TENANT_CTX})"
         )
 
-    # Grant external_vendor read-only access to assigned contracts (Step 11 authorization matrix).
+    # Step 15 owns the `external_vendor -> contract.read` grant (0002 is frozen to Step 13).
+    # ON CONFLICT keeps upgrades idempotent on local dev DBs seeded before 0002 was frozen.
     op.execute(
         sa.text(
             "INSERT INTO role_permission (role_id, permission_key) "

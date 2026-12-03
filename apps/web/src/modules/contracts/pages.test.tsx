@@ -10,10 +10,10 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 const SESSION = { access_token: 't', expires_in: 900, tenant_id: 't1', organizations: [] }
-const me = (permissions: string[]) => ({
+const me = (permissions: string[], roles: string[] = []) => ({
   user: { id: 'u', email: 'x@y.test', display_name: 'X', email_verified: true },
   tenant: { id: 't1', name: 'Acme', slug: 'acme' },
-  roles: [],
+  roles,
   permissions,
   is_platform_admin: false,
 })
@@ -71,14 +71,18 @@ const CONTRACT = {
   ],
 }
 
-function stub(permissions: string[], extra: Record<string, () => Response> = {}) {
+function stub(
+  permissions: string[],
+  extra: Record<string, () => Response> = {},
+  roles: string[] = [],
+) {
   vi.stubGlobal(
     'fetch',
     vi.fn((input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname
       const h: Record<string, () => Response> = {
         '/api/v1/auth/refresh': () => json(SESSION),
-        '/api/v1/auth/me': () => json(me(permissions)),
+        '/api/v1/auth/me': () => json(me(permissions, roles)),
         '/api/v1/contracts': () => json({ items: [CONTRACT] }),
         '/api/v1/contracts/c1': () => json(CONTRACT),
         '/api/v1/contracts/c1/comments': () => json({ items: [] }),
@@ -128,21 +132,26 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('contract pages', () => {
   it('lists contracts and shows the create form only with contract.create', async () => {
-    stub(['contract.read', 'contract.create', 'vendor.read'], {
-      '/api/v1/contracts/dashboard': () =>
-        json({
-          by_status: { pending_approval: 1 },
-          awaiting_approval: 1,
-          out_for_signature: 0,
-          expiring_within_30_days: 0,
-          flagged_vendor_contracts: 0,
-          open_obligations: 0,
-          overdue_obligations: 0,
-        }),
-    })
+    stub(
+      ['contract.read', 'contract.create', 'vendor.read', 'vendor.submit'],
+      {
+        '/api/v1/contracts/dashboard': () =>
+          json({
+            by_status: { pending_approval: 1 },
+            awaiting_approval: 1,
+            out_for_signature: 0,
+            expiring_within_30_days: 0,
+            flagged_vendor_contracts: 0,
+            open_obligations: 0,
+            overdue_obligations: 0,
+          }),
+      },
+      ['tenant_admin'],
+    )
     renderAt('/contracts')
     expect(await screen.findByRole('link', { name: 'Supply MSA 2026' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Create contract' })).toBeVisible()
+    expect(screen.getByRole('link', { name: /Templates & Clause Library/ })).toBeVisible()
   })
 
   it('hides the create form without contract.create', async () => {
@@ -168,7 +177,7 @@ describe('contract pages', () => {
   })
 
   it('hides internal approvals, comments and AI suggestions from external vendor users', async () => {
-    stub(['vendor.read', 'vendor.submit', 'contract.read'])
+    stub(['vendor.read', 'vendor.submit', 'contract.read'], {}, ['external_vendor'])
     renderAt('/contracts/c1')
     expect(await screen.findByRole('heading', { name: 'Supply MSA 2026' })).toBeVisible()
     expect(screen.queryByText(/Approval chain/)).not.toBeInTheDocument()

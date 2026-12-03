@@ -20,7 +20,7 @@ export function ContractsPage() {
   const qc = useQueryClient()
   const isVendorSide =
     state.status === 'authenticated' &&
-    (state.me.roles.includes('external_vendor') || can('vendor.submit'))
+    state.me.roles.includes('external_vendor')
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -87,13 +87,13 @@ export function ContractsPage() {
         parties:
           form.signer_name && form.signer_email
             ? [
-                {
-                  party_kind: 'vendor',
-                  name: form.signer_name,
-                  email: form.signer_email,
-                  role_label: 'Authorized Signatory',
-                },
-              ]
+              {
+                party_kind: 'vendor',
+                name: form.signer_name,
+                email: form.signer_email,
+                role_label: 'Authorized Signatory',
+              },
+            ]
             : [],
       }),
     onSuccess: () => {

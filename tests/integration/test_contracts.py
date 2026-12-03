@@ -552,7 +552,9 @@ def test_cross_tenant_isolation_api_and_rls_on_all_contract_tables(api, database
             method,
             url,
             headers=b.auth,
-            json={"title": "x", "body_text": "x"} if method in ("PUT", "POST") else None,
+            json={"title": "Valid contract title", "body_text": "x"}
+            if method in ("PUT", "POST")
+            else None,
         )
         assert r.status_code == 404, (method, url, r.status_code)
 

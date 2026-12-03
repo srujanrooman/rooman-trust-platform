@@ -39,7 +39,7 @@ export function ContractDetailPage() {
   const qc = useQueryClient()
   const isVendorSide =
     state.status === 'authenticated' &&
-    (state.me.roles.includes('external_vendor') || can('vendor.submit'))
+    state.me.roles.includes('external_vendor')
 
   const detail = useQuery({
     queryKey: ['contract', id],

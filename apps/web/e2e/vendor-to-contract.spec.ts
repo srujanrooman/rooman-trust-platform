@@ -45,6 +45,7 @@ test('vendor onboarding through approved contract, signature execution and oblig
   await admin.getByLabel('Work email').fill(adminEmail)
   await admin.getByLabel(/Password/).fill(PASSWORD)
   await admin.getByRole('button', { name: 'Create organization' }).click()
+  await expect(admin.getByRole('link', { name: 'sign in' })).toBeVisible()
   await signIn(admin, adminEmail)
 
   // Onboard and approve vendor
@@ -56,6 +57,7 @@ test('vendor onboarding through approved contract, signature execution and oblig
   await admin.getByRole('button', { name: 'Create vendor' }).click()
   await admin.getByRole('link', { name: 'Globex Contract Vendor' }).click()
   await admin.getByRole('button', { name: /Send invitation/ }).click()
+  await expect(admin.getByText('invited', { exact: true }).first()).toBeVisible()
 
   const vendor = await (await browser.newContext()).newPage()
   await vendor.goto(`/accept-invitation?token=${tokenFromMailTo(vendorEmail)}`)
@@ -80,6 +82,7 @@ test('vendor onboarding through approved contract, signature execution and oblig
     await expect(vendor.getByRole('cell', { name })).toBeVisible()
   }
   await vendor.getByRole('button', { name: 'Submit for review' }).click()
+  await expect(vendor.getByText('submitted', { exact: true }).first()).toBeVisible()
 
   await admin.reload()
   await admin.getByRole('button', { name: 'Start review' }).click()

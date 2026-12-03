@@ -9,12 +9,118 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql as pg
 
-from trust.platform.authorization.catalogue import PERMISSIONS, ROLES
-
 revision = "0002"
 down_revision = "0001"
 branch_labels = None
 depends_on = None
+
+# Frozen Step 13 snapshot (reconstructed from commit a0e8d87). Historical migrations must
+# never import the live authorization catalogue; later steps add new permissions/grants in
+# their own migrations (0003 for vendor.submit/profile.update, 0004 for the external_vendor
+# contract.read grant).
+_FROZEN_PERMISSIONS: dict[str, str] = {
+    "tenant.admin": "Administer tenant settings",
+    "user.read": "List members and invitations",
+    "user.invite": "Invite members",
+    "user.manage": "Suspend, reactivate and remove members",
+    "role.read": "List roles and permissions",
+    "role.assign": "Assign roles to members",
+    "audit.read": "Read audit events",
+    "audit.export": "Export audit events",
+    "vendor.read": "Read vendors",
+    "vendor.manage": "Create and edit vendors",
+    "vendor.verify": "Verify vendor onboarding items",
+    "vendor.approve": "Approve or reject vendors",
+    "vendor.document.upload": "Upload vendor documents",
+    "contract.read": "Read contracts",
+    "contract.create": "Create contracts",
+    "contract.edit": "Edit contracts",
+    "contract.submit": "Submit contracts for review",
+    "contract.approve": "Approve contracts (human only)",
+    "contract.send_for_signature": "Send contracts for signature (human only)",
+    "contract.terminate": "Terminate contracts",
+    "form.build": "Build forms",
+    "form.read": "Read forms",
+    "form.submit": "Submit forms",
+    "vault.item.read_meta": "Read vault item metadata",
+    "vault.item.create": "Create vault items",
+    "vault.item.reveal": "Reveal vault secrets (grant-based, human only)",
+    "vault.item.grant": "Grant vault access",
+    "workflow.task.complete": "Complete workflow tasks",
+    "ai.job.create": "Request AI jobs",
+    "ai.job.read": "Read AI jobs",
+    "ai.result.review": "Review AI results (human only)",
+    "privacy.request.manage": "Manage privacy requests",
+    "integration.manage": "Manage integrations",
+}
+_FROZEN_READ = [k for k in _FROZEN_PERMISSIONS if k.endswith(".read") or k.endswith(".read_meta")]
+_FROZEN_ROLES: dict[str, tuple[str, list[str]]] = {
+    "tenant_admin": (
+        "Tenant Admin",
+        [k for k in _FROZEN_PERMISSIONS if k != "vault.item.reveal"],
+    ),
+    "compliance_officer": (
+        "Compliance Officer",
+        [
+            "user.read",
+            "role.read",
+            "audit.read",
+            "vendor.read",
+            "vendor.verify",
+            "contract.read",
+            "form.build",
+            "form.read",
+            "workflow.task.complete",
+            "ai.job.create",
+            "ai.job.read",
+            "ai.result.review",
+            "privacy.request.manage",
+        ],
+    ),
+    "procurement_manager": (
+        "Procurement Manager",
+        [
+            "user.read",
+            "vendor.read",
+            "vendor.manage",
+            "vendor.verify",
+            "vendor.document.upload",
+            "contract.read",
+            "contract.create",
+            "contract.edit",
+            "contract.submit",
+            "form.build",
+            "form.read",
+            "workflow.task.complete",
+            "ai.job.create",
+            "ai.job.read",
+            "ai.result.review",
+        ],
+    ),
+    "contract_approver": (
+        "Contract Approver",
+        [
+            "vendor.read",
+            "contract.read",
+            "contract.approve",
+            "workflow.task.complete",
+            "ai.job.read",
+            "ai.result.review",
+        ],
+    ),
+    "employee": (
+        "Employee",
+        ["vendor.read", "contract.read", "form.read", "form.submit", "workflow.task.complete"],
+    ),
+    "auditor": (
+        "Auditor (read-only)",
+        sorted({*_FROZEN_READ, "audit.export"}),
+    ),
+    "external_vendor": (
+        "External Vendor",
+        ["vendor.document.upload", "form.submit", "workflow.task.complete"],
+    ),
+}
 
 APP_ROLE = "trust_app"
 TENANT_CTX = "NULLIF(current_setting('app.tenant_id', true), '')::uuid"
@@ -164,11 +270,11 @@ def upgrade() -> None:
         sa.UniqueConstraint("token_hash", name="uq_invitation_token_hash"),
     )
 
-    # Seed catalogue while the migration owner has unrestricted access.
+    # Seed frozen Step 13 catalogue while the migration owner has unrestricted access.
     perm_t = sa.table("permission", sa.column("key"), sa.column("description"))
-    op.bulk_insert(perm_t, [{"key": k, "description": d} for k, d in PERMISSIONS.items()])
+    op.bulk_insert(perm_t, [{"key": k, "description": d} for k, d in _FROZEN_PERMISSIONS.items()])
     conn = op.get_bind()
-    for key, (name, perms) in ROLES.items():
+    for key, (name, perms) in _FROZEN_ROLES.items():
         role_id = conn.execute(
             sa.text("INSERT INTO role (key, name) VALUES (:k, :n) RETURNING id"),
             {"k": key, "n": name},

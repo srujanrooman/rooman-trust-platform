@@ -146,3 +146,18 @@ def test_worker_topology_declares_contracts_queue() -> None:
     declare_topology(ch)  # type: ignore[arg-type]
     assert CONTRACTS_QUEUE in ch.queues
     assert (CONTRACTS_QUEUE, EXCHANGE, "vendor.onboarding.#") in ch.bindings
+
+
+def test_migration_0002_is_frozen_and_does_not_import_live_catalogue() -> None:
+    from pathlib import Path
+
+    m0002 = (
+        Path(__file__).resolve().parents[2]
+        / "backend"
+        / "migrations"
+        / "versions"
+        / "20261203_0002_identity_tenancy_authorization.py"
+    ).read_text(encoding="utf-8")
+    assert "trust.platform.authorization.catalogue" not in m0002
+    assert "_FROZEN_PERMISSIONS" in m0002
+    assert "_FROZEN_ROLES" in m0002
