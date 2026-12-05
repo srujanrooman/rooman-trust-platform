@@ -513,8 +513,12 @@ def update_tenant_settings(
     *,
     contract_four_eyes: bool | None = None,
     contract_approval_threshold: float | None = None,
+    ai_routing_policy: str | None = None,
 ) -> dict[str, object]:
     from decimal import Decimal
+
+    if ai_routing_policy is not None and ai_routing_policy not in ("private_only", "cloud_allowed"):
+        raise ValidationFailed("ai_routing_policy must be 'private_only' or 'cloud_allowed'")
 
     with tenant_session(actor.tenant_id, ctx.engine, actor.user_id) as s:
         tenant = s.get(Tenant, actor.tenant_id)
@@ -540,6 +544,12 @@ def update_tenant_settings(
                 "after": float(dec),
             }
             tenant.contract_approval_threshold = dec
+        if ai_routing_policy is not None:
+            changes["ai_routing_policy"] = {
+                "before": tenant.ai_routing_policy,
+                "after": ai_routing_policy,
+            }
+            tenant.ai_routing_policy = ai_routing_policy
         record_tenant_event(
             s,
             tenant_id=actor.tenant_id,
@@ -555,4 +565,5 @@ def update_tenant_settings(
             "vendor_four_eyes": tenant.vendor_four_eyes,
             "contract_four_eyes": tenant.contract_four_eyes,
             "contract_approval_threshold": float(tenant.contract_approval_threshold),
+            "ai_routing_policy": tenant.ai_routing_policy,
         }

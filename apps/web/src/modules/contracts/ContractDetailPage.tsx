@@ -38,8 +38,7 @@ export function ContractDetailPage() {
   const { can, state } = useAuth()
   const qc = useQueryClient()
   const isVendorSide =
-    state.status === 'authenticated' &&
-    state.me.roles.includes('external_vendor')
+    state.status === 'authenticated' && state.me.roles.includes('external_vendor')
 
   const detail = useQuery({
     queryKey: ['contract', id],
@@ -53,8 +52,7 @@ export function ContractDetailPage() {
   })
   const obligations = useQuery({
     queryKey: ['contract-obligations', id],
-    queryFn: () =>
-      apiFetch<{ items: ContractObligation[] }>(`/api/v1/contracts/${id}/obligations`),
+    queryFn: () => apiFetch<{ items: ContractObligation[] }>(`/api/v1/contracts/${id}/obligations`),
     enabled: Boolean(id) && can('contract.read') && !isVendorSide,
   })
   const suggestions = useQuery({
@@ -158,8 +156,7 @@ export function ContractDetailPage() {
   const sendSignature = useMutation({
     mutationFn: () =>
       postJson(`/api/v1/contracts/${id}/send-for-signature`, {
-        signers:
-          signerName && signerEmail ? [{ name: signerName, email: signerEmail }] : undefined,
+        signers: signerName && signerEmail ? [{ name: signerName, email: signerEmail }] : undefined,
       }),
     onSuccess: refresh,
     onError: (e) => setErr(errText(e)),
@@ -205,8 +202,7 @@ export function ContractDetailPage() {
   })
 
   const remindOb = useMutation({
-    mutationFn: (oid: string) =>
-      postJson(`/api/v1/contracts/${id}/obligations/${oid}/remind`, {}),
+    mutationFn: (oid: string) => postJson(`/api/v1/contracts/${id}/obligations/${oid}/remind`, {}),
     onSuccess: refresh,
     onError: (e) => setErr(errText(e)),
   })
@@ -656,9 +652,7 @@ export function ContractDetailPage() {
                       placeholder="Completion evidence note"
                       className="rounded border px-2 py-1 text-xs"
                       value={evidenceByOb[o.id] ?? ''}
-                      onChange={(e) =>
-                        setEvidenceByOb((m) => ({ ...m, [o.id]: e.target.value }))
-                      }
+                      onChange={(e) => setEvidenceByOb((m) => ({ ...m, [o.id]: e.target.value }))}
                     />
                     <button
                       type="button"

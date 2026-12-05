@@ -2,4 +2,5 @@ dist
 coverage
 package-lock.json
 playwright-report
+test-results
 src/services/api-schema.d.ts

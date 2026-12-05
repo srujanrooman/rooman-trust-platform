@@ -715,6 +715,7 @@ def upload_version_document(
             raise NotFound("contract version not found")
         if v.frozen:
             raise InvalidTransition("frozen version cannot be modified", code="VERSION_FROZEN")
+        old_doc_id = v.document_id
         doc_id = uuid.uuid4()
         key = tenant_key(p.tenant_id, f"contract-{doc_id}")
         v.document_id = doc_id
@@ -724,6 +725,18 @@ def upload_version_document(
         v.document_sha256 = sha
         v.document_status = "quarantined"
         store.put(store.quarantine, key, data)
+        if old_doc_id is not None:
+            emit_event(
+                s,
+                p.tenant_id,
+                "document.invalidated",
+                p.correlation_id,
+                {
+                    "source_module": "contracts",
+                    "source_document_id": str(old_doc_id),
+                    "reason": "replaced",
+                },
+            )
         audit_event(
             s, p, "contract.document_uploaded", "contract_version", v.id, {"version_no": version_no}
         )
@@ -748,6 +761,18 @@ def upload_version_document(
                 "contract_version",
                 v2.id,
                 {"reason": verdict.detail},
+            )
+            emit_event(
+                s,
+                p.tenant_id,
+                "document.invalidated",
+                p.correlation_id,
+                {
+                    "source_module": "contracts",
+                    "source_document_id": str(doc_id),
+                    "source_sha256": v2.document_sha256,
+                    "reason": "rejected",
+                },
             )
             return _version_view(v2)
         store.put(store.released, key, data)

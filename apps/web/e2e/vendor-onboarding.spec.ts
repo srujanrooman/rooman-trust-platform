@@ -108,13 +108,14 @@ test('SME onboards a vendor end to end with human review and approval', async ({
   await expect(admin.getByText('in_review', { exact: true }).first()).toBeVisible()
   await expect(admin.getByText(/not a language model/)).toBeVisible()
   const accepts = admin.getByRole('button', { name: 'Accept', exact: true })
-  while ((await accepts.count()) > 0) {
+  for (let count = await accepts.count(); count > 0; count = await accepts.count()) {
     await accepts.first().click()
-    await admin.waitForTimeout(300)
+    await expect(accepts).toHaveCount(count - 1)
   }
   for (const [label] of files) {
-    await admin.getByRole('button', { name: `Verify ${label}` }).click()
-    await admin.waitForTimeout(300)
+    const verifyBtn = admin.getByRole('button', { name: `Verify ${label}` })
+    await verifyBtn.click()
+    await expect(verifyBtn).toHaveCount(0)
   }
   await admin.getByLabel('Final risk tier').selectOption('low')
   await admin.getByRole('button', { name: 'Approve', exact: true }).click()

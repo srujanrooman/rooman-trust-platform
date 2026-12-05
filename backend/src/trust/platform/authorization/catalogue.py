@@ -32,25 +32,42 @@ PERMISSIONS: dict[str, str] = {
     "form.build": "Build forms",
     "form.read": "Read forms",
     "form.submit": "Submit forms",
+    "form.review": "Review, accept, return or reject form submissions",
     "vault.item.read_meta": "Read vault item metadata",
     "vault.item.create": "Create vault items",
+    "vault.item.update": "Update vault item metadata",
+    "vault.item.rotate": "Rotate vault item secrets",
+    "vault.item.archive": "Archive vault items",
+    "vault.item.request_access": "Request time-boxed vault reveal access",
     "vault.item.reveal": "Reveal vault secrets (grant-based, human only)",
     "vault.item.grant": "Grant vault access",
     "workflow.task.complete": "Complete workflow tasks",
     "ai.job.create": "Request AI jobs",
     "ai.job.read": "Read AI jobs",
     "ai.result.review": "Review AI results (human only)",
+    "privacy.read": "Read privacy requests, legal holds, retention rules, RoPA, controls, and evidence",
     "privacy.request.manage": "Manage privacy requests",
+    "privacy.hold.manage": "Place and release legal holds",
+    "privacy.retention.manage": "Manage retention rules and run dry-run deletion assessments",
+    "privacy.inventory.manage": "Manage processing records (RoPA)",
+    "privacy.evidence.manage": "Manage compliance controls and upload or verify evidence",
     "integration.manage": "Manage integrations",
 }
 
 _READ = [k for k in PERMISSIONS if k.endswith(".read") or k.endswith(".read_meta")]
+_TENANT_ADMIN_EXCLUDED = {
+    "vault.item.reveal",
+    "privacy.hold.manage",
+    "privacy.retention.manage",
+    "privacy.inventory.manage",
+    "privacy.evidence.manage",
+}
 
 ROLES: dict[str, tuple[str, list[str]]] = {
-    # Tenant admin can do everything except reveal secrets (Vault reveal is grant-based).
+    # Tenant admin can do everything except Vault reveal and Step 19 privacy write permissions.
     "tenant_admin": (
         "Tenant Admin",
-        [k for k in PERMISSIONS if k != "vault.item.reveal"],
+        [k for k in PERMISSIONS if k not in _TENANT_ADMIN_EXCLUDED],
     ),
     "compliance_officer": (
         "Compliance Officer",
@@ -63,11 +80,19 @@ ROLES: dict[str, tuple[str, list[str]]] = {
             "contract.read",
             "form.build",
             "form.read",
+            "form.review",
+            "vault.item.read_meta",
+            "vault.item.request_access",
             "workflow.task.complete",
             "ai.job.create",
             "ai.job.read",
             "ai.result.review",
+            "privacy.read",
             "privacy.request.manage",
+            "privacy.hold.manage",
+            "privacy.retention.manage",
+            "privacy.inventory.manage",
+            "privacy.evidence.manage",
         ],
     ),
     "procurement_manager": (
@@ -84,6 +109,8 @@ ROLES: dict[str, tuple[str, list[str]]] = {
             "contract.submit",
             "form.build",
             "form.read",
+            "form.review",
+            "vault.item.request_access",
             "workflow.task.complete",
             "ai.job.create",
             "ai.job.read",
@@ -96,6 +123,7 @@ ROLES: dict[str, tuple[str, list[str]]] = {
             "vendor.read",
             "contract.read",
             "contract.approve",
+            "vault.item.request_access",
             "workflow.task.complete",
             "ai.job.read",
             "ai.result.review",
@@ -103,11 +131,22 @@ ROLES: dict[str, tuple[str, list[str]]] = {
     ),
     "employee": (
         "Employee",
-        ["vendor.read", "contract.read", "form.read", "form.submit", "workflow.task.complete"],
+        [
+            "vendor.read",
+            "contract.read",
+            "form.read",
+            "form.submit",
+            "vault.item.request_access",
+            "workflow.task.complete",
+        ],
     ),
     "auditor": (
         "Auditor (read-only)",
         sorted({*_READ, "audit.export"}),
+    ),
+    "vault_revealer": (
+        "Vault Secret Revealer",
+        ["vault.item.read_meta", "vault.item.request_access", "vault.item.reveal"],
     ),
     "external_vendor": (
         "External Vendor",

@@ -12,7 +12,8 @@ from trust.shared.settings import get_settings
 
 REDACTED = "[REDACTED]"
 _SENSITIVE_KEY = re.compile(
-    r"(password|passwd|secret|token|authorization|api[_-]?key|cookie|credential|bank|tax[_-]?id)",
+    r"(password|passwd|secret|token|authorization|api[_-]?key|cookie|credential|bank|tax[_-]?id"
+    r"|dek|wrapped_dek|ciphertext|plaintext|vault_master_key|vault_kek)",
     re.IGNORECASE,
 )
 _BEARER = re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]+", re.IGNORECASE)

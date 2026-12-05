@@ -36,6 +36,7 @@ class SettingsIn(BaseModel):
     vendor_four_eyes: bool | None = None
     contract_four_eyes: bool | None = None
     contract_approval_threshold: float | None = Field(default=None, ge=0)
+    ai_routing_policy: str | None = None
 
 
 def _member(m: service.MemberView) -> dict[str, Any]:
@@ -74,6 +75,7 @@ def current_tenant(request: Request, p: Principal = Depends(get_principal)) -> d
             "vendor_four_eyes": t.vendor_four_eyes,
             "contract_four_eyes": t.contract_four_eyes,
             "contract_approval_threshold": float(t.contract_approval_threshold),
+            "ai_routing_policy": t.ai_routing_policy,
         }
 
 
@@ -88,6 +90,7 @@ def update_settings(
             vendor_four_eyes=body.vendor_four_eyes,
             contract_four_eyes=body.contract_four_eyes,
             contract_approval_threshold=body.contract_approval_threshold,
+            ai_routing_policy=body.ai_routing_policy,
         )
     )
 

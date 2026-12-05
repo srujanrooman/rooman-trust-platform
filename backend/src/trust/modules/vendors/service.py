@@ -423,6 +423,19 @@ def upload_document(
             doc2.analysis_status = "failed"
             store.delete(store.quarantine, key)
             _audit(s, p, "document.rejected", "vendor_document", doc_id, {"reason": verdict.detail})
+            s.add(
+                OutboxEvent(
+                    tenant_id=p.tenant_id,
+                    type="document.invalidated",
+                    payload={
+                        "source_module": "vendors",
+                        "source_document_id": str(doc_id),
+                        "source_sha256": doc2.sha256,
+                        "reason": "rejected",
+                    },
+                    correlation_id=p.correlation_id,
+                )
+            )
             return _doc_view(doc2)
         store.put(store.released, key, data)
         store.delete(store.quarantine, key)
@@ -435,12 +448,26 @@ def upload_document(
                     ChecklistItem.requirement_key == doc_type,
                 )
             ).scalar_one()
+            old_doc_id = item.document_id
             # A new upload invalidates any earlier verification of this requirement.
             item.status = "submitted"
             item.document_id = doc_id
             item.verified_by = None
             item.verified_at = None
             item.expires_on = None
+            if old_doc_id is not None and old_doc_id != doc_id:
+                s.add(
+                    OutboxEvent(
+                        tenant_id=p.tenant_id,
+                        type="document.invalidated",
+                        payload={
+                            "source_module": "vendors",
+                            "source_document_id": str(old_doc_id),
+                            "reason": "replaced",
+                        },
+                        correlation_id=p.correlation_id,
+                    )
+                )
 
     # 3) analysis (suggestions only; never changes vendor state)
     text = extract_text(data, content_type)

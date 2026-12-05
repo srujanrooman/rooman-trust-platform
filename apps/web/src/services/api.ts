@@ -23,17 +23,30 @@ export function setSessionLostHandler(handler: () => void): void {
   onSessionLost = handler
 }
 
+export interface FieldErrorItem {
+  field: string
+  message: string
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly code: string | undefined
   readonly correlationId: string | undefined
+  readonly errors: FieldErrorItem[] | undefined
 
-  constructor(status: number, message: string, code?: string, correlationId?: string) {
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    correlationId?: string,
+    errors?: FieldErrorItem[],
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.correlationId = correlationId
+    this.errors = errors
   }
 }
 
@@ -48,19 +61,31 @@ async function toError(response: Response): Promise<ApiError> {
   const correlationId = response.headers.get('X-Correlation-Id') ?? undefined
   let title = response.statusText
   let code: string | undefined
+  let errors: FieldErrorItem[] | undefined
   try {
     const problem = (await response.json()) as {
       title?: string
       detail?: string | { msg?: string }[]
       code?: string
+      errors?: unknown
     }
     const detail = typeof problem.detail === 'string' ? problem.detail : undefined
     title = detail ?? problem.title ?? title
     code = problem.code
+    if (Array.isArray(problem.errors)) {
+      const parsed = problem.errors.filter(
+        (item): item is FieldErrorItem =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof (item as { field?: unknown }).field === 'string' &&
+          typeof (item as { message?: unknown }).message === 'string',
+      )
+      if (parsed.length > 0) errors = parsed
+    }
   } catch {
     /* non-JSON error body */
   }
-  return new ApiError(response.status, title, code, correlationId)
+  return new ApiError(response.status, title, code, correlationId, errors)
 }
 
 let refreshing: Promise<boolean> | null = null
@@ -93,7 +118,7 @@ export function refreshSession(): Promise<boolean> {
 async function send(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers)
   headers.set('Accept', 'application/json')
-  if (init.body !== undefined && !headers.has('Content-Type')) {
+  if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)

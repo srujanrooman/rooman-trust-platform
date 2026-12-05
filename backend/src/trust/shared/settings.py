@@ -79,6 +79,27 @@ class Settings(BaseSettings):
     )
     signature_webhook_max_age_seconds: int = 300
 
+    # --- Vault (Step 17) ---
+    # Local dev/test KEK derivation seed only. Production never uses EnvVaultKeyProvider.
+    vault_master_key: SecretStr = Field(default=SecretStr("change-me-local-vault-master-key"))
+    vault_active_key_ref: str = "env:v1"
+    vault_kek_versions: SecretStr | None = None
+    vault_kms_key_id: str | None = None
+
+    # --- Trust AI (Step 18) ---
+    ai_allow_cloud_providers: bool = False
+    ai_private_runtime_url: str | None = None
+    ai_private_runtime_model: str = "private-default"
+    ai_cloud_provider: Literal["none", "openai", "anthropic"] = "none"
+    ai_cloud_api_key: SecretStr | None = None
+    ai_cloud_model: str = "cloud-default"
+    ai_cloud_zdr_approved: bool = False
+    ai_default_monthly_jobs_limit: int = 500
+    ai_default_monthly_tokens_limit: int = 2_000_000
+    ai_provider_timeout_seconds: float = Field(default=30.0, gt=0.0, le=300.0)
+    ai_worker_lease_ttl_seconds: int = Field(default=120, ge=10, le=3600)
+    ai_job_max_retries: int = Field(default=2, ge=0, le=10)
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
@@ -89,6 +110,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _guards(self) -> Settings:
+        if self.ai_worker_lease_ttl_seconds <= self.ai_provider_timeout_seconds:
+            raise ValueError("ai_worker_lease_ttl_seconds must exceed ai_provider_timeout_seconds")
         if "*" in self.cors_origin_list and self.env != "development":
             raise ValueError("wildcard CORS origin is only tolerated in development")
         if self.env == "production":

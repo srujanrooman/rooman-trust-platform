@@ -1,7 +1,6 @@
 import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
-
 from trust.api.app import create_app
 from trust.platform.authorization.policy import Principal
 from trust.platform.identity.auth import get_principal
@@ -25,7 +24,7 @@ def client() -> TestClient:
     app = create_app(Settings(_env_file=None))
 
     @app.get("/_protected")
-    def protected(p: Principal = Depends(get_principal)) -> dict[str, str]:  # noqa: B008
+    def protected(p: Principal = Depends(get_principal)) -> dict[str, str]:
         return {"user": str(p.user_id)}
 
     return TestClient(app)

@@ -82,7 +82,7 @@ def databases() -> Iterator[Databases]:
 
         container = PostgresContainer("postgres:17-alpine", driver="psycopg")
         container.start()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         pytest.skip(f"no Docker/PostgreSQL available for integration tests: {exc}")
 
     try:

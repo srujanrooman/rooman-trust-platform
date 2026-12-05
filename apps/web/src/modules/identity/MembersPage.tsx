@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { apiFetch, ApiError, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import { assignVaultRevealer, revokeVaultRevealer } from '../vault/api'
 
 interface Member {
   membership_id: string
@@ -25,7 +26,9 @@ interface Role {
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
 
 export function MembersPage() {
-  const { can } = useAuth()
+  const { state, can } = useAuth()
+  const isPlatformAdmin = state.status === 'authenticated' && state.me.is_platform_admin
+  const tenantId = state.status === 'authenticated' ? state.me.tenant.id : ''
   const qc = useQueryClient()
   const members = useQuery({
     queryKey: ['members'],
@@ -44,6 +47,12 @@ export function MembersPage() {
   })
   const [email, setEmail] = useState('')
   const [role, setRole] = useState('employee')
+  const [vaultRoleAction, setVaultRoleAction] = useState<{
+    membershipId: string
+    email: string
+    mode: 'assign' | 'revoke'
+  } | null>(null)
+  const [vaultJust, setVaultJust] = useState('')
 
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: ['members'] })
@@ -72,6 +81,21 @@ export function MembersPage() {
       }),
     onSuccess: refresh,
   })
+  const vaultRevealerMut = useMutation({
+    mutationFn: async (): Promise<void> => {
+      if (!vaultRoleAction) throw new Error('no target')
+      if (vaultRoleAction.mode === 'assign') {
+        await assignVaultRevealer(tenantId, vaultRoleAction.membershipId, vaultJust.trim())
+      } else {
+        await revokeVaultRevealer(tenantId, vaultRoleAction.membershipId, vaultJust.trim())
+      }
+    },
+    onSuccess: () => {
+      setVaultRoleAction(null)
+      setVaultJust('')
+      refresh()
+    },
+  })
 
   if (!can('user.read')) {
     return (
@@ -86,7 +110,8 @@ export function MembersPage() {
     e.preventDefault()
     invite.mutate()
   }
-  const error = invite.error ?? setRoles.error ?? setStatus.error ?? members.error
+  const error =
+    invite.error ?? setRoles.error ?? setStatus.error ?? vaultRevealerMut.error ?? members.error
   const roleOptions = roles.data?.items ?? [{ key: 'employee', name: 'Employee' }]
 
   return (
@@ -172,25 +197,86 @@ export function MembersPage() {
               </td>
               <td className="p-2">{m.status}</td>
               <td className="p-2">
-                {can('user.manage') && (
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() =>
-                      setStatus.mutate({
-                        id: m.membership_id,
-                        status: m.status === 'active' ? 'suspended' : 'active',
-                      })
-                    }
-                  >
-                    {m.status === 'active' ? 'Suspend' : 'Reactivate'}
-                  </button>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {can('user.manage') && (
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() =>
+                        setStatus.mutate({
+                          id: m.membership_id,
+                          status: m.status === 'active' ? 'suspended' : 'active',
+                        })
+                      }
+                    >
+                      {m.status === 'active' ? 'Suspend' : 'Reactivate'}
+                    </button>
+                  )}
+                  {isPlatformAdmin && (
+                    <button
+                      type="button"
+                      className="underline"
+                      onClick={() => {
+                        setVaultJust('')
+                        setVaultRoleAction({
+                          membershipId: m.membership_id,
+                          email: m.email,
+                          mode: m.roles.includes('vault_revealer') ? 'revoke' : 'assign',
+                        })
+                      }}
+                    >
+                      {m.roles.includes('vault_revealer')
+                        ? 'Revoke Vault Revealer'
+                        : 'Assign Vault Revealer'}
+                    </button>
+                  )}
+                </div>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+
+      {isPlatformAdmin && vaultRoleAction && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            vaultRevealerMut.mutate()
+          }}
+          className="mb-8 space-y-2 rounded border border-amber-300 bg-amber-50 p-4"
+        >
+          <h2 className="text-base font-medium">
+            {vaultRoleAction.mode === 'assign' ? 'Assign' : 'Revoke'} <code>vault_revealer</code>{' '}
+            for {vaultRoleAction.email}
+          </h2>
+          <label className="block text-sm">
+            <span>Platform Admin justification (min 10 characters)</span>
+            <input
+              required
+              minLength={10}
+              maxLength={500}
+              value={vaultJust}
+              onChange={(e) => setVaultJust(e.target.value)}
+              className="mt-1 w-full rounded border bg-white px-2 py-1"
+            />
+          </label>
+          <div className="flex gap-2">
+            <button type="submit" className="rounded bg-slate-900 px-3 py-1 text-sm text-white">
+              {vaultRoleAction.mode === 'assign' ? 'Confirm Assign' : 'Confirm Revoke'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setVaultRoleAction(null)
+                setVaultJust('')
+              }}
+              className="rounded border bg-white px-3 py-1 text-sm"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
 
       <table className="w-full bg-white text-left text-sm">
         <caption className="mb-2 text-left font-medium">Invitations</caption>

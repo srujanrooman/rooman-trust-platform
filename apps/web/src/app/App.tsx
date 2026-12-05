@@ -13,6 +13,24 @@ import {
   ContractsPage,
   ContractTemplatesPage,
 } from '../modules/contracts/pages'
+import { FormBuilderPage } from '../modules/forms/FormBuilderPage'
+import { FormsPage } from '../modules/forms/FormsPage'
+import { FormSubmitPage } from '../modules/forms/FormSubmitPage'
+import { SubmissionDetailPage } from '../modules/forms/SubmissionDetailPage'
+import { SubmissionsPage } from '../modules/forms/SubmissionsPage'
+import { VaultItemDetailPage } from '../modules/vault/VaultItemDetailPage'
+import { VaultPage } from '../modules/vault/VaultPage'
+import { AiOverviewPage } from '../modules/trust_ai/AiOverviewPage'
+import { AiResultDetailPage } from '../modules/trust_ai/AiResultDetailPage'
+import { AiReviewQueuePage } from '../modules/trust_ai/AiReviewQueuePage'
+import { AiSettingsPage } from '../modules/trust_ai/AiSettingsPage'
+import { ComplianceOverviewPage } from '../modules/privacy_compliance/ComplianceOverviewPage'
+import { ControlDetailPage } from '../modules/privacy_compliance/ControlDetailPage'
+import { ControlsPage } from '../modules/privacy_compliance/ControlsPage'
+import { DsarDetailPage } from '../modules/privacy_compliance/DsarDetailPage'
+import { InventoryPage } from '../modules/privacy_compliance/InventoryPage'
+import { LegalHoldsPage } from '../modules/privacy_compliance/LegalHoldsPage'
+import { RetentionPage } from '../modules/privacy_compliance/RetentionPage'
 import { VendorDetailPage, VendorsPage } from '../modules/vendors/pages'
 import { MembersPage } from '../modules/identity/MembersPage'
 import { DashboardPage, ModulePlaceholder, NotFoundPage } from '../modules/pages'
@@ -36,14 +54,40 @@ export const routes: RouteObject[] = [
       { path: 'contracts', element: <ContractsPage /> },
       { path: 'contracts/templates', element: <ContractTemplatesPage /> },
       { path: 'contracts/:id', element: <ContractDetailPage /> },
+      { path: 'forms', element: <FormsPage /> },
+      { path: 'forms/:id', element: <FormBuilderPage /> },
+      { path: 'forms/:id/submit', element: <FormSubmitPage /> },
+      { path: 'form-submissions', element: <SubmissionsPage /> },
+      { path: 'form-submissions/:id', element: <SubmissionDetailPage /> },
+      { path: 'vault', element: <VaultPage /> },
+      { path: 'vault/:id', element: <VaultItemDetailPage /> },
+      { path: 'ai-review', element: <AiOverviewPage /> },
+      { path: 'ai-review/queue', element: <AiReviewQueuePage /> },
+      { path: 'ai-review/results/:resultId', element: <AiResultDetailPage /> },
+      { path: 'ai-review/settings', element: <AiSettingsPage /> },
+      { path: 'compliance', element: <ComplianceOverviewPage /> },
+      { path: 'compliance/requests/:id', element: <DsarDetailPage /> },
+      { path: 'compliance/controls', element: <ControlsPage /> },
+      { path: 'compliance/controls/:id', element: <ControlDetailPage /> },
+      { path: 'compliance/holds', element: <LegalHoldsPage /> },
+      { path: 'compliance/retention', element: <RetentionPage /> },
+      { path: 'compliance/inventory', element: <InventoryPage /> },
       ...NAV_ITEMS.filter(
-        (n) => !['/', '/team', '/vendors', '/contracts'].includes(n.to),
-      ).map(
-        (n) => ({
-          path: n.to.slice(1),
-          element: <ModulePlaceholder title={n.label} />,
-        }),
-      ),
+        (n) =>
+          ![
+            '/',
+            '/team',
+            '/vendors',
+            '/contracts',
+            '/forms',
+            '/vault',
+            '/ai-review',
+            '/compliance',
+          ].includes(n.to),
+      ).map((n) => ({
+        path: n.to.slice(1),
+        element: <ModulePlaceholder title={n.label} />,
+      })),
       { path: '*', element: <NotFoundPage /> },
     ],
   },

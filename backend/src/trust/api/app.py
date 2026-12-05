@@ -13,9 +13,23 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 
 from trust import __version__
+from trust.api.ai_wiring import build_ai_gateway
 from trust.api.health import router as health_router
 from trust.modules.contracts.events import subscription as contracts_subscription
 from trust.modules.contracts.router import router as contracts_router
+from trust.modules.documents.events import (
+    invalidation_subscription as docs_invalidation_subscription,
+)
+from trust.modules.forms.events import (
+    lifecycle_subscription as forms_lifecycle_subscription,
+)
+from trust.modules.forms.events import (
+    vendor_subscription as forms_vendor_subscription,
+)
+from trust.modules.forms.router import router as forms_router
+from trust.modules.privacy_compliance.router import router as privacy_router
+from trust.modules.trust_ai.router import router as trust_ai_router
+from trust.modules.vault.router import router as vault_router
 from trust.modules.vendors.router import router as vendors_router
 from trust.platform.administration.router import router as admin_router
 from trust.platform.audit.router import router as audit_router
@@ -50,7 +64,12 @@ def create_app(
         mailer=mailer,
         jwks_provider=jwks_provider,
         objects=objects,
-        event_subscriptions=[contracts_subscription()],
+        event_subscriptions=[
+            contracts_subscription(),
+            forms_vendor_subscription(),
+            forms_lifecycle_subscription(),
+            docs_invalidation_subscription(),
+        ],
     )
 
     @asynccontextmanager
@@ -69,6 +88,7 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.ctx = ctx
+    app.state.ai_gateway = build_ai_gateway(ctx.engine)
 
     app.add_middleware(
         CORSMiddleware,
@@ -87,7 +107,17 @@ def create_app(
         correlation_id = request.headers.get("X-Correlation-Id") or uuid.uuid4().hex
         request.state.correlation_id = correlation_id
         length = request.headers.get("content-length")
-        is_upload = request.method == "POST" and request.url.path.endswith("/documents")
+        is_upload = request.method == "POST" and (
+            request.url.path.endswith("/documents")
+            or (
+                request.url.path.startswith("/api/v1/form-submissions/")
+                and request.url.path.endswith("/attachments")
+            )
+            or (
+                request.url.path.startswith("/api/v1/privacy/")
+                and request.url.path.endswith("/evidence")
+            )
+        )
         limit = s.max_upload_bytes + 65_536 if is_upload else s.max_request_bytes
         if length and length.isdigit() and int(length) > limit:
             response: Response = JSONResponse(
@@ -134,4 +164,8 @@ def create_app(
     app.include_router(admin_router)
     app.include_router(vendors_router)
     app.include_router(contracts_router)
+    app.include_router(forms_router)
+    app.include_router(vault_router)
+    app.include_router(trust_ai_router)
+    app.include_router(privacy_router)
     return app

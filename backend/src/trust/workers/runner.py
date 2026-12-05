@@ -17,6 +17,12 @@ from sqlalchemy.engine import Engine
 
 from trust.modules.contracts.events import CONSUMER_NAME as CONTRACTS_CONSUMER
 from trust.modules.contracts.events import handle_vendor_event
+from trust.modules.forms.events import (
+    FORMS_LIFECYCLE_CONSUMER,
+    FORMS_VENDOR_CONSUMER,
+    handle_form_event,
+)
+from trust.modules.forms.events import handle_vendor_event as handle_forms_vendor_event
 from trust.platform.tenancy.models import Tenant
 from trust.shared.db import get_engine, tenant_session, unscoped_session
 from trust.shared.logging import configure_logging
@@ -31,6 +37,8 @@ QUEUE = "trust.bootstrap"
 DLQ = "trust.bootstrap.dlq"
 CONTRACTS_QUEUE = "trust.contracts"
 CONTRACTS_DLQ = "trust.contracts.dlq"
+FORMS_QUEUE = "trust.forms"
+FORMS_DLQ = "trust.forms.dlq"
 
 
 def connect() -> pika.BlockingConnection:
@@ -61,6 +69,16 @@ def declare_topology(ch: BlockingChannel) -> None:
         arguments={"x-queue-type": "quorum", "x-dead-letter-exchange": DLX},
     )
     ch.queue_bind(CONTRACTS_QUEUE, EXCHANGE, routing_key="vendor.onboarding.#")
+
+    ch.queue_declare(FORMS_DLQ, durable=True, arguments={"x-queue-type": "quorum"})
+    ch.queue_bind(FORMS_DLQ, DLX)
+    ch.queue_declare(
+        FORMS_QUEUE,
+        durable=True,
+        arguments={"x-queue-type": "quorum", "x-dead-letter-exchange": DLX},
+    )
+    ch.queue_bind(FORMS_QUEUE, EXCHANGE, routing_key="form.#")
+    ch.queue_bind(FORMS_QUEUE, EXCHANGE, routing_key="vendor.onboarding.#")
 
 
 def publish_pending_outbox(engine: Engine, ch: BlockingChannel) -> int:
@@ -127,6 +145,30 @@ def process_contracts_delivery(engine: Engine, body: bytes) -> bool:
         return consume_idempotent(s, CONTRACTS_CONSUMER, event, handle_vendor_event)
 
 
+def process_forms_delivery(engine: Engine, body: bytes) -> bool:
+    """Parse an event envelope and run the Forms consumers idempotently under RLS."""
+    raw = json.loads(body.decode("utf-8"))
+    tenant_id = uuid.UUID(str(raw["tenant_id"]))
+    event = EventEnvelope(
+        event_id=uuid.UUID(str(raw["event_id"])),
+        type=str(raw["type"]),
+        schema_version=int(raw.get("schema_version", 1)),
+        tenant_id=tenant_id,
+        payload=dict(raw.get("data", {})),
+        correlation_id=str(raw.get("correlation_id", "worker")),
+    )
+    with unscoped_session(engine) as s:
+        t = s.get(Tenant, tenant_id)
+        if t is None or t.status != "active":
+            return False
+    with tenant_session(tenant_id, engine) as s:
+        if event.type.startswith("vendor.onboarding."):
+            return consume_idempotent(s, FORMS_VENDOR_CONSUMER, event, handle_forms_vendor_event)
+        if event.type.startswith("form."):
+            return consume_idempotent(s, FORMS_LIFECYCLE_CONSUMER, event, handle_form_event)
+        return False
+
+
 def roundtrip_check() -> bool:
     """Publish a probe and consume it back through a private, exclusive queue.
 
@@ -186,6 +228,16 @@ def run() -> None:
             log.exception("contracts consumer error")
             channel.basic_nack(method.delivery_tag or 0, requeue=False)
 
+    def on_forms(
+        channel: BlockingChannel, method: pika.spec.Basic.Deliver, _p: object, body: bytes
+    ) -> None:
+        try:
+            process_forms_delivery(engine, body)
+            channel.basic_ack(method.delivery_tag or 0)
+        except Exception:
+            log.exception("forms consumer error")
+            channel.basic_nack(method.delivery_tag or 0, requeue=False)
+
     def stop(_signum: int, _frame: FrameType | None) -> None:
         nonlocal running
         running = False
@@ -196,7 +248,8 @@ def run() -> None:
     signal.signal(signal.SIGINT, stop)
     ch.basic_consume(QUEUE, on_bootstrap)
     ch.basic_consume(CONTRACTS_QUEUE, on_contracts)
-    log.info("worker started", extra={"ctx": {"queues": [QUEUE, CONTRACTS_QUEUE]}})
+    ch.basic_consume(FORMS_QUEUE, on_forms)
+    log.info("worker started", extra={"ctx": {"queues": [QUEUE, CONTRACTS_QUEUE, FORMS_QUEUE]}})
     try:
         while running:
             publish_pending_outbox(engine, ch)

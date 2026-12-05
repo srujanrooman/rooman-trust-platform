@@ -3,12 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch, ApiError, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
-import type {
-  ContractDashboard,
-  ContractSummary,
-  ContractTemplate,
-  EligibleVendor,
-} from './types'
+import type { ContractDashboard, ContractSummary, ContractTemplate, EligibleVendor } from './types'
 
 export { ContractDetailPage } from './ContractDetailPage'
 export { ContractTemplatesPage } from './ContractTemplatesPage'
@@ -19,8 +14,7 @@ export function ContractsPage() {
   const { can, state } = useAuth()
   const qc = useQueryClient()
   const isVendorSide =
-    state.status === 'authenticated' &&
-    state.me.roles.includes('external_vendor')
+    state.status === 'authenticated' && state.me.roles.includes('external_vendor')
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
@@ -87,13 +81,13 @@ export function ContractsPage() {
         parties:
           form.signer_name && form.signer_email
             ? [
-              {
-                party_kind: 'vendor',
-                name: form.signer_name,
-                email: form.signer_email,
-                role_label: 'Authorized Signatory',
-              },
-            ]
+                {
+                  party_kind: 'vendor',
+                  name: form.signer_name,
+                  email: form.signer_email,
+                  role_label: 'Authorized Signatory',
+                },
+              ]
             : [],
       }),
     onSuccess: () => {

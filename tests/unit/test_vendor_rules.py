@@ -1,7 +1,6 @@
 from datetime import date
 
 import pytest
-
 from trust.modules.vendors import risk
 from trust.modules.vendors.analysis import RuleBasedAnalyzer
 from trust.modules.vendors.catalogue import ACTION_PERMISSION, TRANSITIONS

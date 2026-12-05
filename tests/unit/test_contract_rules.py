@@ -4,7 +4,6 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
-
 from trust.modules.contracts._common import render_template
 from trust.modules.contracts.analysis import RuleBasedContractAnalyzer
 from trust.modules.contracts.catalogue import (
@@ -12,7 +11,10 @@ from trust.modules.contracts.catalogue import (
     TRANSITIONS,
     default_stages_for_value,
 )
-from trust.modules.contracts.signature import SandboxSignatureAdapter, sign_webhook_payload
+from trust.modules.contracts.signature import (
+    SandboxSignatureAdapter,
+    sign_webhook_payload,
+)
 from trust.shared.errors import Forbidden, ValidationFailed
 
 A = RuleBasedContractAnalyzer()
@@ -49,7 +51,7 @@ def test_contract_analyzer_detects_clauses_missing_and_risks() -> None:
         "This Supplier Agreement includes Confidentiality obligations, "
         "Payment terms Net 30, and Unlimited Liability for vendor."
     )
-    res = A.analyze(text, "supplier_agreement", date(2026, 1, 1), date(2027, 1, 1), Decimal("5000"))
+    res = A.analyze(text, "supplier_agreement", date(2026, 1, 1), date(2027, 1, 1), Decimal(5000))
     kinds = {r.kind for r in res}
     assert "clause_identified" in kinds
     assert "missing_clause" in kinds
@@ -94,7 +96,6 @@ def test_contracts_routes_registered_and_webhook_rejects_bad_hmac() -> None:
     import time
 
     from fastapi.testclient import TestClient
-
     from trust.api.app import create_app
     from trust.shared.settings import Settings
 
