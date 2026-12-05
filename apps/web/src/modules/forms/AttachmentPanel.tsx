@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ApiError } from '../../services/api'
+import { Badge } from '../../shared/theme'
 import { downloadAttachment, retryAttachmentScan } from './api'
 import type { FormAttachment } from './types'
 
@@ -46,58 +47,60 @@ export function AttachmentPanel({ attachments, canRetry, onUpdated }: Attachment
   }
 
   if (attachments.length === 0) {
-    return <p className="text-xs text-slate-500">No attachments uploaded yet.</p>
+    return <p className="text-xs text-[var(--color-ink-muted)]">No attachments uploaded yet.</p>
   }
 
   return (
     <div className="space-y-2">
-      {errorMsg && (
-        <p role="alert" className="text-xs text-red-700">
+      {errorMsg ? (
+        <p role="alert" className="text-xs font-medium text-[var(--color-danger-fg)]">
           {errorMsg}
         </p>
-      )}
+      ) : null}
       {attachments.map((att) => (
         <div
           key={att.id}
-          className="flex flex-wrap items-center justify-between gap-2 rounded border bg-slate-50 px-3 py-2 text-xs"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-xs"
         >
-          <div>
-            <span className="font-medium">{att.filename}</span>
-            <span className="ml-2 text-slate-500">({att.content_type})</span>
-            <span
-              className={`ml-2 rounded px-1.5 py-0.5 font-medium ${
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-[var(--color-ink)]">{att.filename}</span>
+            <span className="text-[var(--color-ink-muted)]">({att.content_type})</span>
+            <Badge
+              tone={
                 att.status === 'released'
-                  ? 'bg-emerald-100 text-emerald-800'
+                  ? 'success'
                   : att.status === 'rejected'
-                    ? 'bg-red-100 text-red-800'
-                    : 'bg-amber-100 text-amber-800'
-              }`}
+                    ? 'danger'
+                    : 'warning'
+              }
             >
               {att.status}
-            </span>
-            {att.scan_result && <span className="ml-2 text-slate-600">{att.scan_result}</span>}
+            </Badge>
+            {att.scan_result ? (
+              <span className="text-[var(--color-ink-muted)]">{att.scan_result}</span>
+            ) : null}
           </div>
-          <div className="flex items-center gap-2">
-            {att.status === 'released' && (
+          <div className="flex items-center gap-3">
+            {att.status === 'released' ? (
               <button
                 type="button"
                 disabled={downloadingId === att.id}
                 onClick={() => void handleDownload(att)}
-                className="text-brand underline disabled:opacity-50"
+                className="font-medium text-[var(--color-link)] underline disabled:opacity-50"
               >
                 {downloadingId === att.id ? 'Downloading…' : 'Download'}
               </button>
-            )}
-            {canRetry && att.status === 'quarantined' && (
+            ) : null}
+            {canRetry && att.status === 'quarantined' ? (
               <button
                 type="button"
                 disabled={retryMut.isPending}
                 onClick={() => retryMut.mutate(att.id)}
-                className="text-brand underline disabled:opacity-50"
+                className="font-medium text-[var(--color-link)] underline disabled:opacity-50"
               >
                 Retry Scan
               </button>
-            )}
+            ) : null}
           </div>
         </div>
       ))}

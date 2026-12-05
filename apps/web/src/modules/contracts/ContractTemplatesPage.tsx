@@ -3,6 +3,18 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch, ApiError, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Input,
+  Select,
+  Table,
+  TableContainer,
+  Td,
+  Th,
+} from '../../shared/theme'
 import type { ClauseLibraryItem, ContractTemplate } from './types'
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
@@ -72,7 +84,8 @@ export function ContractTemplatesPage() {
     onSuccess: refresh,
   })
 
-  if (!can('contract.read')) return <p role="alert">You do not have access to templates.</p>
+  if (!can('contract.read'))
+    return <Alert tone="danger">You do not have access to templates.</Alert>
 
   const err =
     templates.error ??
@@ -92,39 +105,33 @@ export function ContractTemplatesPage() {
   }
 
   return (
-    <section>
-      <p className="mb-2 text-sm">
-        <Link className="underline" to="/contracts">
-          ← Back to contracts
-        </Link>
-      </p>
-      <h1 className="mb-4 text-2xl font-semibold">Templates &amp; Clause Library</h1>
-      {err && (
-        <p role="alert" className="mb-3 text-sm text-red-700">
-          {errText(err)}
+    <section className="mx-auto max-w-6xl space-y-6">
+      <div>
+        <p className="mb-2 text-sm">
+          <Link className="text-[var(--color-link)] underline" to="/contracts">
+            ← Back to contracts
+          </Link>
         </p>
-      )}
+        <h1 className="text-2xl font-semibold text-[var(--color-ink)]">
+          Templates &amp; Clause Library
+        </h1>
+      </div>
 
-      <div className="mb-8">
-        <h2 className="mb-2 text-lg font-medium">Contract templates</h2>
-        {can('contract.edit') && (
-          <form
-            onSubmit={submitTemplate}
-            className="mb-4 grid max-w-2xl grid-cols-2 gap-3 rounded border bg-white p-4 text-sm"
-          >
-            <label>
-              <span className="mb-1 block">Template name</span>
-              <input
-                className="w-full rounded border px-2 py-1"
+      {err ? <Alert tone="danger">{errText(err)}</Alert> : null}
+
+      <div className="space-y-4">
+        <h2 className="text-lg font-semibold text-[var(--color-ink)]">Contract templates</h2>
+        {can('contract.edit') ? (
+          <Card className="max-w-3xl">
+            <form onSubmit={submitTemplate} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Input
+                label="Template name"
                 required
                 value={tForm.name}
                 onChange={(e) => setTForm((f) => ({ ...f, name: e.target.value }))}
               />
-            </label>
-            <label>
-              <span className="mb-1 block">Contract type</span>
-              <select
-                className="w-full rounded border px-2 py-1"
+              <Select
+                label="Contract type"
                 value={tForm.contract_type}
                 onChange={(e) => setTForm((f) => ({ ...f, contract_type: e.target.value }))}
               >
@@ -133,160 +140,178 @@ export function ContractTemplatesPage() {
                 <option value="nda">NDA</option>
                 <option value="sow">SOW</option>
                 <option value="dpa">DPA</option>
-              </select>
-            </label>
-            <label className="col-span-2">
-              <span className="mb-1 block">Body template</span>
-              <textarea
-                rows={4}
-                className="w-full rounded border px-2 py-1"
-                required
-                value={tForm.body_template}
-                onChange={(e) => setTForm((f) => ({ ...f, body_template: e.target.value }))}
-              />
-            </label>
-            <div className="col-span-2">
-              <button type="submit" className="rounded bg-brand px-4 py-2 text-white">
-                Create template
-              </button>
-            </div>
-          </form>
-        )}
+              </Select>
+              <label className="space-y-1.5 text-sm sm:col-span-2">
+                <span className="block font-medium text-[var(--color-ink)]">Body template</span>
+                <textarea
+                  rows={4}
+                  className="w-full rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
+                  required
+                  value={tForm.body_template}
+                  onChange={(e) => setTForm((f) => ({ ...f, body_template: e.target.value }))}
+                />
+              </label>
+              <div className="sm:col-span-2">
+                <Button type="submit">Create template</Button>
+              </div>
+            </form>
+          </Card>
+        ) : null}
 
-        <table className="w-full bg-white text-left text-sm">
-          <thead>
-            <tr>
-              <th className="p-2">Name</th>
-              <th className="p-2">Type</th>
-              <th className="p-2">Status</th>
-              <th className="p-2">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {templates.data?.items.map((t) => (
-              <tr key={t.id} className="border-t">
-                <td className="p-2 font-medium">{t.name}</td>
-                <td className="p-2">{t.contract_type}</td>
-                <td className="p-2">{t.status}</td>
-                <td className="space-x-2 p-2">
-                  {t.status === 'draft' && can('contract.approve') && (
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() => actTemplate.mutate({ id: t.id, action: 'approve' })}
-                    >
-                      Approve template
-                    </button>
-                  )}
-                  {t.status !== 'retired' && can('contract.edit') && (
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() => actTemplate.mutate({ id: t.id, action: 'retire' })}
-                    >
-                      Retire
-                    </button>
-                  )}
-                </td>
+        <TableContainer>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Name</Th>
+                <Th>Type</Th>
+                <Th>Status</Th>
+                <Th>Actions</Th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {templates.data?.items.map((t) => (
+                <tr key={t.id} className="hover:bg-[var(--color-surface)]">
+                  <Td className="font-medium">{t.name}</Td>
+                  <Td>{t.contract_type}</Td>
+                  <Td>
+                    <Badge
+                      tone={
+                        t.status === 'approved'
+                          ? 'success'
+                          : t.status === 'retired'
+                            ? 'neutral'
+                            : 'info'
+                      }
+                    >
+                      {t.status}
+                    </Badge>
+                  </Td>
+                  <Td>
+                    <div className="flex gap-3">
+                      {t.status === 'draft' && can('contract.approve') ? (
+                        <button
+                          type="button"
+                          className="text-sm font-medium text-[var(--color-link)] underline"
+                          onClick={() => actTemplate.mutate({ id: t.id, action: 'approve' })}
+                        >
+                          Approve template
+                        </button>
+                      ) : null}
+                      {t.status !== 'retired' && can('contract.edit') ? (
+                        <button
+                          type="button"
+                          className="text-sm font-medium text-[var(--color-ink-muted)] underline"
+                          onClick={() => actTemplate.mutate({ id: t.id, action: 'retire' })}
+                        >
+                          Retire
+                        </button>
+                      ) : null}
+                    </div>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </TableContainer>
       </div>
 
-      <div>
-        <h2 className="mb-2 text-lg font-medium">Clause library</h2>
-        {can('contract.edit') && (
-          <form
-            onSubmit={submitClause}
-            className="mb-4 grid max-w-2xl grid-cols-3 gap-3 rounded border bg-white p-4 text-sm"
-          >
-            <label>
-              <span className="mb-1 block">Clause key</span>
-              <input
-                className="w-full rounded border px-2 py-1"
+      <div className="space-y-4">
+        <h2 className="text-lg font-semibold text-[var(--color-ink)]">Clause library</h2>
+        {can('contract.edit') ? (
+          <Card className="max-w-3xl">
+            <form onSubmit={submitClause} className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Input
+                label="Clause key"
                 required
                 value={cForm.key}
                 onChange={(e) => setCForm((f) => ({ ...f, key: e.target.value }))}
               />
-            </label>
-            <label>
-              <span className="mb-1 block">Clause title</span>
-              <input
-                className="w-full rounded border px-2 py-1"
+              <Input
+                label="Clause title"
                 required
                 value={cForm.title}
                 onChange={(e) => setCForm((f) => ({ ...f, title: e.target.value }))}
               />
-            </label>
-            <label>
-              <span className="mb-1 block">Category</span>
-              <input
-                className="w-full rounded border px-2 py-1"
+              <Input
+                label="Category"
                 required
                 value={cForm.category}
                 onChange={(e) => setCForm((f) => ({ ...f, category: e.target.value }))}
               />
-            </label>
-            <label className="col-span-3">
-              <span className="mb-1 block">Clause text</span>
-              <textarea
-                rows={3}
-                className="w-full rounded border px-2 py-1"
-                required
-                value={cForm.body}
-                onChange={(e) => setCForm((f) => ({ ...f, body: e.target.value }))}
-              />
-            </label>
-            <div className="col-span-3">
-              <button type="submit" className="rounded bg-brand px-4 py-2 text-white">
-                Add library clause
-              </button>
-            </div>
-          </form>
-        )}
+              <label className="space-y-1.5 text-sm sm:col-span-3">
+                <span className="block font-medium text-[var(--color-ink)]">Clause text</span>
+                <textarea
+                  rows={3}
+                  className="w-full rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
+                  required
+                  value={cForm.body}
+                  onChange={(e) => setCForm((f) => ({ ...f, body: e.target.value }))}
+                />
+              </label>
+              <div className="sm:col-span-3">
+                <Button type="submit">Add library clause</Button>
+              </div>
+            </form>
+          </Card>
+        ) : null}
 
-        <table className="w-full bg-white text-left text-sm">
-          <thead>
-            <tr>
-              <th className="p-2">Key</th>
-              <th className="p-2">Title</th>
-              <th className="p-2">Category</th>
-              <th className="p-2">Status</th>
-              <th className="p-2">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {clauses.data?.items.map((c) => (
-              <tr key={c.id} className="border-t">
-                <td className="p-2">{c.key}</td>
-                <td className="p-2 font-medium">{c.title}</td>
-                <td className="p-2">{c.category}</td>
-                <td className="p-2">{c.status}</td>
-                <td className="space-x-2 p-2">
-                  {c.status === 'draft' && can('contract.approve') && (
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() => actClause.mutate({ id: c.id, action: 'approve' })}
-                    >
-                      Approve clause
-                    </button>
-                  )}
-                  {c.status !== 'retired' && can('contract.edit') && (
-                    <button
-                      type="button"
-                      className="underline"
-                      onClick={() => actClause.mutate({ id: c.id, action: 'retire' })}
-                    >
-                      Retire
-                    </button>
-                  )}
-                </td>
+        <TableContainer>
+          <Table>
+            <thead>
+              <tr>
+                <Th>Key</Th>
+                <Th>Title</Th>
+                <Th>Category</Th>
+                <Th>Status</Th>
+                <Th>Actions</Th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {clauses.data?.items.map((c) => (
+                <tr key={c.id} className="hover:bg-[var(--color-surface)]">
+                  <Td className="font-mono text-xs">{c.key}</Td>
+                  <Td className="font-medium">{c.title}</Td>
+                  <Td>{c.category}</Td>
+                  <Td>
+                    <Badge
+                      tone={
+                        c.status === 'approved'
+                          ? 'success'
+                          : c.status === 'retired'
+                            ? 'neutral'
+                            : 'info'
+                      }
+                    >
+                      {c.status}
+                    </Badge>
+                  </Td>
+                  <Td>
+                    <div className="flex gap-3">
+                      {c.status === 'draft' && can('contract.approve') ? (
+                        <button
+                          type="button"
+                          className="text-sm font-medium text-[var(--color-link)] underline"
+                          onClick={() => actClause.mutate({ id: c.id, action: 'approve' })}
+                        >
+                          Approve clause
+                        </button>
+                      ) : null}
+                      {c.status !== 'retired' && can('contract.edit') ? (
+                        <button
+                          type="button"
+                          className="text-sm font-medium text-[var(--color-ink-muted)] underline"
+                          onClick={() => actClause.mutate({ id: c.id, action: 'retire' })}
+                        >
+                          Retire
+                        </button>
+                      ) : null}
+                    </div>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </TableContainer>
       </div>
     </section>
   )

@@ -1,8 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { apiFetch, ApiError, API_BASE_URL, getAccessToken, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Input,
+  Select,
+  Table,
+  TableContainer,
+  Td,
+  Th,
+  type BadgeTone,
+} from '../../shared/theme'
 
 interface ChecklistItem {
   requirement_key: string
@@ -58,16 +71,28 @@ interface Gaps {
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
 
-function Err({ error }: { error: unknown }) {
-  return error ? (
-    <p role="alert" className="mb-3 text-sm text-red-700">
-      {errText(error)}
-    </p>
-  ) : null
+function statusTone(status: string): BadgeTone {
+  if (['active', 'verified', 'approved', 'accepted', 'released', 'low'].includes(status)) {
+    return 'success'
+  }
+  if (['rejected', 'suspended', 'high', 'archived'].includes(status)) {
+    return 'danger'
+  }
+  if (['changes_requested', 'in_review', 'pending', 'medium'].includes(status)) {
+    return 'warning'
+  }
+  if (['invited', 'onboarding', 'submitted'].includes(status)) {
+    return 'info'
+  }
+  return 'neutral'
 }
 
-function Badge({ children }: { children: ReactNode }) {
-  return <span className="rounded bg-slate-200 px-2 py-0.5 text-xs">{children}</span>
+function Err({ error }: { error: unknown }) {
+  return error ? (
+    <Alert tone="danger" className="mb-4">
+      {errText(error)}
+    </Alert>
+  ) : null
 }
 
 export function VendorsPage() {
@@ -106,7 +131,7 @@ export function VendorsPage() {
       void qc.invalidateQueries({ queryKey: ['vendor-dashboard'] })
     },
   })
-  if (!can('vendor.read')) return <p role="alert">You do not have access to vendors.</p>
+  if (!can('vendor.read')) return <Alert tone="danger">You do not have access to vendors.</Alert>
   const isVendorUser =
     state.status === 'authenticated' && !can('vendor.manage') && !can('vendor.verify')
   const items = vendors.data?.items ?? []
@@ -119,74 +144,90 @@ export function VendorsPage() {
     create.mutate()
   }
   return (
-    <section>
-      <h1 className="mb-4 text-2xl font-semibold">Vendors</h1>
-      {dash.data && (
-        <p className="mb-4 text-sm" aria-live="polite">
-          Awaiting review: <strong>{dash.data.awaiting_review}</strong> ·{' '}
-          {Object.entries(dash.data.by_status)
-            .map(([k, v]) => `${k}: ${v}`)
-            .join(' · ') || 'no vendors yet'}
+    <section className="mx-auto max-w-6xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold text-[var(--color-ink)]">Vendors</h1>
+        <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+          Manage vendor onboarding, verification checklists, and risk posture.
         </p>
-      )}
+      </div>
+
+      {dash.data ? (
+        <Card className="py-3.5" aria-live="polite">
+          <p className="tabular-nums text-sm text-[var(--color-ink)]">
+            Awaiting review: <strong>{dash.data.awaiting_review}</strong> ·{' '}
+            {Object.entries(dash.data.by_status)
+              .map(([k, v]) => `${k}: ${v}`)
+              .join(' · ') || 'no vendors yet'}
+          </p>
+        </Card>
+      ) : null}
+
       <Err error={vendors.error ?? create.error} />
-      {can('vendor.manage') && (
-        <form
-          onSubmit={submit}
-          className="mb-6 grid max-w-2xl grid-cols-2 gap-3 rounded border bg-white p-4"
-        >
-          <h2 className="col-span-2 font-medium">Add a vendor</h2>
-          {(
-            [
-              ['legal_name', 'Legal name', true],
-              ['contact_name', 'Contact name', true],
-              ['contact_email', 'Contact email', true],
-              ['country', 'Country (2-letter code)', false],
-              ['category', 'Category', false],
-            ] as const
-          ).map(([k, label, req]) => (
-            <label key={k} className="text-sm">
-              <span className="mb-1 block">{label}</span>
-              <input
-                className="w-full rounded border px-2 py-1"
+
+      {can('vendor.manage') ? (
+        <Card className="max-w-3xl">
+          <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <h2 className="text-base font-semibold text-[var(--color-ink)] sm:col-span-2">
+              Add a vendor
+            </h2>
+            {(
+              [
+                ['legal_name', 'Legal name', true],
+                ['contact_name', 'Contact name', true],
+                ['contact_email', 'Contact email', true],
+                ['country', 'Country (2-letter code)', false],
+                ['category', 'Category', false],
+              ] as const
+            ).map(([k, label, req]) => (
+              <Input
+                key={k}
+                label={label}
                 value={form[k]}
                 required={req}
                 type={k === 'contact_email' ? 'email' : 'text'}
                 maxLength={k === 'country' ? 2 : undefined}
                 onChange={set(k)}
               />
-            </label>
-          ))}
-          <button type="submit" className="col-span-2 rounded bg-brand px-4 py-2 text-white">
-            Create vendor
-          </button>
-        </form>
-      )}
-      <table className="w-full bg-white text-left text-sm">
-        <caption className="mb-2 text-left font-medium">Vendor list</caption>
-        <thead>
-          <tr>
-            <th className="p-2">Name</th>
-            <th className="p-2">Status</th>
-            <th className="p-2">Contact</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((v) => (
-            <tr key={v.id} className="border-t">
-              <td className="p-2">
-                <Link className="underline" to={`/vendors/${v.id}`}>
-                  {v.legal_name}
-                </Link>
-              </td>
-              <td className="p-2">
-                <Badge>{v.status}</Badge>
-              </td>
-              <td className="p-2">{v.contact?.email}</td>
+            ))}
+            <div className="sm:col-span-2">
+              <Button type="submit" disabled={create.isPending}>
+                Create vendor
+              </Button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
+
+      <TableContainer>
+        <Table>
+          <caption className="px-4 pt-4 pb-2 text-left text-base font-semibold text-[var(--color-ink)]">
+            Vendor list
+          </caption>
+          <thead>
+            <tr>
+              <Th>Name</Th>
+              <Th>Status</Th>
+              <Th>Contact</Th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {items.map((v) => (
+              <tr key={v.id} className="hover:bg-[var(--color-surface)]">
+                <Td className="font-medium">
+                  <Link className="text-[var(--color-link)] underline" to={`/vendors/${v.id}`}>
+                    {v.legal_name}
+                  </Link>
+                </Td>
+                <Td>
+                  <Badge tone={statusTone(v.status)}>{v.status}</Badge>
+                </Td>
+                <Td className="text-[var(--color-ink-muted)]">{v.contact?.email}</Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </TableContainer>
     </section>
   )
 }
@@ -275,8 +316,8 @@ export function VendorDetailPage() {
   const invite = useMutation({ mutationFn: () => postJson(`${base}/invite`), onSuccess: refresh })
 
   const v = vendor.data
-  if (vendor.isError) return <p role="alert">{errText(vendor.error)}</p>
-  if (!v) return <p>Loading…</p>
+  if (vendor.isError) return <Alert tone="danger">{errText(vendor.error)}</Alert>
+  if (!v) return <p className="text-sm text-[var(--color-ink-muted)]">Loading…</p>
   const isVendorSide = !can('vendor.manage') && !can('vendor.verify')
   const editable = isVendorSide
     ? ['invited', 'onboarding', 'changes_requested'].includes(v.status)
@@ -295,115 +336,116 @@ export function VendorDetailPage() {
   ]
 
   return (
-    <section>
-      <h1 className="mb-1 text-2xl font-semibold">{v.legal_name}</h1>
-      <p className="mb-4 text-sm">
-        Status: <Badge>{v.status}</Badge>
-        {v.risk_tier && (
-          <>
-            {' '}
-            Risk tier: <Badge>{v.risk_tier}</Badge>
-          </>
-        )}
-        {v.tax_id_last4 && <> · Tax ID ending {v.tax_id_last4}</>}
-      </p>
-      {v.status_reason && (
-        <p className="mb-3 rounded border border-amber-300 bg-amber-50 p-2 text-sm">
-          Reviewer note: {v.status_reason}
+    <section className="mx-auto max-w-6xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold text-[var(--color-ink)]">{v.legal_name}</h1>
+        <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-[var(--color-ink-muted)]">
+          <span>Status:</span> <Badge tone={statusTone(v.status)}>{v.status}</Badge>
+          {v.risk_tier ? (
+            <>
+              <span>Risk tier:</span> <Badge tone={statusTone(v.risk_tier)}>{v.risk_tier}</Badge>
+            </>
+          ) : null}
+          {v.tax_id_last4 ? (
+            <span className="tabular-nums">· Tax ID ending {v.tax_id_last4}</span>
+          ) : null}
         </p>
-      )}
+      </div>
+
+      {v.status_reason ? <Alert tone="warning">Reviewer note: {v.status_reason}</Alert> : null}
       <Err error={err} />
 
       {gaps.data &&
-        (gaps.data.missing_documents.length > 0 || gaps.data.missing_profile_fields.length > 0) && (
-          <div
-            className="mb-4 rounded border bg-white p-3 text-sm"
-            aria-label="Missing information"
+      (gaps.data.missing_documents.length > 0 || gaps.data.missing_profile_fields.length > 0) ? (
+        <Card aria-label="Missing information">
+          <h2 className="mb-2 text-base font-semibold text-[var(--color-ink)]">Still missing</h2>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--color-ink-muted)]">
+            {gaps.data.missing_profile_fields.map((f) => (
+              <li key={f}>Profile: {f.replace('_', ' ')}</li>
+            ))}
+            {gaps.data.missing_documents.map((f) => (
+              <li key={f}>Document: {f.replace(/_/g, ' ')}</li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      {can('vendor.manage') && v.status === 'draft' ? (
+        <div>
+          <Button onClick={() => invite.mutate()}>Send invitation to {v.contact?.email}</Button>
+        </div>
+      ) : null}
+      {can('vendor.manage') && v.status === 'invited' ? (
+        <div>
+          <Button variant="secondary" onClick={() => invite.mutate()}>
+            Resend invitation
+          </Button>
+        </div>
+      ) : null}
+
+      {editable ? (
+        <Card>
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              save.mutate()
+            }}
           >
-            <h2 className="font-medium">Still missing</h2>
-            <ul className="list-disc pl-5">
-              {gaps.data.missing_profile_fields.map((f) => (
-                <li key={f}>Profile: {f.replace('_', ' ')}</li>
-              ))}
-              {gaps.data.missing_documents.map((f) => (
-                <li key={f}>Document: {f.replace(/_/g, ' ')}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-      {can('vendor.manage') && v.status === 'draft' && (
-        <button
-          type="button"
-          className="mb-4 rounded bg-brand px-4 py-2 text-white"
-          onClick={() => invite.mutate()}
-        >
-          Send invitation to {v.contact?.email}
-        </button>
-      )}
-      {can('vendor.manage') && v.status === 'invited' && (
-        <button type="button" className="mb-4 underline" onClick={() => invite.mutate()}>
-          Resend invitation
-        </button>
-      )}
-
-      {editable && (
-        <form
-          className="mb-6 flex items-end gap-3 rounded border bg-white p-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            save.mutate()
-          }}
-        >
-          <label className="text-sm">
-            <span className="mb-1 block">Tax identifier</span>
-            <input
-              className="rounded border px-2 py-1"
+            <Input
+              label="Tax identifier"
               value={taxId}
               onChange={(e) => setTaxId(e.target.value)}
               required
             />
-          </label>
-          <button type="submit" className="rounded border px-3 py-1">
-            Save
-          </button>
-        </form>
-      )}
+            <Button type="submit" variant="secondary">
+              Save
+            </Button>
+          </form>
+        </Card>
+      ) : null}
 
-      <h2 className="mb-2 font-medium">Checklist</h2>
-      <table className="mb-6 w-full bg-white text-left text-sm">
-        <tbody>
-          {v.checklist?.map((i) => (
-            <tr key={i.requirement_key} className="border-t">
-              <td className="p-2">
-                {i.label} {i.mandatory && <Badge>required</Badge>}
-              </td>
-              <td className="p-2">
-                <Badge>{i.status}</Badge>
-              </td>
-              <td className="p-2">{i.expires_on ? `expires ${i.expires_on}` : ''}</td>
-              <td className="p-2">
-                {can('vendor.verify') && i.status === 'submitted' && (
-                  <button
-                    type="button"
-                    className="underline"
-                    onClick={() => verify.mutate({ key: i.requirement_key, status: 'verified' })}
-                  >
-                    Verify {i.label}
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="space-y-2">
+        <h2 className="text-base font-semibold text-[var(--color-ink)]">Checklist</h2>
+        <TableContainer>
+          <Table>
+            <tbody>
+              {v.checklist?.map((i) => (
+                <tr key={i.requirement_key} className="hover:bg-[var(--color-surface)]">
+                  <Td className="font-medium">
+                    {i.label} {i.mandatory ? <Badge tone="neutral">required</Badge> : null}
+                  </Td>
+                  <Td>
+                    <Badge tone={statusTone(i.status)}>{i.status}</Badge>
+                  </Td>
+                  <Td className="tabular-nums text-[var(--color-ink-muted)]">
+                    {i.expires_on ? `expires ${i.expires_on}` : ''}
+                  </Td>
+                  <Td>
+                    {can('vendor.verify') && i.status === 'submitted' ? (
+                      <button
+                        type="button"
+                        className="text-sm font-medium text-[var(--color-link)] underline"
+                        onClick={() =>
+                          verify.mutate({ key: i.requirement_key, status: 'verified' })
+                        }
+                      >
+                        Verify {i.label}
+                      </button>
+                    ) : null}
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </TableContainer>
+      </div>
 
-      {editable && can('vendor.document.upload') && (
-        <div className="mb-4 flex items-end gap-3 rounded border bg-white p-3">
-          <label className="text-sm">
-            <span className="mb-1 block">Document type</span>
-            <select
-              className="rounded border px-2 py-1"
+      {editable && can('vendor.document.upload') ? (
+        <Card>
+          <div className="flex flex-wrap items-end gap-4">
+            <Select
+              label="Document type"
               value={docType}
               onChange={(e) => setDocType(e.target.value)}
             >
@@ -412,89 +454,112 @@ export function VendorDetailPage() {
                   {i.label}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="text-sm">
-            <span className="mb-1 block">File (PDF, PNG, JPEG or text, max 10 MB)</span>
-            <input
-              type="file"
-              accept=".pdf,.png,.jpg,.jpeg,.txt"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f) upload.mutate(f)
-                e.target.value = ''
-              }}
-            />
-          </label>
-        </div>
-      )}
-      <table className="mb-6 w-full bg-white text-left text-sm">
-        <caption className="mb-2 text-left font-medium">Documents</caption>
-        <tbody>
-          {docs.data?.items.map((d) => (
-            <tr key={d.id} className="border-t">
-              <td className="p-2">{d.filename}</td>
-              <td className="p-2">{d.doc_type.replace(/_/g, ' ')}</td>
-              <td className="p-2">
-                <Badge>{d.status}</Badge>
-              </td>
-              <td className="p-2 text-xs">
-                {d.status === 'rejected' ? d.scan_result : d.analysis_status}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+            </Select>
+            <label className="space-y-1.5 text-sm">
+              <span className="block font-medium text-[var(--color-ink)]">
+                File (PDF, PNG, JPEG or text, max 10 MB)
+              </span>
+              <input
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,.txt"
+                className="block text-sm text-[var(--color-ink-muted)]"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) upload.mutate(f)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          </div>
+        </Card>
+      ) : null}
 
-      {can('ai.job.read') && (
-        <div className="mb-6">
-          <h2 className="font-medium">Document analysis (advisory)</h2>
-          <p className="mb-2 text-xs text-slate-600">
-            Suggestions come from deterministic rules, not a language model. Nothing is applied
-            until you accept it.
-          </p>
+      <TableContainer>
+        <Table>
+          <caption className="px-4 pt-4 pb-2 text-left text-base font-semibold text-[var(--color-ink)]">
+            Documents
+          </caption>
+          <tbody>
+            {docs.data?.items.map((d) => (
+              <tr key={d.id} className="hover:bg-[var(--color-surface)]">
+                <Td className="font-medium">{d.filename}</Td>
+                <Td>{d.doc_type.replace(/_/g, ' ')}</Td>
+                <Td>
+                  <Badge tone={statusTone(d.status)}>{d.status}</Badge>
+                </Td>
+                <Td className="text-xs text-[var(--color-ink-muted)]">
+                  {d.status === 'rejected' ? d.scan_result : d.analysis_status}
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      </TableContainer>
+
+      {can('ai.job.read') ? (
+        <Card className="space-y-3">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--color-ink)]">
+              Document analysis (advisory)
+            </h2>
+            <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
+              Suggestions come from deterministic rules, not a language model. Nothing is applied
+              until you accept it.
+            </p>
+          </div>
           <ul className="space-y-2">
             {sugg.data?.items.map((s) => (
-              <li key={s.id} className="rounded border bg-white p-2 text-sm">
-                <strong>{s.kind.replace(/_/g, ' ')}</strong>
-                {s.value && <>: {s.value}</>} <Badge>{s.severity}</Badge> <Badge>{s.status}</Badge>
-                {s.evidence && <div className="text-xs text-slate-600">“{s.evidence}”</div>}
-                {s.status === 'pending' && can('ai.result.review') && (
-                  <span className="ml-2 space-x-2">
+              <li
+                key={s.id}
+                className="rounded-[var(--radius-control)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong>{s.kind.replace(/_/g, ' ')}</strong>
+                  {s.value ? <span>: {s.value}</span> : null}
+                  <Badge tone={statusTone(s.severity)}>{s.severity}</Badge>
+                  <Badge tone={statusTone(s.status)}>{s.status}</Badge>
+                </div>
+                {s.evidence ? (
+                  <div className="mt-1 text-xs text-[var(--color-ink-muted)]">“{s.evidence}”</div>
+                ) : null}
+                {s.status === 'pending' && can('ai.result.review') ? (
+                  <div className="mt-2 flex gap-3">
                     <button
                       type="button"
-                      className="underline"
+                      className="text-sm font-medium text-[var(--color-link)] underline"
                       onClick={() => review.mutate({ sid: s.id, decision: 'accept' })}
                     >
                       Accept
                     </button>
                     <button
                       type="button"
-                      className="underline"
+                      className="text-sm font-medium text-[var(--color-danger-fg)] underline"
                       onClick={() => review.mutate({ sid: s.id, decision: 'reject' })}
                     >
                       Dismiss
                     </button>
-                  </span>
-                )}
+                  </div>
+                ) : null}
               </li>
             ))}
           </ul>
-        </div>
-      )}
+        </Card>
+      ) : null}
 
-      {can('vendor.verify') && (
-        <div className="mb-6 rounded border bg-white p-3 text-sm">
-          <button type="button" className="underline" onClick={() => assess.mutate()}>
-            Run risk assessment
-          </button>
-          {risk && (
-            <div aria-live="polite">
-              <p>
+      {can('vendor.verify') ? (
+        <Card className="space-y-3 text-sm">
+          <div>
+            <Button variant="secondary" size="sm" onClick={() => assess.mutate()}>
+              Run risk assessment
+            </Button>
+          </div>
+          {risk ? (
+            <div aria-live="polite" className="space-y-2">
+              <p className="tabular-nums">
                 Suggested tier: <strong>{risk.tier}</strong> (score {risk.score}, advisory — you
                 decide the final tier)
               </p>
-              <ul className="list-disc pl-5">
+              <ul className="list-disc space-y-1 pl-5 text-[var(--color-ink-muted)]">
                 {risk.factors.map((f) => (
                   <li key={f.factor}>
                     {f.factor.replace(/_/g, ' ')} (+{f.points}): {f.detail}
@@ -502,57 +567,50 @@ export function VendorDetailPage() {
                 ))}
               </ul>
             </div>
-          )}
-        </div>
-      )}
+          ) : null}
+        </Card>
+      ) : null}
 
-      {isVendorSide && ['onboarding', 'changes_requested'].includes(v.status) && (
-        <button
-          type="button"
-          className="rounded bg-brand px-4 py-2 text-white"
-          onClick={() => action.mutate('submit')}
-        >
-          Submit for review
-        </button>
-      )}
-      {!isVendorSide && (
-        <div className="rounded border bg-white p-3">
-          <label className="mr-3 text-sm">
-            Reason / note{' '}
-            <input
-              className="rounded border px-2 py-1"
+      {isVendorSide && ['onboarding', 'changes_requested'].includes(v.status) ? (
+        <div>
+          <Button onClick={() => action.mutate('submit')}>Submit for review</Button>
+        </div>
+      ) : null}
+
+      {!isVendorSide ? (
+        <Card className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input
+              label="Reason / note"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
-          </label>
-          <label className="mr-3 text-sm">
-            Final risk tier{' '}
-            <select
-              className="rounded border px-2 py-1"
+            <Select
+              label="Final risk tier"
               value={riskTier}
               onChange={(e) => setRiskTier(e.target.value)}
             >
               <option>low</option>
               <option>medium</option>
               <option>high</option>
-            </select>
-          </label>
-          <div className="mt-3 flex flex-wrap gap-2">
+            </Select>
+          </div>
+          <div className="flex flex-wrap gap-2">
             {internalActions
               .filter(([, , perm]) => can(perm))
               .map(([a, label]) => (
-                <button
+                <Button
                   key={a}
-                  type="button"
-                  className="rounded border px-3 py-1"
+                  variant={a === 'approve' ? 'primary' : a === 'reject' ? 'danger' : 'secondary'}
+                  size="sm"
                   onClick={() => action.mutate(a)}
                 >
                   {label}
-                </button>
+                </Button>
               ))}
           </div>
-        </div>
-      )}
+        </Card>
+      ) : null}
     </section>
   )
 }

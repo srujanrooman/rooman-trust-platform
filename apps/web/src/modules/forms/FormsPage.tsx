@@ -132,11 +132,11 @@ export function FormsPage() {
   const items = formsQuery.data?.items ?? []
 
   return (
-    <section className="space-y-6">
+    <section className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Forms</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">Forms</h1>
+          <p className="text-sm text-[var(--color-ink-muted)]">
             Manage dynamic forms, templates, and published versions.
           </p>
         </div>
@@ -144,7 +144,7 @@ export function FormsPage() {
           {(canRead || canSubmit || canReview) && (
             <Link
               to="/form-submissions"
-              className="rounded border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50"
+              className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)]"
             >
               Submissions Inbox
             </Link>
@@ -153,7 +153,7 @@ export function FormsPage() {
             <button
               type="button"
               onClick={() => setShowCreate((v) => !v)}
-              className="rounded bg-brand px-4 py-2 text-sm font-medium text-white"
+              className="rounded-[var(--radius-control)] bg-[var(--color-brand)] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2a2d30]"
             >
               {showCreate ? 'Close Create Form' : 'New Form'}
             </button>

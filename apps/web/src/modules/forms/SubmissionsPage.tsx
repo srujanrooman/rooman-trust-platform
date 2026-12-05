@@ -3,10 +3,29 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Table,
+  TableContainer,
+  Td,
+  Th,
+  type BadgeTone,
+} from '../../shared/theme'
 import { listSubmissions } from './api'
 import type { SubmissionStatus } from './types'
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
+
+function submissionTone(status: SubmissionStatus): BadgeTone {
+  if (status === 'accepted') return 'success'
+  if (status === 'rejected') return 'danger'
+  if (status === 'returned_for_changes') return 'warning'
+  if (status === 'submitted') return 'info'
+  return 'neutral'
+}
 
 export function SubmissionsPage() {
   const { can } = useAuth()
@@ -30,11 +49,9 @@ export function SubmissionsPage() {
 
   if (!hasAccess) {
     return (
-      <section>
-        <h1 className="mb-2 text-2xl font-semibold">Form Submissions</h1>
-        <p role="alert" className="text-red-700">
-          You do not have permission to view form submissions.
-        </p>
+      <section className="mx-auto max-w-6xl space-y-4">
+        <h1 className="text-2xl font-semibold text-[var(--color-ink)]">Form Submissions</h1>
+        <Alert tone="danger">You do not have permission to view form submissions.</Alert>
       </section>
     )
   }
@@ -42,26 +59,27 @@ export function SubmissionsPage() {
   const items = query.data?.items ?? []
 
   return (
-    <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <Link to="/forms" className="text-xs text-brand underline">
-            ← Back to Forms
-          </Link>
-          <h1 className="mt-1 text-2xl font-semibold">Submissions Inbox</h1>
-        </div>
+    <section className="mx-auto max-w-6xl space-y-6">
+      <div>
+        <Link to="/forms" className="text-xs font-medium text-[var(--color-link)] underline">
+          ← Back to Forms
+        </Link>
+        <h1 className="mt-1 text-2xl font-semibold text-[var(--color-ink)]">Submissions Inbox</h1>
       </div>
 
-      <div className="flex flex-wrap gap-3 rounded border bg-white p-4">
+      <Card className="flex flex-wrap gap-4">
         <div>
-          <label htmlFor="sub-filter-status" className="block text-xs font-medium text-slate-600">
+          <label
+            htmlFor="sub-filter-status"
+            className="block text-xs font-medium text-[var(--color-ink-muted)]"
+          >
             Status
           </label>
           <select
             id="sub-filter-status"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as SubmissionStatus | '')}
-            className="mt-1 rounded border px-2 py-1.5 text-sm"
+            className="mt-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-1.5 text-sm text-[var(--color-ink)]"
           >
             <option value="">All statuses</option>
             <option value="draft">Draft</option>
@@ -72,7 +90,10 @@ export function SubmissionsPage() {
           </select>
         </div>
         <div>
-          <label htmlFor="sub-filter-form" className="block text-xs font-medium text-slate-600">
+          <label
+            htmlFor="sub-filter-form"
+            className="block text-xs font-medium text-[var(--color-ink-muted)]"
+          >
             Form ID
           </label>
           <input
@@ -80,11 +101,14 @@ export function SubmissionsPage() {
             value={formIdFilter}
             onChange={(e) => setFormIdFilter(e.target.value)}
             placeholder="Optional form UUID"
-            className="mt-1 rounded border px-2 py-1.5 text-sm"
+            className="mt-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-1.5 text-sm text-[var(--color-ink)]"
           />
         </div>
         <div>
-          <label htmlFor="sub-filter-vendor" className="block text-xs font-medium text-slate-600">
+          <label
+            htmlFor="sub-filter-vendor"
+            className="block text-xs font-medium text-[var(--color-ink-muted)]"
+          >
             Vendor ID
           </label>
           <input
@@ -92,74 +116,71 @@ export function SubmissionsPage() {
             value={vendorIdFilter}
             onChange={(e) => setVendorIdFilter(e.target.value)}
             placeholder="Optional vendor UUID"
-            className="mt-1 rounded border px-2 py-1.5 text-sm"
+            className="mt-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-1.5 text-sm text-[var(--color-ink)]"
           />
         </div>
-      </div>
+      </Card>
 
-      {query.isPending && <p className="text-sm text-slate-600">Loading submissions…</p>}
+      {query.isPending ? (
+        <p className="text-sm text-[var(--color-ink-muted)]">Loading submissions…</p>
+      ) : null}
 
-      {query.isError && (
-        <div
-          role="alert"
-          className="flex items-center justify-between rounded border border-red-200 bg-red-50 p-4 text-sm text-red-800"
-        >
-          <span>{errText(query.error)}</span>
-          <button
-            type="button"
-            onClick={() => void query.refetch()}
-            className="rounded border border-red-300 bg-white px-3 py-1 font-medium text-red-800"
-          >
-            Retry
-          </button>
-        </div>
-      )}
+      {query.isError ? (
+        <Alert tone="danger">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{errText(query.error)}</span>
+            <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      ) : null}
 
-      {query.isSuccess && items.length === 0 && (
-        <div className="rounded border bg-white p-6 text-center text-sm text-slate-600">
+      {query.isSuccess && items.length === 0 ? (
+        <Card className="py-8 text-center text-sm text-[var(--color-ink-muted)]">
           No submissions found.
-        </div>
-      )}
+        </Card>
+      ) : null}
 
-      {query.isSuccess && items.length > 0 && (
-        <div className="overflow-x-auto rounded border bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-slate-50 text-xs uppercase text-slate-600">
+      {query.isSuccess && items.length > 0 ? (
+        <TableContainer>
+          <Table>
+            <thead>
               <tr>
-                <th className="px-4 py-3">Submission</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3">Form ID</th>
-                <th className="px-4 py-3">Version ID</th>
-                <th className="px-4 py-3">Submitted</th>
-                <th className="px-4 py-3">Actions</th>
+                <Th>Submission</Th>
+                <Th>Status</Th>
+                <Th>Form ID</Th>
+                <Th>Version ID</Th>
+                <Th>Submitted</Th>
+                <Th>Actions</Th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody>
               {items.map((sub) => (
-                <tr key={sub.id}>
-                  <td className="px-4 py-3 font-mono text-xs">{sub.id}</td>
-                  <td className="px-4 py-3">
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium">
-                      {sub.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs">{sub.form_id}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{sub.form_version_id}</td>
-                  <td className="px-4 py-3 text-xs">{sub.submitted_at ?? 'Not submitted'}</td>
-                  <td className="px-4 py-3">
+                <tr key={sub.id} className="hover:bg-[var(--color-surface)]">
+                  <Td className="font-mono text-xs">{sub.id}</Td>
+                  <Td>
+                    <Badge tone={submissionTone(sub.status)}>{sub.status}</Badge>
+                  </Td>
+                  <Td className="font-mono text-xs">{sub.form_id}</Td>
+                  <Td className="font-mono text-xs">{sub.form_version_id}</Td>
+                  <Td className="tabular-nums text-xs text-[var(--color-ink-muted)]">
+                    {sub.submitted_at ?? 'Not submitted'}
+                  </Td>
+                  <Td>
                     <Link
                       to={`/form-submissions/${sub.id}`}
-                      className="text-xs text-brand underline"
+                      className="text-xs font-medium text-[var(--color-link)] underline"
                     >
                       Open
                     </Link>
-                  </td>
+                  </Td>
                 </tr>
               ))}
             </tbody>
-          </table>
-        </div>
-      )}
+          </Table>
+        </TableContainer>
+      ) : null}
     </section>
   )
 }

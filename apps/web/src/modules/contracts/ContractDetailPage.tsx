@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiFetch, ApiError, API_BASE_URL, getAccessToken, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import { Badge } from '../../shared/theme'
 import type {
   ContractComment,
   ContractDetail,
@@ -12,10 +13,6 @@ import type {
 } from './types'
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
-
-function Badge({ children }: { children: ReactNode }) {
-  return <span className="rounded bg-slate-200 px-2 py-0.5 text-xs">{children}</span>
-}
 
 async function downloadWithToken(path: string, fallbackName: string) {
   const token = getAccessToken()
@@ -230,9 +227,9 @@ export function ContractDetailPage() {
   }
 
   return (
-    <section>
-      <p className="mb-2 text-sm">
-        <Link className="underline" to="/contracts">
+    <section className="mx-auto max-w-6xl space-y-6">
+      <p className="text-sm">
+        <Link className="text-[var(--color-link)] underline" to="/contracts">
           ← All contracts
         </Link>
       </p>

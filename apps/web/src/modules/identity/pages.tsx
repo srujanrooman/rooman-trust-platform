@@ -2,12 +2,31 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import { Alert, BrandLogo, Button, Card as ThemeCard, Input } from '../../shared/theme'
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+function AuthCard({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string
+  subtitle?: string
+  children: ReactNode
+}) {
   return (
-    <div className="mx-auto mt-16 max-w-sm rounded border bg-white p-6">
-      <h1 className="mb-4 text-xl font-semibold">{title}</h1>
-      {children}
+    <div className="flex min-h-screen items-center justify-center bg-[var(--color-surface)] px-4 py-12">
+      <ThemeCard className="w-full max-w-md p-7">
+        <div className="mb-5">
+          <BrandLogo variant="light" />
+        </div>
+        <h1 className="text-2xl font-semibold text-[var(--color-ink)]">{title}</h1>
+        {subtitle ? (
+          <p className="mt-1 mb-5 text-sm text-[var(--color-ink-muted)]">{subtitle}</p>
+        ) : (
+          <div className="mb-5" />
+        )}
+        {children}
+      </ThemeCard>
     </div>
   )
 }
@@ -21,10 +40,9 @@ function Field(props: {
   minLength?: number
 }) {
   return (
-    <label className="mb-3 block text-sm">
-      <span className="mb-1 block font-medium">{props.label}</span>
-      <input
-        className="w-full rounded border px-3 py-2"
+    <div className="mb-4">
+      <Input
+        label={props.label}
         type={props.type ?? 'text'}
         value={props.value}
         required
@@ -32,7 +50,7 @@ function Field(props: {
         autoComplete={props.autoComplete}
         onChange={(e) => props.onChange(e.target.value)}
       />
-    </label>
+    </div>
   )
 }
 
@@ -55,20 +73,16 @@ function useSubmit(action: () => Promise<void>) {
 }
 
 const Submit = ({ busy, children }: { busy: boolean; children: ReactNode }) => (
-  <button
-    type="submit"
-    disabled={busy}
-    className="w-full rounded bg-brand px-4 py-2 text-white disabled:opacity-60"
-  >
+  <Button type="submit" disabled={busy} className="w-full">
     {children}
-  </button>
+  </Button>
 )
 
 const ErrorText = ({ error }: { error: string | null }) =>
   error ? (
-    <p role="alert" className="mb-3 text-sm text-red-700">
+    <Alert tone="danger" className="mb-4">
       {error}
-    </p>
+    </Alert>
   ) : null
 
 export function LoginPage() {
@@ -82,7 +96,10 @@ export function LoginPage() {
   })
   if (state.status === 'authenticated') return <Navigate to="/" replace />
   return (
-    <Card title="Sign in to Rooman Trust">
+    <AuthCard
+      title="Sign in to Rooman Trust"
+      subtitle="Enterprise vendor governance, compliance, and AI review."
+    >
       <form onSubmit={(e) => void submit(e)}>
         <Field
           label="Email"
@@ -101,16 +118,16 @@ export function LoginPage() {
         <ErrorText error={error} />
         <Submit busy={busy}>Sign in</Submit>
       </form>
-      <p className="mt-4 text-sm">
-        <Link className="underline" to="/forgot-password">
+      <p className="mt-5 text-sm text-[var(--color-ink-muted)]">
+        <Link className="text-[var(--color-link)] underline" to="/forgot-password">
           Forgot password?
         </Link>{' '}
         ·{' '}
-        <Link className="underline" to="/register">
+        <Link className="text-[var(--color-link)] underline" to="/register">
           Create an organization
         </Link>
       </p>
-    </Card>
+    </AuthCard>
   )
 }
 
@@ -129,19 +146,25 @@ export function RegisterPage() {
   })
   if (done) {
     return (
-      <Card title="Check your details">
-        <p className="text-sm">
-          If this address can be registered, your organization has been created. You can now{' '}
-          <Link className="underline" to="/login">
+      <AuthCard title="Check your details">
+        <Alert tone="success" className="mb-4">
+          If this address can be registered, your organization has been created.
+        </Alert>
+        <p className="text-sm text-[var(--color-ink-muted)]">
+          You can now{' '}
+          <Link className="text-[var(--color-link)] underline" to="/login">
             sign in
           </Link>
           .
         </p>
-      </Card>
+      </AuthCard>
     )
   }
   return (
-    <Card title="Create your organization">
+    <AuthCard
+      title="Create your organization"
+      subtitle="Set up your Rooman Trust workspace and administrator account."
+    >
       <form onSubmit={(e) => void submit(e)}>
         <Field
           label="Organization name"
@@ -172,7 +195,7 @@ export function RegisterPage() {
         <ErrorText error={error} />
         <Submit busy={busy}>Create organization</Submit>
       </form>
-    </Card>
+    </AuthCard>
   )
 }
 
@@ -187,9 +210,15 @@ export function AcceptInvitationPage() {
     await acceptInvitation(token, name, password)
     void navigate('/')
   })
-  if (!token) return <Card title="Invitation">This invitation link is incomplete.</Card>
+  if (!token) {
+    return (
+      <AuthCard title="Invitation">
+        <Alert tone="warning">This invitation link is incomplete.</Alert>
+      </AuthCard>
+    )
+  }
   return (
-    <Card title="Join your team on Rooman Trust">
+    <AuthCard title="Join your team on Rooman Trust">
       <form onSubmit={(e) => void submit(e)}>
         <Field label="Your name" value={name} onChange={setName} autoComplete="name" />
         <Field
@@ -202,7 +231,7 @@ export function AcceptInvitationPage() {
         <ErrorText error={error} />
         <Submit busy={busy}>Accept invitation</Submit>
       </form>
-    </Card>
+    </AuthCard>
   )
 }
 
@@ -214,10 +243,17 @@ export function ForgotPasswordPage() {
     setSent(true)
   })
   if (sent) {
-    return <Card title="Check your email">If the account exists, a reset link is on its way.</Card>
+    return (
+      <AuthCard title="Check your email">
+        <Alert tone="info">If the account exists, a reset link is on its way.</Alert>
+      </AuthCard>
+    )
   }
   return (
-    <Card title="Reset your password">
+    <AuthCard
+      title="Reset your password"
+      subtitle="Enter your account email to receive a reset link."
+    >
       <form onSubmit={(e) => void submit(e)}>
         <Field
           label="Email"
@@ -229,7 +265,7 @@ export function ForgotPasswordPage() {
         <ErrorText error={error} />
         <Submit busy={busy}>Send reset link</Submit>
       </form>
-    </Card>
+    </AuthCard>
   )
 }
 
@@ -244,15 +280,18 @@ export function ResetPasswordPage() {
   })
   if (done) {
     return (
-      <Card title="Password updated">
-        <Link className="underline" to="/login">
+      <AuthCard title="Password updated">
+        <Alert tone="success" className="mb-4">
+          Your password has been updated.
+        </Alert>
+        <Link className="text-sm text-[var(--color-link)] underline" to="/login">
           Sign in
         </Link>
-      </Card>
+      </AuthCard>
     )
   }
   return (
-    <Card title="Choose a new password">
+    <AuthCard title="Choose a new password">
       <form onSubmit={(e) => void submit(e)}>
         <Field
           label="New password (12+ characters)"
@@ -265,6 +304,6 @@ export function ResetPasswordPage() {
         <ErrorText error={error} />
         <Submit busy={busy}>Update password</Submit>
       </form>
-    </Card>
+    </AuthCard>
   )
 }

@@ -3,12 +3,35 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch, ApiError, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Input,
+  Select,
+  Table,
+  TableContainer,
+  Td,
+  Th,
+  type BadgeTone,
+} from '../../shared/theme'
 import type { ContractDashboard, ContractSummary, ContractTemplate, EligibleVendor } from './types'
 
 export { ContractDetailPage } from './ContractDetailPage'
 export { ContractTemplatesPage } from './ContractTemplatesPage'
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
+
+function contractStatusTone(status: string): BadgeTone {
+  if (['approved', 'executed'].includes(status)) return 'success'
+  if (['terminated', 'voided', 'declined', 'expired'].includes(status)) return 'danger'
+  if (['in_review', 'changes_requested', 'pending_approval', 'renewing'].includes(status)) {
+    return 'warning'
+  }
+  if (['out_for_signature', 'partially_signed'].includes(status)) return 'info'
+  return 'neutral'
+}
 
 export function ContractsPage() {
   const { can, state } = useAuth()
@@ -97,7 +120,8 @@ export function ContractsPage() {
     },
   })
 
-  if (!can('contract.read')) return <p role="alert">You do not have access to contracts.</p>
+  if (!can('contract.read'))
+    return <Alert tone="danger">You do not have access to contracts.</Alert>
 
   const vendorNames = new Map((vendors.data?.items ?? []).map((v) => [v.id, v.legal_name]))
   const eligibleItems = eligible.data?.items ?? []
@@ -108,47 +132,53 @@ export function ContractsPage() {
   }
 
   return (
-    <section>
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Contracts</h1>
-        {!isVendorSide && (
-          <Link className="text-sm underline" to="/contracts/templates">
+    <section className="mx-auto max-w-6xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">Contracts</h1>
+          <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+            Track contract drafts, approvals, signatures, and obligations.
+          </p>
+        </div>
+        {!isVendorSide ? (
+          <Link
+            className="text-sm font-medium text-[var(--color-link)] underline"
+            to="/contracts/templates"
+          >
             Templates &amp; Clause Library
           </Link>
-        )}
+        ) : null}
       </div>
 
-      {dash.data && (
-        <p className="mb-4 text-sm" aria-live="polite">
-          Awaiting approval: <strong>{dash.data.awaiting_approval}</strong> · Out for signature:{' '}
-          <strong>{dash.data.out_for_signature}</strong> · Expiring in 30d:{' '}
-          <strong>{dash.data.expiring_within_30_days}</strong> · Open obligations:{' '}
-          <strong>{dash.data.open_obligations}</strong>
-          {dash.data.flagged_vendor_contracts > 0 && (
-            <>
-              {' '}
-              · Flagged vendor: <strong>{dash.data.flagged_vendor_contracts}</strong>
-            </>
-          )}
-        </p>
-      )}
+      {dash.data ? (
+        <Card className="py-3.5" aria-live="polite">
+          <p className="tabular-nums text-sm text-[var(--color-ink)]">
+            Awaiting approval: <strong>{dash.data.awaiting_approval}</strong> · Out for signature:{' '}
+            <strong>{dash.data.out_for_signature}</strong> · Expiring in 30d:{' '}
+            <strong>{dash.data.expiring_within_30_days}</strong> · Open obligations:{' '}
+            <strong>{dash.data.open_obligations}</strong>
+            {dash.data.flagged_vendor_contracts > 0 ? (
+              <>
+                {' '}
+                · Flagged vendor: <strong>{dash.data.flagged_vendor_contracts}</strong>
+              </>
+            ) : null}
+          </p>
+        </Card>
+      ) : null}
 
-      {(contracts.error ?? create.error) && (
-        <p role="alert" className="mb-3 text-sm text-red-700">
-          {errText(contracts.error ?? create.error)}
-        </p>
-      )}
+      {(contracts.error ?? create.error) ? (
+        <Alert tone="danger">{errText(contracts.error ?? create.error)}</Alert>
+      ) : null}
 
-      {can('contract.create') && (
-        <form
-          onSubmit={submit}
-          className="mb-6 grid max-w-3xl grid-cols-2 gap-3 rounded border bg-white p-4 text-sm"
-        >
-          <h2 className="col-span-2 font-medium">Create contract</h2>
-          <label>
-            <span className="mb-1 block">Active vendor</span>
-            <select
-              className="w-full rounded border px-2 py-1"
+      {can('contract.create') ? (
+        <Card className="max-w-4xl">
+          <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <h2 className="text-base font-semibold text-[var(--color-ink)] sm:col-span-2">
+              Create contract
+            </h2>
+            <Select
+              label="Active vendor"
               required
               value={form.vendor_id}
               onChange={(e) => setForm((f) => ({ ...f, vendor_id: e.target.value }))}
@@ -159,21 +189,15 @@ export function ContractsPage() {
                   {vendorNames.get(ev.vendor_id) ?? ev.vendor_id}
                 </option>
               ))}
-            </select>
-          </label>
-          <label>
-            <span className="mb-1 block">Contract title</span>
-            <input
-              className="w-full rounded border px-2 py-1"
+            </Select>
+            <Input
+              label="Contract title"
               required
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
             />
-          </label>
-          <label>
-            <span className="mb-1 block">Contract type</span>
-            <select
-              className="w-full rounded border px-2 py-1"
+            <Select
+              label="Contract type"
               value={form.contract_type}
               onChange={(e) => setForm((f) => ({ ...f, contract_type: e.target.value }))}
             >
@@ -183,12 +207,9 @@ export function ContractsPage() {
               <option value="sow">SOW</option>
               <option value="dpa">DPA</option>
               <option value="other">Other</option>
-            </select>
-          </label>
-          <label>
-            <span className="mb-1 block">Approved template (optional)</span>
-            <select
-              className="w-full rounded border px-2 py-1"
+            </Select>
+            <Select
+              label="Approved template (optional)"
               value={form.template_id}
               onChange={(e) => setForm((f) => ({ ...f, template_id: e.target.value }))}
             >
@@ -198,68 +219,57 @@ export function ContractsPage() {
                   {t.name}
                 </option>
               ))}
-            </select>
-          </label>
-          <label>
-            <span className="mb-1 block">Value amount</span>
-            <input
+            </Select>
+            <Input
+              label="Value amount"
               type="number"
               min="0"
               step="0.01"
-              className="w-full rounded border px-2 py-1"
               value={form.value_amount}
               onChange={(e) => setForm((f) => ({ ...f, value_amount: e.target.value }))}
             />
-          </label>
-          <label>
-            <span className="mb-1 block">Signatory name</span>
-            <input
-              className="w-full rounded border px-2 py-1"
+            <Input
+              label="Signatory name"
               value={form.signer_name}
               onChange={(e) => setForm((f) => ({ ...f, signer_name: e.target.value }))}
             />
-          </label>
-          <label>
-            <span className="mb-1 block">Signatory email</span>
-            <input
+            <Input
+              label="Signatory email"
               type="email"
-              className="w-full rounded border px-2 py-1"
               value={form.signer_email}
               onChange={(e) => setForm((f) => ({ ...f, signer_email: e.target.value }))}
             />
-          </label>
-          <label className="col-span-2">
-            <span className="mb-1 block">Agreement text (optional if template selected)</span>
-            <textarea
-              rows={3}
-              className="w-full rounded border px-2 py-1"
-              value={form.body_text}
-              onChange={(e) => setForm((f) => ({ ...f, body_text: e.target.value }))}
-            />
-          </label>
-          <div className="col-span-2">
-            <button
-              type="submit"
-              disabled={create.isPending}
-              className="rounded bg-brand px-4 py-2 text-white"
-            >
-              Create contract
-            </button>
-          </div>
-        </form>
-      )}
+            <label className="space-y-1.5 text-sm sm:col-span-2">
+              <span className="block font-medium text-[var(--color-ink)]">
+                Agreement text (optional if template selected)
+              </span>
+              <textarea
+                rows={3}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
+                value={form.body_text}
+                onChange={(e) => setForm((f) => ({ ...f, body_text: e.target.value }))}
+              />
+            </label>
+            <div className="sm:col-span-2">
+              <Button type="submit" disabled={create.isPending}>
+                Create contract
+              </Button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
 
-      <div className="mb-3 flex flex-wrap gap-2 text-sm">
+      <div className="flex flex-wrap gap-3 text-sm">
         <input
           aria-label="Search contracts"
           placeholder="Search by title…"
-          className="rounded border px-2 py-1"
+          className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
         <select
           aria-label="Filter by status"
-          className="rounded border px-2 py-1"
+          className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
         >
@@ -287,41 +297,45 @@ export function ContractsPage() {
         </select>
       </div>
 
-      <table className="w-full bg-white text-left text-sm">
-        <thead>
-          <tr>
-            <th className="p-2">Title</th>
-            <th className="p-2">Type</th>
-            <th className="p-2">Status</th>
-            <th className="p-2">Version</th>
-            <th className="p-2">Value</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(contracts.data?.items ?? []).map((c) => (
-            <tr key={c.id} className="border-t">
-              <td className="p-2 font-medium">
-                <Link className="underline" to={`/contracts/${c.id}`}>
-                  {c.title}
-                </Link>
-              </td>
-              <td className="p-2">{c.contract_type}</td>
-              <td className="p-2">{c.status}</td>
-              <td className="p-2">v{c.current_version_no}</td>
-              <td className="p-2">
-                {c.value_amount ? `${c.value_currency ?? ''} ${c.value_amount}` : '—'}
-              </td>
-            </tr>
-          ))}
-          {contracts.data?.items.length === 0 && (
+      <TableContainer>
+        <Table>
+          <thead>
             <tr>
-              <td className="p-4 text-slate-500" colSpan={5}>
-                No contracts yet.
-              </td>
+              <Th>Title</Th>
+              <Th>Type</Th>
+              <Th>Status</Th>
+              <Th>Version</Th>
+              <Th>Value</Th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {(contracts.data?.items ?? []).map((c) => (
+              <tr key={c.id} className="hover:bg-[var(--color-surface)]">
+                <Td className="font-medium">
+                  <Link className="text-[var(--color-link)] underline" to={`/contracts/${c.id}`}>
+                    {c.title}
+                  </Link>
+                </Td>
+                <Td>{c.contract_type}</Td>
+                <Td>
+                  <Badge tone={contractStatusTone(c.status)}>{c.status}</Badge>
+                </Td>
+                <Td className="tabular-nums">v{c.current_version_no}</Td>
+                <Td className="tabular-nums">
+                  {c.value_amount ? `${c.value_currency ?? ''} ${c.value_amount}` : '—'}
+                </Td>
+              </tr>
+            ))}
+            {contracts.data?.items.length === 0 ? (
+              <tr>
+                <Td className="py-6 text-center text-[var(--color-ink-muted)]" colSpan={5}>
+                  No contracts yet.
+                </Td>
+              </tr>
+            ) : null}
+          </tbody>
+        </Table>
+      </TableContainer>
     </section>
   )
 }

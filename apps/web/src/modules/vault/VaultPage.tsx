@@ -110,11 +110,11 @@ export function VaultPage() {
   }
 
   return (
-    <section className="space-y-6">
+    <section className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Vault</h1>
-          <p className="text-sm text-slate-600">
+          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">Vault</h1>
+          <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
             Envelope-encrypted credentials and secrets. Metadata only; reveals require permission,
             an active grant, and justification.
           </p>
