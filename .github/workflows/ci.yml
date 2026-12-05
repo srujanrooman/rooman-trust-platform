@@ -79,7 +79,7 @@ jobs:
       - name: Tracked-file secret check
         run: python scripts/check_no_secrets.py
       - name: Secret scan (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Python dependency audit
