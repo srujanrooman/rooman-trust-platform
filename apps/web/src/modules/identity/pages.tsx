@@ -14,19 +14,67 @@ function AuthCard({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--color-surface)] px-4 py-12">
-      <ThemeCard className="w-full max-w-md p-7">
-        <div className="mb-5">
-          <BrandLogo variant="light" />
+    <div className="grid min-h-screen bg-[var(--color-surface)] lg:grid-cols-12">
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#1A1C1E] p-10 text-white lg:col-span-5 lg:flex">
+        <div
+          className="pointer-events-none absolute -top-24 -right-24 h-80 w-80 rounded-full bg-[#508CCC]/25 blur-3xl"
+          aria-hidden="true"
+        />
+        <div
+          className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-[#6D73C2]/25 blur-3xl"
+          aria-hidden="true"
+        />
+        <div className="relative z-10">
+          <BrandLogo variant="dark" />
+          <p className="mt-8 text-xs font-semibold tracking-wide text-[#F9D460]">
+            Rooman Technologies · Staff. Train. Build. Transform.
+          </p>
+          <h2 className="mt-3 text-3xl font-bold leading-tight tracking-tight text-white">
+            AI-First Enterprise Trust, Risk &amp; Governance
+          </h2>
+          <p className="mt-3 max-w-md text-sm leading-relaxed text-white/80">
+            Unify vendor onboarding, contract lifecycles, DPDP privacy compliance,
+            envelope-encrypted secrets, and human-reviewed Trust AI in one tenant-isolated
+            workspace.
+          </p>
         </div>
-        <h1 className="text-2xl font-semibold text-[var(--color-ink)]">{title}</h1>
-        {subtitle ? (
-          <p className="mt-1 mb-5 text-sm text-[var(--color-ink-muted)]">{subtitle}</p>
-        ) : (
-          <div className="mb-5" />
-        )}
-        {children}
-      </ThemeCard>
+
+        <div className="relative z-10 space-y-3">
+          <div className="rounded-[var(--radius-card)] border border-white/15 bg-white/5 p-4">
+            <p className="text-xs font-semibold text-[#4EBF5B]">Zero-Trust Isolation</p>
+            <p className="mt-1 text-xs text-white/80">
+              PostgreSQL Row-Level Security and in-memory session tokens enforce strict tenant
+              boundaries.
+            </p>
+          </div>
+          <div className="rounded-[var(--radius-card)] border border-white/15 bg-white/5 p-4">
+            <p className="text-xs font-semibold text-[#508CCC]">Human-Reviewed Trust AI</p>
+            <p className="mt-1 text-xs text-white/80">
+              Advisory AI summaries and clause checks with grounded citations and four-eyes
+              approval.
+            </p>
+          </div>
+        </div>
+
+        <p className="relative z-10 text-xs text-white/60">
+          ISO 27001 · DPDP Ready · Multi-Tenant Enterprise Platform
+        </p>
+      </aside>
+
+      <div className="flex items-center justify-center px-4 py-12 lg:col-span-7">
+        <ThemeCard className="w-full max-w-md p-8 shadow-[var(--shadow-card-hover)]">
+          <div className="mb-6">
+            <BrandLogo variant="light" />
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--color-ink)]">{title}</h1>
+          {subtitle ? (
+            <p className="mt-1.5 mb-6 text-sm text-[var(--color-ink-muted)]">{subtitle}</p>
+          ) : (
+            <div className="mb-6" />
+          )}
+          {children}
+        </ThemeCard>
+      </div>
     </div>
   )
 }

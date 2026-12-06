@@ -34,23 +34,31 @@ export function ComplianceLayout({
 
   const canRead = can('privacy.read')
   const linkCls = ({ isActive }: { isActive: boolean }) =>
-    `rounded-[var(--radius-control)] px-3 py-1.5 text-sm font-medium transition-colors ${
+    `rounded-[var(--radius-pill)] px-4 py-1.5 text-sm font-medium transition-all ${
       isActive
-        ? 'bg-[var(--color-brand)] text-white'
-        : 'border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] text-[var(--color-ink-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-ink)]'
+        ? 'bg-[#1A1C1E] text-white shadow-sm'
+        : 'text-[var(--color-ink-muted)] hover:bg-white hover:text-[#1A1C1E]'
     }`
 
   return (
-    <section className="mx-auto max-w-6xl space-y-6">
-      <header className="flex flex-col gap-3 border-b border-[var(--color-border)] pb-4 sm:flex-row sm:items-center sm:justify-between">
+    <section className="mx-auto max-w-7xl space-y-6">
+      <header className="flex flex-col gap-4 border-b border-[var(--color-border)] pb-5 xl:flex-row xl:items-end xl:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">{title}</h1>
+          <p className="text-xs font-semibold tracking-wide text-[#2D7A3E]">
+            Rooman Trust · DPDP &amp; Privacy
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[var(--color-ink)]">
+            {title}
+          </h1>
           <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
             DSARs, legal holds, retention policies, processing records, controls, and evidence
             tracking.
           </p>
         </div>
-        <nav aria-label="Compliance sections" className="flex flex-wrap gap-2">
+        <nav
+          aria-label="Compliance sections"
+          className="inline-flex flex-wrap gap-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-1"
+        >
           {canRead || can('privacy.request.manage') ? (
             <NavLink to="/compliance" end className={linkCls}>
               DSARs

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import { Button, IconVault, PageHeader, StatCard } from '../../shared/theme'
 import { createVaultItem, listVaultItems } from './api'
 import type { VaultItemKind, VaultItemStatus } from './types'
 
@@ -109,32 +110,54 @@ export function VaultPage() {
     createMut.mutate()
   }
 
+  const activeCount = rawItems.filter((i) => i.status === 'active').length
+  const dueCount = rawItems.filter((i) => Boolean(i.rotation_due_on)).length
+
   return (
-    <section className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">Vault</h1>
-          <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-            Envelope-encrypted credentials and secrets. Metadata only; reveals require permission,
-            an active grant, and justification.
-          </p>
-        </div>
-        {canCreate && (
-          <button
-            type="button"
-            onClick={() => {
-              setFeedback(null)
-              if (showCreate) {
-                clearCreateForm()
-              } else {
-                setShowCreate(true)
-              }
-            }}
-            className="rounded bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800"
-          >
-            {showCreate ? 'Cancel' : 'New Vault Item'}
-          </button>
-        )}
+    <section className="mx-auto max-w-7xl space-y-6">
+      <PageHeader
+        eyebrow="Rooman Trust · Secrets & Keys"
+        title="Vault"
+        description="Envelope-encrypted credentials and secrets. Metadata only; reveals require permission, an active grant, and justification."
+        actions={
+          canCreate ? (
+            <Button
+              type="button"
+              onClick={() => {
+                setFeedback(null)
+                if (showCreate) {
+                  clearCreateForm()
+                } else {
+                  setShowCreate(true)
+                }
+              }}
+            >
+              {showCreate ? 'Cancel' : 'New Vault Item'}
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Vault Items"
+          value={itemsQuery.isPending ? '…' : rawItems.length}
+          hint="Metadata-only index"
+          accent="brand"
+          icon={<IconVault className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Active Secrets"
+          value={itemsQuery.isPending ? '…' : activeCount}
+          hint="AES-256-GCM envelope encrypted"
+          accent="success"
+        />
+        <StatCard
+          label="Rotation Scheduled"
+          value={itemsQuery.isPending ? '…' : dueCount}
+          hint="Items with rotation date"
+          accent="gold"
+        />
       </div>
 
       {feedback && (

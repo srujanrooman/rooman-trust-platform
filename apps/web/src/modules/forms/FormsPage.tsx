@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import { Button, IconForms, PageHeader, StatCard } from '../../shared/theme'
 import { cloneFromTemplate, createForm, listForms } from './api'
 import type { FormAudience, FormStatus, FormSummary } from './types'
 
@@ -131,34 +132,55 @@ export function FormsPage() {
 
   const items = formsQuery.data?.items ?? []
 
+  const totalForms = items.length
+  const publishedCount = items.filter((f) => f.status === 'published').length
+  const draftCount = items.filter((f) => f.status === 'draft').length
+
   return (
-    <section className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">Forms</h1>
-          <p className="text-sm text-[var(--color-ink-muted)]">
-            Manage dynamic forms, templates, and published versions.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {(canRead || canSubmit || canReview) && (
-            <Link
-              to="/form-submissions"
-              className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-surface-subtle)]"
-            >
-              Submissions Inbox
-            </Link>
-          )}
-          {canBuild && (
-            <button
-              type="button"
-              onClick={() => setShowCreate((v) => !v)}
-              className="rounded-[var(--radius-control)] bg-[var(--color-brand)] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2a2d30]"
-            >
-              {showCreate ? 'Close Create Form' : 'New Form'}
-            </button>
-          )}
-        </div>
+    <section className="mx-auto max-w-7xl space-y-6">
+      <PageHeader
+        eyebrow="Rooman Trust · Dynamic Questionnaires"
+        title="Forms"
+        description="Manage dynamic forms, templates, and published versions."
+        actions={
+          <>
+            {(canRead || canSubmit || canReview) && (
+              <Link
+                to="/form-submissions"
+                className="rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-subtle)]"
+              >
+                Submissions Inbox
+              </Link>
+            )}
+            {canBuild && (
+              <Button type="button" onClick={() => setShowCreate((v) => !v)}>
+                {showCreate ? 'Close Create Form' : 'New Form'}
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Total Forms"
+          value={formsQuery.isPending ? '…' : totalForms}
+          hint="Tenant form definitions"
+          accent="blue"
+          icon={<IconForms className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Published"
+          value={formsQuery.isPending ? '…' : publishedCount}
+          hint="Live for submissions"
+          accent="success"
+        />
+        <StatCard
+          label="Drafts"
+          value={formsQuery.isPending ? '…' : draftCount}
+          hint="In builder"
+          accent="warning"
+        />
       </div>
 
       {feedback && (

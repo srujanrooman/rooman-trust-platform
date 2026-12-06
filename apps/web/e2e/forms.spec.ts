@@ -349,7 +349,7 @@ test('full Forms E2E journeys: build/publish, vendor submit/attachment, review a
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-1.4\n%%EOF'),
   })
-  await expect(page.getByText('released')).toBeVisible()
+  await expect(page.getByText('released', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Submit Form' }).click()
   await expect(page.getByRole('heading', { name: 'Lifecycle History' })).toBeVisible()
 

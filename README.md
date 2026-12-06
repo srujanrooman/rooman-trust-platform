@@ -4,8 +4,7 @@ AI-native, multi-tenant SaaS for SME business trust (contracts, forms, vault, pr
 This repository is the **implementation** of the Spec-Driven Development (SDD) package `Rooman_Trust_Development_Pack`
 (architecture Steps 1–11). **The SDD documents are the source of truth; code follows them.**
 
-> **Status: Step 12 bootstrap.** Infrastructure, platform foundation and tooling only. No business module is implemented.
-> Not production-ready; no compliance claims. This repo is unrelated to any other project named "rooman-trust".
+> **Status: Release Candidate (`v1.0.0-rc1`).** Core platform and business modules (`identity`, `tenancy`, `authorization`, `audit`, `administration`, `vendors`, `contracts`, `forms`, `vault`, `documents`, `trust_ai`, `privacy_compliance`) are implemented with PostgreSQL RLS, Alembic migrations (`0001`–`0008`), RabbitMQ workers, MinIO object storage, Rooman-branded React UI, HashiCorp Vault Transit KMS adapter, SMTP mailer, and Prometheus `/metrics`. `platform/integrations` and `modules/workflow` remain placeholder packages, and frontend `/audit` and `/settings` routes render placeholders. Production deployment still requires live KMS/SMTP credentials, public TLS termination, and Alertmanager configuration (see [docs/production-deployment.md](docs/production-deployment.md)).
 
 ## Quick start
 

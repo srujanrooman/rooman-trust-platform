@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 
@@ -89,6 +90,10 @@ def create_app(
     )
     app.state.ctx = ctx
     app.state.ai_gateway = build_ai_gateway(ctx.engine)
+    app.state.metrics = {"requests_total": 0, "requests_4xx": 0, "requests_5xx": 0}
+
+    if s.allowed_host_list and s.allowed_host_list != ["*"]:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=s.allowed_host_list)
 
     app.add_middleware(
         CORSMiddleware,
@@ -127,6 +132,12 @@ def create_app(
             )
         else:
             response = await call_next(request)
+        m = app.state.metrics
+        m["requests_total"] += 1
+        if 400 <= response.status_code < 500:
+            m["requests_4xx"] += 1
+        elif response.status_code >= 500:
+            m["requests_5xx"] += 1
         response.headers["X-Correlation-Id"] = correlation_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"

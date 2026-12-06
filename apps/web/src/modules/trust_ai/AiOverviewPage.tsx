@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import { Alert, Badge, Card, IconAi, ProgressGauge, StatCard } from '../../shared/theme'
 import { cancelAiJob, getAiUsage, listAiJobs } from './api'
 import { TrustAiLayout } from './TrustAiLayout'
 import { getTaskLabel, type AiJobStatus } from './types'
@@ -125,38 +126,70 @@ export function AiOverviewPage() {
             </p>
           )}
 
-          <div className="rounded border bg-white p-4" aria-live="polite">
-            <h3 className="mb-2 font-medium">Monthly Quota Usage</h3>
-            {usageQuery.isPending && <p className="text-sm text-slate-600">Loading usage…</p>}
-            {usageQuery.isError && (
-              <p role="alert" className="text-sm text-red-700">
-                {errText(usageQuery.error)}
-              </p>
+          <Card className="p-6" aria-live="polite">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold text-[var(--color-ink)]">
+                Monthly Quota Usage
+              </h3>
+              {usageQuery.data ? (
+                <Badge tone="info">Period {usageQuery.data.period_key}</Badge>
+              ) : null}
+            </div>
+            {usageQuery.isPending && (
+              <p className="text-sm text-[var(--color-ink-muted)]">Loading usage…</p>
             )}
+            {usageQuery.isError && <Alert tone="danger">{errText(usageQuery.error)}</Alert>}
             {usageQuery.data && (
-              <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <dt className="text-xs text-slate-500">Billing / Quota Period</dt>
-                  <dd className="text-base font-semibold">{usageQuery.data.period_key}</dd>
+              <div className="space-y-5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <StatCard
+                    label="Billing / Quota Period"
+                    value={usageQuery.data.period_key}
+                    accent="brand"
+                    icon={<IconAi className="h-5 w-5" />}
+                  />
+                  <StatCard
+                    label="Jobs Reserved"
+                    value={`${usageQuery.data.jobs_reserved} / ${usageQuery.data.jobs_limit}`}
+                    accent="blue"
+                    progress={
+                      usageQuery.data.jobs_limit > 0
+                        ? (usageQuery.data.jobs_reserved / usageQuery.data.jobs_limit) * 100
+                        : 0
+                    }
+                  />
+                  <StatCard
+                    label="Estimated Tokens Reserved"
+                    value={`${usageQuery.data.tokens_reserved.toLocaleString()} / ${usageQuery.data.tokens_limit.toLocaleString()}`}
+                    accent="gold"
+                    progress={
+                      usageQuery.data.tokens_limit > 0
+                        ? (usageQuery.data.tokens_reserved / usageQuery.data.tokens_limit) * 100
+                        : 0
+                    }
+                  />
                 </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Jobs Reserved</dt>
-                  <dd className="text-base font-semibold">
-                    {usageQuery.data.jobs_reserved} / {usageQuery.data.jobs_limit}
-                  </dd>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <ProgressGauge
+                    label="Job Capacity Utilization"
+                    used={usageQuery.data.jobs_reserved}
+                    limit={usageQuery.data.jobs_limit}
+                    color="#508CCC"
+                    showCounts={false}
+                  />
+                  <ProgressGauge
+                    label="Token Budget Utilization"
+                    used={usageQuery.data.tokens_reserved}
+                    limit={usageQuery.data.tokens_limit}
+                    color="#6D73C2"
+                    showCounts={false}
+                  />
                 </div>
-                <div>
-                  <dt className="text-xs text-slate-500">Estimated Tokens Reserved</dt>
-                  <dd className="text-base font-semibold">
-                    {usageQuery.data.tokens_reserved.toLocaleString()} /{' '}
-                    {usageQuery.data.tokens_limit.toLocaleString()}
-                  </dd>
-                </div>
-              </dl>
+              </div>
             )}
-          </div>
+          </Card>
 
-          <div className="rounded border bg-white p-4">
+          <Card className="p-6">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-medium">Recent AI Jobs</h3>
               <div className="flex items-center gap-2">
@@ -241,7 +274,7 @@ export function AiOverviewPage() {
                 </table>
               </div>
             )}
-          </div>
+          </Card>
         </>
       )}
     </TrustAiLayout>

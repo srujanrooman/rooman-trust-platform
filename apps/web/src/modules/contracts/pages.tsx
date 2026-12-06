@@ -8,8 +8,11 @@ import {
   Badge,
   Button,
   Card,
+  IconContracts,
   Input,
+  PageHeader,
   Select,
+  StatCard,
   Table,
   TableContainer,
   Td,
@@ -132,39 +135,55 @@ export function ContractsPage() {
   }
 
   return (
-    <section className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-[var(--color-ink)]">Contracts</h1>
-          <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-            Track contract drafts, approvals, signatures, and obligations.
-          </p>
-        </div>
-        {!isVendorSide ? (
-          <Link
-            className="text-sm font-medium text-[var(--color-link)] underline"
-            to="/contracts/templates"
-          >
-            Templates &amp; Clause Library
-          </Link>
-        ) : null}
-      </div>
+    <section className="mx-auto max-w-7xl space-y-6">
+      <PageHeader
+        eyebrow="Rooman Trust · Contract Lifecycle"
+        title="Contracts"
+        description="Track contract drafts, approvals, signatures, and obligations."
+        actions={
+          !isVendorSide ? (
+            <Link
+              className="inline-flex items-center rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3.5 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-subtle)]"
+              to="/contracts/templates"
+            >
+              Templates &amp; Clause Library
+            </Link>
+          ) : undefined
+        }
+      />
 
       {dash.data ? (
-        <Card className="py-3.5" aria-live="polite">
-          <p className="tabular-nums text-sm text-[var(--color-ink)]">
-            Awaiting approval: <strong>{dash.data.awaiting_approval}</strong> · Out for signature:{' '}
-            <strong>{dash.data.out_for_signature}</strong> · Expiring in 30d:{' '}
-            <strong>{dash.data.expiring_within_30_days}</strong> · Open obligations:{' '}
-            <strong>{dash.data.open_obligations}</strong>
-            {dash.data.flagged_vendor_contracts > 0 ? (
-              <>
-                {' '}
-                · Flagged vendor: <strong>{dash.data.flagged_vendor_contracts}</strong>
-              </>
-            ) : null}
-          </p>
-        </Card>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-live="polite">
+          <StatCard
+            label="Awaiting approval"
+            value={dash.data.awaiting_approval}
+            hint="Pending internal sign-off"
+            accent="warning"
+            icon={<IconContracts className="h-5 w-5" />}
+          />
+          <StatCard
+            label="Out for signature"
+            value={dash.data.out_for_signature}
+            hint="Awaiting counterparty"
+            accent="blue"
+          />
+          <StatCard
+            label="Expiring in 30d"
+            value={dash.data.expiring_within_30_days}
+            hint={
+              dash.data.flagged_vendor_contracts > 0
+                ? `${dash.data.flagged_vendor_contracts} flagged vendor`
+                : 'Renewal window'
+            }
+            accent="danger"
+          />
+          <StatCard
+            label="Open obligations"
+            value={dash.data.open_obligations}
+            hint="Tracked deliverables"
+            accent="brand"
+          />
+        </div>
       ) : null}
 
       {(contracts.error ?? create.error) ? (

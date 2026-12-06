@@ -6,7 +6,7 @@ Authoritative sources: the SDD package (`Rooman_Trust_Development_Pack/03-archit
 - **PostgreSQL authoritative** with shared-schema tenancy: `tenant_id` + forced RLS + non-owner runtime role + transaction-local tenant context (`trust.shared.db.tenant_session`).
 - **Async:** transactional outbox → RabbitMQ topic exchange `trust.events`, DLX `trust.dlx`, quorum queues (`trust.bootstrap`, `trust.contracts`); idempotent consumers via `inbox_processed`.
 - **Storage:** S3-compatible, tenant-prefixed keys, separate quarantine and released buckets (`trust.shared.files` provides shared upload sniffing, signature scanning, and text extraction across modules).
-- **Security defaults:** fail-closed auth stub, strict headers, bounded request size, redacted logs, production refuses placeholder secrets.
+- **Security defaults:** fail-closed auth stub, strict headers, bounded request size, redacted logs, production refuses placeholder secrets, and Vault envelope encryption uses `KmsVaultKeyProvider` (`HashiCorpTransitKmsClient`) in production.
 
 ## Structure decision (reconciling the Step 12 proposal with Steps 10 and 11)
 | Proposal | Decision | Reason |
@@ -19,9 +19,10 @@ Authoritative sources: the SDD package (`Rooman_Trust_Development_Pack/03-archit
 
 Recorded as ADR-027 in the SDD package.
 
-## Known bootstrap simplifications
+## Known simplifications & module status
 - Python 3.12 is used (3.14 not yet validated, POC-1). CI runs a non-blocking 3.14 job.
 - The compose PostgreSQL superuser (`trust_owner`) is the migration owner; production must use a non-superuser owner.
 - Images use floating tags (`latest`/major); pin by digest in CI (VERSION-POLICY).
 - MinIO is a *reference* only; the community image situation and AGPL licence need review (use the `ObjectStore` port to swap).
-- React Hook Form + Zod are not installed yet (no forms exist); OpenAPI client generation script exists but no spec export is wired.
+- Implemented migrations span `0001` through `0008` covering platform tenancy/identity/authorization/audit, `vendors`, `contracts`, `forms`, `vault`, `trust_ai` + `documents`, and `privacy_compliance`.
+- `backend/src/trust/platform/integrations` and `backend/src/trust/modules/workflow` remain placeholder packages; `contracts/signature.py` uses a sandbox signature adapter; `apps/web` `/audit` and `/settings` routes render `ModulePlaceholder`.

@@ -167,10 +167,13 @@ class KmsVaultKeyProvider:
     def unwrap_dek(self, tenant_id: uuid.UUID, key_ref: str, wrapped_dek: bytes) -> bytes:
         if len(wrapped_dek) < GCM_TAG_BYTES:
             raise VaultCryptoError("malformed wrapped DEK")
-        key_id, client = self._require_ready()
+        active_key_id, client = self._require_ready()
+        target_key_id = (
+            key_ref.removeprefix("kms:") if key_ref.startswith("kms:") else active_key_id
+        )
         try:
             dek = client.unwrap(
-                key_id=key_id,
+                key_id=target_key_id,
                 wrapped_dek=wrapped_dek,
                 context={"tenant_id": str(tenant_id), "key_ref": key_ref},
             )
@@ -186,6 +189,28 @@ class KmsVaultKeyProvider:
 def build_vault_key_provider(settings: Settings) -> VaultKeyProvider:
     """Construct the environment-appropriate VaultKeyProvider without production fallback."""
     if settings.env == "production":
+        if settings.vault_kms_provider == "hashicorp_transit":
+            from trust.modules.vault.kms_transit import HashiCorpTransitKmsClient
+
+            if (
+                not settings.vault_kms_key_id
+                or not settings.vault_transit_addr
+                or settings.vault_transit_token is None
+            ):
+                raise VaultKeyProviderUnavailable(
+                    "HashiCorp Vault Transit requires TRUST_VAULT_KMS_KEY_ID, "
+                    "TRUST_VAULT_TRANSIT_ADDR, and TRUST_VAULT_TRANSIT_TOKEN"
+                )
+            client = HashiCorpTransitKmsClient(
+                addr=settings.vault_transit_addr,
+                token=settings.vault_transit_token.get_secret_value(),
+                env=settings.env,
+                mount=settings.vault_transit_mount,
+                namespace=settings.vault_transit_namespace,
+                timeout_seconds=settings.vault_transit_timeout_seconds,
+                ca_cert_path=settings.vault_transit_ca_cert,
+            )
+            return KmsVaultKeyProvider(key_id=settings.vault_kms_key_id, client=client)
         return KmsVaultKeyProvider(key_id=settings.vault_kms_key_id, client=None)
 
     kek_versions: dict[str, str] | None = None

@@ -200,6 +200,7 @@ def test_production_refuses_env_provider_and_fails_closed_without_kms() -> None:
         rabbitmq_url="amqp://u:realpw@mq/",
         s3_secret_key="realsecretvalue",
         cors_origins="https://trust.example.com",
+        app_base_url="https://trust.example.com",
         jwt_private_key_pem="placeholder-not-parsed-by-settings",
         require_email_verification=True,
         cookie_secure=True,

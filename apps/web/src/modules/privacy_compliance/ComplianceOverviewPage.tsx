@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import { Card, IconCompliance, StatCard } from '../../shared/theme'
 import { createPrivacyRequest, listPrivacyRequests } from './api'
 import { ComplianceLayout } from './ComplianceLayout'
 import type { DsarKind, DsarStatus } from './types'
@@ -72,9 +73,34 @@ export function ComplianceOverviewPage() {
   }
 
   const items = listQuery.data?.items ?? []
+  const openCount = items.filter(
+    (d) => !['fulfilled', 'rejected', 'closed'].includes(d.status),
+  ).length
+  const heldCount = items.filter((d) => d.legal_hold_blocked).length
 
   return (
     <ComplianceLayout title="DSAR Management">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="DSAR Requests"
+          value={listQuery.isPending ? '…' : items.length}
+          hint="Data subject requests"
+          accent="blue"
+          icon={<IconCompliance className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Open / In Progress"
+          value={listQuery.isPending ? '…' : openCount}
+          hint="Awaiting fulfillment"
+          accent="warning"
+        />
+        <StatCard
+          label="On Legal Hold"
+          value={listQuery.isPending ? '…' : heldCount}
+          hint="Deletion paused"
+          accent="danger"
+        />
+      </div>
       {feedback && (
         <p
           role="status"
@@ -92,7 +118,7 @@ export function ComplianceOverviewPage() {
         </p>
       )}
 
-      <div className="space-y-4 rounded border bg-white p-4">
+      <Card className="space-y-4 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="text-sm text-slate-600">Showing {items.length} loaded request(s)</div>
           <div className="flex flex-wrap gap-2">
@@ -202,7 +228,7 @@ export function ComplianceOverviewPage() {
             Next
           </button>
         </div>
-      </div>
+      </Card>
 
       {canManage && (
         <form onSubmit={handleCreate} className="space-y-3 rounded border bg-white p-4">

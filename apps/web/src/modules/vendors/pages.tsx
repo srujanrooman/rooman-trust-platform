@@ -8,8 +8,11 @@ import {
   Badge,
   Button,
   Card,
+  IconVendors,
   Input,
+  PageHeader,
   Select,
+  StatCard,
   Table,
   TableContainer,
   Td,
@@ -143,24 +146,42 @@ export function VendorsPage() {
     e.preventDefault()
     create.mutate()
   }
+  const activeVendorsCount =
+    dash.data?.by_status?.active ?? items.filter((v) => v.status === 'active').length
   return (
-    <section className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-[var(--color-ink)]">Vendors</h1>
-        <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
-          Manage vendor onboarding, verification checklists, and risk posture.
-        </p>
-      </div>
+    <section className="mx-auto max-w-7xl space-y-6">
+      <PageHeader
+        eyebrow="Rooman Trust · Third-Party Risk"
+        title="Vendors"
+        description="Manage vendor onboarding, verification checklists, and risk posture."
+      />
 
       {dash.data ? (
-        <Card className="py-3.5" aria-live="polite">
-          <p className="tabular-nums text-sm text-[var(--color-ink)]">
-            Awaiting review: <strong>{dash.data.awaiting_review}</strong> ·{' '}
-            {Object.entries(dash.data.by_status)
-              .map(([k, v]) => `${k}: ${v}`)
-              .join(' · ') || 'no vendors yet'}
-          </p>
-        </Card>
+        <div className="grid gap-4 sm:grid-cols-3" aria-live="polite">
+          <StatCard
+            label="Total Vendors"
+            value={items.length}
+            hint={
+              Object.entries(dash.data.by_status)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(' · ') || 'no vendors yet'
+            }
+            accent="blue"
+            icon={<IconVendors className="h-5 w-5" />}
+          />
+          <StatCard
+            label="Active Vendors"
+            value={activeVendorsCount}
+            hint="Verified & contract-eligible"
+            accent="success"
+          />
+          <StatCard
+            label="Awaiting review"
+            value={dash.data.awaiting_review}
+            hint="Pending compliance verification"
+            accent="warning"
+          />
+        </div>
       ) : null}
 
       <Err error={vendors.error ?? create.error} />

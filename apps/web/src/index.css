@@ -17,39 +17,47 @@
     'Mona Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     sans-serif;
 
-  /* Verified Rooman brand neutrals & accents */
+  /* Rooman Design System Tokens (SKILL.md) */
   --color-brand: #1a1c1e;
   --color-brand-fg: #ffffff;
+  --color-brand-green-deep: #2d7a3e;
+  --color-brand-indigo: #6d73c2;
+  --color-brand-red: #e85338;
   --color-brand-accent: #508ccc;
+  --color-brand-blue: #508ccc;
+  --color-brand-green: #4ebf5b;
+  --color-brand-orange: #f79e33;
   --color-brand-warm: #f9d460;
 
-  /* Enterprise SaaS surface & ink hierarchy (WCAG AA verified) */
-  --color-surface: #fafafa;
+  /* Enterprise SaaS surface & ink hierarchy (WCAG 2.2 AA verified on Rooman palette) */
+  --color-surface: #efefef;
   --color-surface-elevated: #ffffff;
-  --color-surface-subtle: #f4f5f7;
+  --color-surface-subtle: #e5e7eb;
   --color-ink: #1a1c1e;
-  --color-ink-muted: #525866;
-  --color-link: #1d4ed8;
-  --color-focus: #1d4ed8;
-  --color-border: #e5e7eb;
-  --color-border-strong: #d1d5db;
+  --color-ink-muted: #4b5563;
+  --color-link: #1a1c1e;
+  --color-focus: #508ccc;
+  --color-border: #d4d4d8;
+  --color-border-strong: #a1a1aa;
 
-  /* Accessible semantic status palette */
-  --color-success-fg: #15803d;
-  --color-success-bg: #dcfce7;
-  --color-warning-fg: #92400e;
-  --color-warning-bg: #fef3c7;
-  --color-danger-fg: #b91c1c;
-  --color-danger-bg: #fee2e2;
-  --color-info-fg: #1e40af;
-  --color-info-bg: #dbeafe;
+  /* Accessible semantic status palette derived from Rooman accents */
+  --color-success-fg: #1a1c1e;
+  --color-success-bg: rgba(78, 191, 91, 0.24);
+  --color-warning-fg: #1a1c1e;
+  --color-warning-bg: rgba(249, 212, 96, 0.45);
+  --color-danger-fg: #1a1c1e;
+  --color-danger-bg: rgba(232, 83, 56, 0.22);
+  --color-info-fg: #1a1c1e;
+  --color-info-bg: rgba(80, 140, 204, 0.24);
 
-  /* Radii & elevation */
-  --radius-card: 0.75rem;
-  --radius-control: 0.5rem;
-  --radius-pill: 9999px;
-  --shadow-card: 0 1px 2px rgba(26, 28, 30, 0.04);
-  --shadow-modal: 0 10px 25px rgba(26, 28, 30, 0.12);
+  /* Rooman Shapes & Elevation (16px, 40px, 999px) */
+  --radius-card: 16px;
+  --radius-hero: 40px;
+  --radius-control: 16px;
+  --radius-pill: 999px;
+  --shadow-card: 4px 4px 6px -2px rgba(0, 0, 0, 0.08);
+  --shadow-card-hover: 0 0 0 2px #ffffff, 0 12px 32px 0 rgba(26, 28, 30, 0.14);
+  --shadow-modal: 0 0 0 2px #ffffff, 0 12px 32px 0 rgba(26, 28, 30, 0.32);
 }
 
 @layer base {

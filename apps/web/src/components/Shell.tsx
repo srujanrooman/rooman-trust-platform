@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../services/auth'
-import { Badge, BrandLogo, Breadcrumbs, type BreadcrumbItem } from '../shared/theme'
+import {
+  Badge,
+  BrandLogo,
+  Breadcrumbs,
+  IconAi,
+  IconAudit,
+  IconCompliance,
+  IconContracts,
+  IconDashboard,
+  IconForms,
+  IconSettings,
+  IconTeam,
+  IconVault,
+  IconVendors,
+  type BreadcrumbItem,
+} from '../shared/theme'
 import { trapFocusKeyDown, useBodyScrollLock, useMediaQuery } from '../shared/theme/focusUtils'
 
 /** Navigation mirrors the Step 11 UI spec. Items hidden here are a UX hint only; the server enforces permissions. */
@@ -84,6 +99,38 @@ function buildBreadcrumbs(pathname: string): BreadcrumbItem[] {
   })
   return base
 }
+
+function navIcon(to: string) {
+  const cls = 'h-4 w-4 shrink-0'
+  switch (to) {
+    case '/':
+      return <IconDashboard className={cls} />
+    case '/vendors':
+      return <IconVendors className={cls} />
+    case '/contracts':
+      return <IconContracts className={cls} />
+    case '/forms':
+      return <IconForms className={cls} />
+    case '/vault':
+      return <IconVault className={cls} />
+    case '/ai-review':
+      return <IconAi className={cls} />
+    case '/compliance':
+      return <IconCompliance className={cls} />
+    case '/audit':
+      return <IconAudit className={cls} />
+    case '/team':
+      return <IconTeam className={cls} />
+    default:
+      return <IconSettings className={cls} />
+  }
+}
+
+const NAV_GROUPS: { title: string; paths: string[] }[] = [
+  { title: 'Workspace', paths: ['/', '/vendors', '/contracts', '/forms'] },
+  { title: 'Security & AI', paths: ['/vault', '/ai-review', '/compliance'] },
+  { title: 'Administration', paths: ['/audit', '/team', '/settings'] },
+]
 
 export function Shell() {
   const { state, can, logout } = useAuth()
@@ -187,51 +234,63 @@ export function Shell() {
         role={isMobileModalOpen ? 'dialog' : undefined}
         aria-modal={isMobileModalOpen ? true : undefined}
         aria-label={isMobileModalOpen ? 'Primary navigation' : undefined}
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 bg-[var(--color-brand)] text-[var(--color-brand-fg)] transition-transform duration-200 md:static md:w-56 md:translate-x-0 lg:w-60 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 border-r border-white/10 bg-[#1A1C1E] text-white transition-transform duration-200 md:static md:w-60 md:translate-x-0 lg:w-64 ${
           drawerOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <nav aria-label="Primary" className="flex w-full flex-col justify-between p-5">
-          <div>
-            <div className="mb-6 flex items-center justify-between gap-2">
+        <nav aria-label="Primary" className="flex w-full flex-col justify-between p-4">
+          <div className="space-y-5">
+            <div className="flex items-center justify-between gap-2 px-1 pt-1">
               <BrandLogo variant="dark" />
               <button
                 ref={closeButtonRef}
                 type="button"
                 aria-label="Close navigation"
-                className="rounded-[var(--radius-control)] p-1.5 text-[#d1d5db] hover:bg-white/10 hover:text-white md:hidden"
+                className="rounded-[var(--radius-control)] p-1.5 text-slate-300 hover:bg-white/10 hover:text-white md:hidden"
                 onClick={() => closeDrawer(true)}
               >
                 ✕
               </button>
             </div>
-            <ul className="space-y-1">
-              {visibleNavItems.map((item) => (
-                <li key={item.to}>
-                  <NavLink
-                    to={item.to}
-                    end={item.to === '/'}
-                    onClick={() => setDrawerOpen(false)}
-                    className={({ isActive }) =>
-                      `block rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors ${
-                        isActive
-                          ? 'bg-white text-[var(--color-brand)]'
-                          : 'text-[#d1d5db] hover:bg-white/10 hover:text-white'
-                      }`
-                    }
-                  >
-                    {item.label}
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
+            <div className="space-y-4">
+              {NAV_GROUPS.map((group) => {
+                const items = visibleNavItems.filter((item) => group.paths.includes(item.to))
+                if (items.length === 0) return null
+                return (
+                  <div key={group.title}>
+                    <p className="mb-1.5 px-3 text-xs font-semibold text-white/55">{group.title}</p>
+                    <ul className="space-y-1">
+                      {items.map((item) => (
+                        <li key={item.to}>
+                          <NavLink
+                            to={item.to}
+                            end={item.to === '/'}
+                            onClick={() => setDrawerOpen(false)}
+                            className={({ isActive }) =>
+                              `flex items-center gap-2.5 rounded-[var(--radius-pill)] px-3.5 py-2 text-sm font-medium transition-colors ${
+                                isActive
+                                  ? 'bg-[#2D7A3E] text-white shadow-sm'
+                                  : 'text-white/80 hover:bg-white/10 hover:text-white'
+                              }`
+                            }
+                          >
+                            {navIcon(item.to)}
+                            <span>{item.label}</span>
+                          </NavLink>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )
+              })}
+            </div>
           </div>
-          <div className="mt-8 border-t border-white/15 pt-4 text-sm">
-            <div className="font-medium text-white">{state.me.tenant.name}</div>
-            <div className="truncate text-[#d1d5db]">{state.me.user.email}</div>
+          <div className="mt-6 rounded-xl border border-white/10 bg-white/5 p-3.5 text-sm">
+            <div className="truncate font-semibold text-white">{state.me.tenant.name}</div>
+            <div className="truncate text-xs text-slate-300">{state.me.user.email}</div>
             <button
               type="button"
-              className="mt-2 rounded text-xs font-medium text-[#93c5fd] underline hover:text-white"
+              className="mt-2.5 inline-flex items-center rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-medium text-slate-200 transition-colors hover:bg-white/15 hover:text-white"
               onClick={() => void logout()}
             >
               Sign out
@@ -241,7 +300,7 @@ export function Shell() {
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-4 border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-4 md:px-8">
+        <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-4 border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)]/95 px-4 backdrop-blur md:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <button
               ref={menuButtonRef}
@@ -258,11 +317,15 @@ export function Shell() {
             </button>
             <Breadcrumbs items={breadcrumbs} />
           </div>
-          <div className="hidden shrink-0 items-center gap-2 sm:flex">
-            <span className="text-xs font-medium text-[var(--color-ink-muted)]">
+          <div className="hidden shrink-0 items-center gap-3 sm:flex">
+            <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[#EFEFEF] px-3 py-1 text-xs font-medium text-[#1A1C1E]">
+              <span className="h-2 w-2 rounded-full bg-[#4EBF5B]" aria-hidden="true" />
+              Tenant Isolated
+            </span>
+            <span className="text-xs font-medium text-[var(--color-ink)]">
               {state.me.user.display_name}
             </span>
-            <Badge tone="neutral" className="capitalize">
+            <Badge tone="info" className="capitalize">
               {primaryRole}
             </Badge>
           </div>

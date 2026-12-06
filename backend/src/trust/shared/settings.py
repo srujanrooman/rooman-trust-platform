@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     env: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    allowed_hosts: str = "*"
     max_request_bytes: int = 1_048_576
 
     # Runtime (non-owner, RLS-enforced) and migration (owner) database URLs.
@@ -63,8 +64,14 @@ class Settings(BaseSettings):
     lockout_seconds: int = 900
     cookie_secure: bool = False  # forced on in production
     oidc_trusted_issuers: str = "[]"  # JSON list: [{name, issuer, audience, jwks_uri}]
-    mailer_backend: Literal["log", "file"] = "log"
+    mailer_backend: Literal["log", "file", "smtp"] = "log"
     mailer_file_dir: str = "data/dev-mailbox"
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from_address: str = "no-reply@rooman-trust.local"
+    smtp_use_tls: bool = True
     app_base_url: str = "http://localhost:5173"
 
     # --- Vendor onboarding (Step 14) ---
@@ -84,7 +91,14 @@ class Settings(BaseSettings):
     vault_master_key: SecretStr = Field(default=SecretStr("change-me-local-vault-master-key"))
     vault_active_key_ref: str = "env:v1"
     vault_kek_versions: SecretStr | None = None
+    vault_kms_provider: Literal["none", "hashicorp_transit"] = "none"
     vault_kms_key_id: str | None = None
+    vault_transit_addr: str | None = None
+    vault_transit_token: SecretStr | None = None
+    vault_transit_mount: str = "transit"
+    vault_transit_namespace: str | None = None
+    vault_transit_timeout_seconds: float = Field(default=5.0, gt=0.0, le=60.0)
+    vault_transit_ca_cert: str | None = None
 
     # --- Trust AI (Step 18) ---
     ai_allow_cloud_providers: bool = False
@@ -105,6 +119,10 @@ class Settings(BaseSettings):
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
     @property
+    def allowed_host_list(self) -> list[str]:
+        return [h.strip() for h in self.allowed_hosts.split(",") if h.strip()]
+
+    @property
     def docs_enabled(self) -> bool:
         return self.env != "production"
 
@@ -114,6 +132,8 @@ class Settings(BaseSettings):
             raise ValueError("ai_worker_lease_ttl_seconds must exceed ai_provider_timeout_seconds")
         if "*" in self.cors_origin_list and self.env != "development":
             raise ValueError("wildcard CORS origin is only tolerated in development")
+        if self.mailer_backend == "smtp" and not (self.smtp_host and self.smtp_host.strip()):
+            raise ValueError("TRUST_SMTP_HOST is required when TRUST_MAILER_BACKEND=smtp")
         if self.env == "production":
             secrets = [
                 self.database_url.get_secret_value(),
@@ -127,6 +147,8 @@ class Settings(BaseSettings):
                 raise ValueError("production refuses placeholder ('change-me') credentials")
             if any(o.startswith("http://") for o in self.cors_origin_list):
                 raise ValueError("production requires https CORS origins")
+            if not self.app_base_url.startswith("https://"):
+                raise ValueError("production requires https TRUST_APP_BASE_URL")
             if self.jwt_private_key_pem is None:
                 raise ValueError("production requires TRUST_JWT_PRIVATE_KEY_PEM")
             if not (self.require_email_verification and self.cookie_secure):

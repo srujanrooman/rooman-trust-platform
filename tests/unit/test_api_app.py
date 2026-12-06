@@ -43,7 +43,9 @@ def test_readiness_reports_503_when_database_down(
     assert r.status_code == 503 and r.json()["checks"]["database"] is False
 
 
-def test_readiness_ok_when_database_up(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_readiness_ok_when_database_up(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr("trust.api.health.check_database", lambda *_a, **_k: True)
     assert client.get("/health/ready").status_code == 200
 
@@ -71,7 +73,9 @@ def test_docs_disabled_in_production() -> None:
         rabbitmq_url="amqp://u:pw@mq/",
         s3_secret_key="real",
         cors_origins="https://x.example.com",
+        app_base_url="https://x.example.com",
         jwt_private_key_pem=_pem(),
+        vault_kms_key_id="kms-key-prod-1",
         require_email_verification=True,
         cookie_secure=True,
         hash_pepper="real-pepper-value",
@@ -82,8 +86,24 @@ def test_docs_disabled_in_production() -> None:
     assert "Strict-Transport-Security" in c.get("/health/live").headers
 
 
+def test_trusted_host_middleware_blocks_unknown_host() -> None:
+    s = Settings(_env_file=None, allowed_hosts="api.rooman-trust.example.com")
+    c = TestClient(create_app(s))
+    assert (
+        c.get("/health/live", headers={"Host": "evil.example.com"}).status_code == 400
+    )
+    assert (
+        c.get(
+            "/health/live", headers={"Host": "api.rooman-trust.example.com"}
+        ).status_code
+        == 200
+    )
+
+
 def test_oversized_request_rejected(client: TestClient) -> None:
-    r = client.post("/api/v1/meta", content=b"x", headers={"content-length": "999999999"})
+    r = client.post(
+        "/api/v1/meta", content=b"x", headers={"content-length": "999999999"}
+    )
     assert r.status_code == 413
 
 
@@ -101,3 +121,11 @@ def test_cors_rejects_unlisted_origin(client: TestClient) -> None:
 def test_cors_allows_configured_origin(client: TestClient) -> None:
     r = client.get("/api/v1/meta", headers={"Origin": "http://localhost:5173"})
     assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+def test_prometheus_metrics_endpoint_reports_counts(client: TestClient) -> None:
+    client.get("/health/live")
+    r = client.get("/metrics")
+    assert r.status_code == 200
+    assert "trust_up 1" in r.text
+    assert "trust_http_requests_total 1" in r.text

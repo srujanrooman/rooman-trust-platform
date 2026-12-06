@@ -9,7 +9,9 @@ GOOD_PROD = {
     "rabbitmq_url": "amqp://u:realpw@mq/",
     "s3_secret_key": "realsecretvalue",
     "cors_origins": "https://trust.example.com",
+    "app_base_url": "https://trust.example.com",
     "jwt_private_key_pem": "placeholder-not-parsed-by-settings",
+    "vault_kms_key_id": "kms-key-prod-1",
     "require_email_verification": True,
     "cookie_secure": True,
     "hash_pepper": "real-pepper-value",
@@ -39,7 +41,9 @@ def test_production_rejects_placeholder_credentials() -> None:
 
 def test_production_rejects_http_cors_origin() -> None:
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, **{**GOOD_PROD, "cors_origins": "http://trust.example.com"})
+        Settings(
+            _env_file=None, **{**GOOD_PROD, "cors_origins": "http://trust.example.com"}
+        )
 
 
 def test_wildcard_cors_rejected_outside_development() -> None:
@@ -56,6 +60,7 @@ def test_secrets_are_not_exposed_in_repr() -> None:
     "override",
     [
         {"jwt_private_key_pem": None},
+        {"app_base_url": "http://localhost:5173"},
         {"require_email_verification": False},
         {"cookie_secure": False},
         {"mailer_backend": "file"},
@@ -68,12 +73,27 @@ def test_production_identity_guards(override: dict[str, object]) -> None:
 
 def test_production_rejects_placeholder_pepper() -> None:
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, **{**GOOD_PROD, "hash_pepper": "change-me-local-pepper"})
+        Settings(
+            _env_file=None, **{**GOOD_PROD, "hash_pepper": "change-me-local-pepper"}
+        )
 
 
 def test_production_rejects_placeholder_signature_secret() -> None:
     with pytest.raises(ValidationError):
         Settings(
             _env_file=None,
-            **{**GOOD_PROD, "signature_webhook_secret": "change-me-local-signature-secret"},
+            **{
+                **GOOD_PROD,
+                "signature_webhook_secret": "change-me-local-signature-secret",
+            },
         )
+
+
+def test_smtp_mailer_requires_host_and_builds() -> None:
+    from trust.platform.identity.mailer import SmtpMailer, build_mailer
+
+    with pytest.raises(ValidationError, match="TRUST_SMTP_HOST"):
+        Settings(_env_file=None, mailer_backend="smtp", smtp_host=None)
+
+    m = build_mailer("smtp", "unused", smtp_host="smtp.example.com", smtp_port=587)
+    assert isinstance(m, SmtpMailer)

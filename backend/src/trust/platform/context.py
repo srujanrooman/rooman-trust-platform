@@ -47,7 +47,19 @@ def build_context(
     return PlatformContext(
         settings=settings,
         engine=engine or make_engine(settings.database_url.get_secret_value(), settings),
-        mailer=mailer or build_mailer(settings.mailer_backend, settings.mailer_file_dir),
+        mailer=mailer
+        or build_mailer(
+            settings.mailer_backend,
+            settings.mailer_file_dir,
+            smtp_host=settings.smtp_host,
+            smtp_port=settings.smtp_port,
+            smtp_username=settings.smtp_username,
+            smtp_password=settings.smtp_password.get_secret_value()
+            if settings.smtp_password
+            else None,
+            smtp_from_address=settings.smtp_from_address,
+            smtp_use_tls=settings.smtp_use_tls,
+        ),
         tokens=TokenService(settings),
         jwks_provider=jwks_provider or HttpJwksProvider(),
         issuers=load_trusted_issuers(settings),
