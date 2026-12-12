@@ -43,7 +43,10 @@ ALL_TABLES = (
 )
 
 NEW_PERMISSIONS: tuple[tuple[str, str], ...] = (
-    ("privacy.read", "Read privacy requests, legal holds, retention rules, RoPA, controls, and evidence"),
+    (
+        "privacy.read",
+        "Read privacy requests, legal holds, retention rules, RoPA, controls, and evidence",
+    ),
     ("privacy.hold.manage", "Place and release legal holds"),
     ("privacy.retention.manage", "Manage retention rules and run dry-run deletion assessments"),
     ("privacy.inventory.manage", "Manage processing records (RoPA)"),
@@ -114,7 +117,9 @@ def upgrade() -> None:
         sa.Column("created_by", pg.UUID(as_uuid=True), nullable=False),
         _ts("created_at", nullable=False),
         sa.UniqueConstraint("tenant_id", "id", name="uq_retention_rule_tenant_id"),
-        sa.UniqueConstraint("tenant_id", "rule_key", "version", name="uq_retention_rule_tenant_key_version"),
+        sa.UniqueConstraint(
+            "tenant_id", "rule_key", "version", name="uq_retention_rule_tenant_key_version"
+        ),
         sa.CheckConstraint("version >= 1", name="ck_retention_rule_version"),
         sa.CheckConstraint("retention_days > 0", name="ck_retention_rule_days"),
         sa.CheckConstraint("priority >= 0", name="ck_retention_rule_priority"),
@@ -172,7 +177,9 @@ def upgrade() -> None:
         sa.Column("data_classification", sa.String(20), nullable=False),
         sa.Column("owner_department", sa.String(120), nullable=False),
         sa.Column("cloud_ai_eligible", sa.Boolean, nullable=False, server_default=sa.text("false")),
-        sa.Column("cross_border_transfer", sa.Boolean, nullable=False, server_default=sa.text("false")),
+        sa.Column(
+            "cross_border_transfer", sa.Boolean, nullable=False, server_default=sa.text("false")
+        ),
         sa.Column("transfer_safeguards", sa.Text, nullable=True),
         sa.Column("retention_rule_id", pg.UUID(as_uuid=True), nullable=True),
         sa.Column("status", sa.String(20), nullable=False),
@@ -315,8 +322,12 @@ def upgrade() -> None:
         sa.Column("verification_method", sa.String(60), nullable=True),
         sa.Column("verification_notes", sa.Text, nullable=True),
         _ts("due_at", nullable=True),
-        sa.Column("legal_hold_blocked", sa.Boolean, nullable=False, server_default=sa.text("false")),
-        sa.Column("blocking_hold_ids", pg.JSONB, nullable=False, server_default=sa.text("'[]'::jsonb")),
+        sa.Column(
+            "legal_hold_blocked", sa.Boolean, nullable=False, server_default=sa.text("false")
+        ),
+        sa.Column(
+            "blocking_hold_ids", pg.JSONB, nullable=False, server_default=sa.text("'[]'::jsonb")
+        ),
         sa.Column("fulfilment_scope_json", pg.JSONB, nullable=True),
         sa.Column("fulfilment_evidence_ref", sa.String(500), nullable=True),
         sa.Column("reason_code", sa.String(60), nullable=True),
@@ -763,7 +774,9 @@ def downgrade() -> None:
         )
     )
 
-    op.execute("DROP TRIGGER IF EXISTS trg_privacy_request_event_immutable ON privacy_request_event")
+    op.execute(
+        "DROP TRIGGER IF EXISTS trg_privacy_request_event_immutable ON privacy_request_event"
+    )
     op.execute("DROP FUNCTION IF EXISTS prevent_privacy_request_event_mutation()")
     op.execute("DROP TRIGGER IF EXISTS trg_legal_hold_event_immutable ON legal_hold_event")
     op.execute("DROP FUNCTION IF EXISTS prevent_legal_hold_event_mutation()")

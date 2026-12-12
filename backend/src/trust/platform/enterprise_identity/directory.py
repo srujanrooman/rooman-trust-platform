@@ -90,7 +90,7 @@ class LdapDirectoryConnector:
         # Optional ldap3 dependency: if installed, perform full LDAP bind + search;
         # otherwise verify TLS handshake so connectivity & cert failures fail closed cleanly.
         try:
-            import ldap3  # type: ignore[import-not-found]
+            import ldap3  # type: ignore[import-untyped]
         except ImportError:
             with (
                 socket.create_connection((conn.host, conn.port), timeout=5.0) as raw_sock,
@@ -118,16 +118,35 @@ class LdapDirectoryConnector:
             ldap_conn.search(
                 conn.base_dn,
                 user_filter,
-                attributes=["entryUUID", "objectGUID", "mail", "userPrincipalName", "cn", "displayName"],
+                attributes=[
+                    "entryUUID",
+                    "objectGUID",
+                    "mail",
+                    "userPrincipalName",
+                    "cn",
+                    "displayName",
+                ],
             )
             users: list[DirectoryUserRecord] = []
             for entry in ldap_conn.entries:
-                mail = str(getattr(entry, "mail", "") or getattr(entry, "userPrincipalName", "")).strip().lower()
+                mail = (
+                    str(getattr(entry, "mail", "") or getattr(entry, "userPrincipalName", ""))
+                    .strip()
+                    .lower()
+                )
                 if "@" not in mail:
                     continue
-                ext_id = str(getattr(entry, "entryUUID", "") or getattr(entry, "objectGUID", "") or mail)
-                dname = str(getattr(entry, "displayName", "") or getattr(entry, "cn", "") or mail.split("@")[0])
-                users.append(DirectoryUserRecord(external_id=ext_id, email=mail, display_name=dname))
+                ext_id = str(
+                    getattr(entry, "entryUUID", "") or getattr(entry, "objectGUID", "") or mail
+                )
+                dname = str(
+                    getattr(entry, "displayName", "")
+                    or getattr(entry, "cn", "")
+                    or mail.split("@")[0]
+                )
+                users.append(
+                    DirectoryUserRecord(external_id=ext_id, email=mail, display_name=dname)
+                )
 
             ldap_conn.search(
                 conn.base_dn,
@@ -203,7 +222,10 @@ def create_directory_connection(
 
     provider = build_vault_key_provider(ctx.settings)
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        if s.scalar(select(DirectoryConnection).where(DirectoryConnection.name == cleaned_name)) is not None:
+        if (
+            s.scalar(select(DirectoryConnection).where(DirectoryConnection.name == cleaned_name))
+            is not None
+        ):
             raise Conflict("directory connection with that name already exists")
 
         # Validate group_role_mapping against actor permissions (no privilege escalation)
@@ -269,7 +291,7 @@ def create_directory_connection(
             actor_kind=p.kind,
             action="directory.connection.created",
             resource_kind="directory_connection",
-            resource_id=str(conn.id),
+            resource_id=conn.id,
             outcome="ok",
             correlation_id=p.correlation_id,
             metadata={"provider_type": provider_type, "host": conn.host, "use_tls": use_tls},
@@ -304,7 +326,7 @@ def delete_directory_connection(
             actor_kind=p.kind,
             action="directory.connection.deleted",
             resource_kind="directory_connection",
-            resource_id=str(connection_id),
+            resource_id=connection_id,
             outcome="ok",
             correlation_id=p.correlation_id,
         )
@@ -406,9 +428,7 @@ def _sync_in_session(
 
     for rec in users:
         email = rec.email.strip().lower()
-        mp = s.scalar(
-            select(ScimUserMapping).where(ScimUserMapping.external_id == rec.external_id)
-        )
+        mp = s.scalar(select(ScimUserMapping).where(ScimUserMapping.external_id == rec.external_id))
         u = s.scalar(select(AppUser).where(AppUser.email == email))
 
         # Conflict check: email already exists in tenant under a different or local mapping
@@ -567,7 +587,7 @@ def _sync_in_session(
         actor_kind="service" if trigger_mode == "scheduled" else "human",
         action="directory.sync.completed",
         resource_kind="directory_connection",
-        resource_id=str(conn.id),
+        resource_id=conn.id,
         outcome="ok",
         correlation_id=correlation_id,
         metadata={

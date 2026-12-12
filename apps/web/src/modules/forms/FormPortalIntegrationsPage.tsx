@@ -120,13 +120,14 @@ export function FormPortalIntegrationsPage() {
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-slate-900">Branded Portal & Custom Domain</h2>
           {portal && (
-            <Badge tone={portal.dns_verified ? 'success' : 'warning'}>
-              {portal.tls_status}
-            </Badge>
+            <Badge tone={portal.dns_verified ? 'success' : 'warning'}>{portal.tls_status}</Badge>
           )}
         </div>
         {portalMsg && (
-          <div role="status" className="rounded border border-emerald-200 bg-emerald-50 p-3 text-sm">
+          <div
+            role="status"
+            className="rounded border border-emerald-200 bg-emerald-50 p-3 text-sm"
+          >
             {portalMsg}
           </div>
         )}
@@ -191,10 +192,15 @@ export function FormPortalIntegrationsPage() {
         {portal?.custom_domain && (
           <div className="rounded bg-slate-50 p-3 text-xs text-slate-700">
             <p className="font-semibold">DNS TXT Verification Record</p>
-            <p>Host: <code>{portal.verification_record_name}</code></p>
-            <p>Value: <code>{portal.verification_record_value}</code></p>
+            <p>
+              Host: <code>{portal.verification_record_name}</code>
+            </p>
+            <p>
+              Value: <code>{portal.verification_record_value}</code>
+            </p>
             <p className="mt-1 text-slate-500">
-              Note: DNS verification does not automatically provision TLS certificates; reverse-proxy/ACME configuration is still required before HTTPS is live.
+              Note: DNS verification does not automatically provision TLS certificates;
+              reverse-proxy/ACME configuration is still required before HTTPS is live.
             </p>
           </div>
         )}
@@ -215,7 +221,11 @@ export function FormPortalIntegrationsPage() {
             placeholder="API key name"
             className="rounded border border-slate-300 px-3 py-2 text-sm"
           />
-          <Button type="button" onClick={() => createKeyMut.mutate()} disabled={createKeyMut.isPending}>
+          <Button
+            type="button"
+            onClick={() => createKeyMut.mutate()}
+            disabled={createKeyMut.isPending}
+          >
             Create API Key
           </Button>
         </div>
@@ -230,11 +240,7 @@ export function FormPortalIntegrationsPage() {
                 </Badge>
               </div>
               {k.active && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => revokeKeyMut.mutate(k.id)}
-                >
+                <Button type="button" variant="secondary" onClick={() => revokeKeyMut.mutate(k.id)}>
                   Revoke
                 </Button>
               )}

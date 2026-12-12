@@ -2,7 +2,6 @@ import logging
 from pathlib import Path
 
 import pytest
-
 from infrastructure.monitoring.render_alertmanager import render_alertmanager_config  # type: ignore[import-not-found]
 
 
@@ -12,7 +11,9 @@ def test_render_alertmanager_requires_smtp_env_vars_in_strict_mode() -> None:
         render_alertmanager_config(tmpl, {}, strict=True)
 
 
-def test_render_alertmanager_valid_env_and_no_password_logged(caplog: pytest.LogCaptureFixture) -> None:
+def test_render_alertmanager_valid_env_and_no_password_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     tmpl = Path("infrastructure/monitoring/alertmanager.yml.tmpl").read_text(encoding="utf-8")
     with caplog.at_level(logging.INFO):
         rendered = render_alertmanager_config(

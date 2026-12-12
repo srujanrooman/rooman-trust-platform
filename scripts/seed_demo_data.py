@@ -18,6 +18,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
+
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.contracts import service as contracts_svc
 from trust.modules.contracts import templates as contract_templates_svc
@@ -97,7 +98,7 @@ DEMO_TENANTS: tuple[DemoTenantSpec, ...] = (
         form_key="acme-vendor-dpdp-kyc",
         form_title="Vendor Security & DPDP Questionnaire",
         vault_name="MedCloud SFTP API Key",
-        vault_secret="demo-acme-sftp-key-placeholder",
+        vault_secret="demo-acme-sftp-key-placeholder",  # noqa: S106
         dsar_number="DSAR-ACME-001",
         control_code="DPDP-CTRL-01",
         hold_code="HOLD-ACME-01",
@@ -118,7 +119,7 @@ DEMO_TENANTS: tuple[DemoTenantSpec, ...] = (
         form_key="bharat-vendor-rbi-kyc",
         form_title="FinTech Vendor Risk Assessment",
         vault_name="PayGrid Webhook Secret",
-        vault_secret="demo-bharat-webhook-placeholder",
+        vault_secret="demo-bharat-webhook-placeholder",  # noqa: S106
         dsar_number="DSAR-BHARAT-001",
         control_code="FIN-CTRL-01",
         hold_code="HOLD-BHARAT-01",
@@ -152,32 +153,24 @@ def _ensure_tenant_admin(
         )
 
     with unscoped_session(ctx.engine) as s:
-        user = s.execute(
-            select(AppUser).where(AppUser.email == admin_email.lower())
-        ).scalar_one()
+        user = s.execute(select(AppUser).where(AppUser.email == admin_email.lower())).scalar_one()
         if not user.email_verified:
             user.email_verified = True
         user_id = user.id
     with user_session(user_id, ctx.engine) as s:
         membership_id, tenant_id = s.execute(
-            select(Membership.id, Membership.tenant_id).where(
-                Membership.user_id == user_id
-            )
+            select(Membership.id, Membership.tenant_id).where(Membership.user_id == user_id)
         ).one()
 
     with tenant_session(tenant_id, ctx.engine, user_id) as s:
         role_ids = list(
             s.execute(
-                select(MembershipRole.role_id).where(
-                    MembershipRole.membership_id == membership_id
-                )
+                select(MembershipRole.role_id).where(MembershipRole.membership_id == membership_id)
             ).scalars()
         )
         perms = frozenset(
             s.execute(
-                select(RolePermission.permission_key).where(
-                    RolePermission.role_id.in_(role_ids)
-                )
+                select(RolePermission.permission_key).where(RolePermission.role_id.in_(role_ids))
             ).scalars()
         )
 
@@ -230,9 +223,7 @@ def _ensure_secondary_user(
             )
         ).scalar_one_or_none()
         if membership_id is None:
-            membership = Membership(
-                tenant_id=tenant_id, user_id=user_id, status="active"
-            )
+            membership = Membership(tenant_id=tenant_id, user_id=user_id, status="active")
             s.add(membership)
             s.flush()
             membership_id = membership.id
@@ -247,24 +238,16 @@ def _ensure_secondary_user(
             )
         ).scalar_one_or_none()
         if link is None:
-            s.add(
-                MembershipRole(
-                    tenant_id=tenant_id, membership_id=membership_id, role_id=role_id
-                )
-            )
+            s.add(MembershipRole(tenant_id=tenant_id, membership_id=membership_id, role_id=role_id))
             s.flush()
         role_ids = list(
             s.execute(
-                select(MembershipRole.role_id).where(
-                    MembershipRole.membership_id == membership_id
-                )
+                select(MembershipRole.role_id).where(MembershipRole.membership_id == membership_id)
             ).scalars()
         )
         perms = frozenset(
             s.execute(
-                select(RolePermission.permission_key).where(
-                    RolePermission.role_id.in_(role_ids)
-                )
+                select(RolePermission.permission_key).where(RolePermission.role_id.in_(role_ids))
             ).scalars()
         )
     return Principal(
@@ -333,9 +316,7 @@ def _seed_tenant(
             v.decided_by = admin_p.user_id
             v.decided_at = datetime.now(UTC)
             elig = s.execute(
-                select(VendorEligibilityCache).where(
-                    VendorEligibilityCache.vendor_id == vendor_id
-                )
+                select(VendorEligibilityCache).where(VendorEligibilityCache.vendor_id == vendor_id)
             ).scalar_one_or_none()
             if elig is None:
                 s.add(
@@ -351,9 +332,7 @@ def _seed_tenant(
     # 2. Contract Template + Contract
     with tenant_session(tenant_id, ctx.engine, admin_p.user_id) as s:
         tmpl_id = s.execute(
-            select(ContractTemplate.id).where(
-                ContractTemplate.name == spec.template_name
-            )
+            select(ContractTemplate.id).where(ContractTemplate.name == spec.template_name)
         ).scalar_one_or_none()
     if tmpl_id is None:
         t_view = contract_templates_svc.create_template(
@@ -398,9 +377,7 @@ def _seed_tenant(
 
     # 3. Forms + Published Version + Submission
     with tenant_session(tenant_id, ctx.engine, admin_p.user_id) as s:
-        form_id = s.execute(
-            select(Form.id).where(Form.key == spec.form_key)
-        ).scalar_one_or_none()
+        form_id = s.execute(select(Form.id).where(Form.key == spec.form_key)).scalar_one_or_none()
     if form_id is None:
         f_view = forms_svc.create_form(
             ctx,
@@ -481,9 +458,7 @@ def _seed_tenant(
     with tenant_session(tenant_id, ctx.engine, admin_p.user_id) as s:
         has_dsar = (
             s.execute(
-                select(PrivacyRequest.id).where(
-                    PrivacyRequest.request_number == spec.dsar_number
-                )
+                select(PrivacyRequest.id).where(PrivacyRequest.request_number == spec.dsar_number)
             ).scalar_one_or_none()
             is not None
         )
@@ -503,17 +478,13 @@ def _seed_tenant(
         )
         has_ret = (
             s.execute(
-                select(RetentionRule.id).where(
-                    RetentionRule.rule_key == spec.retention_key
-                )
+                select(RetentionRule.id).where(RetentionRule.rule_key == spec.retention_key)
             ).scalar_one_or_none()
             is not None
         )
         has_inv = (
             s.execute(
-                select(ProcessingRecord.id).where(
-                    ProcessingRecord.record_key == spec.inventory_key
-                )
+                select(ProcessingRecord.id).where(ProcessingRecord.record_key == spec.inventory_key)
             ).scalar_one_or_none()
             is not None
         )
@@ -590,9 +561,7 @@ def _require_non_production_env(settings: Any) -> None:
         )
 
 
-def seed_demo_data(
-    ctx: PlatformContext, *, password: str | None = None
-) -> list[dict[str, Any]]:
+def seed_demo_data(ctx: PlatformContext, *, password: str | None = None) -> list[dict[str, Any]]:
     """Seed two strictly isolated SME demo tenants idempotently (non-production only)."""
     _require_non_production_env(ctx.settings)
     demo_pw = (
@@ -615,9 +584,7 @@ def main() -> int:
         print(f"ERROR: {exc}")
         return 1
     for row in seeded:
-        print(
-            f"Seeded tenant: {row['org_name']} ({row['tenant_id']}) -> {row['admin_email']}"
-        )
+        print(f"Seeded tenant: {row['org_name']} ({row['tenant_id']}) -> {row['admin_email']}")
     return 0
 
 

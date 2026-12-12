@@ -126,7 +126,9 @@ def grade_quiz_submission(
     return attempt
 
 
-def serialize_quiz_attempt(attempt: FormQuizAttempt, *, include_breakdown: bool = False) -> dict[str, Any]:
+def serialize_quiz_attempt(
+    attempt: FormQuizAttempt, *, include_breakdown: bool = False
+) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": str(attempt.id),
         "form_id": str(attempt.form_id),

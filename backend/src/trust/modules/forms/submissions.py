@@ -342,7 +342,9 @@ def submit_submission(
         )
         out = _submission_view(sub)
         if quiz_attempt is not None:
-            show_results = bool(((f.settings or {}).get("quiz") or {}).get("show_results_to_respondent", True))
+            show_results = bool(
+                ((f.settings or {}).get("quiz") or {}).get("show_results_to_respondent", True)
+            )
             out["quiz_result"] = (
                 serialize_quiz_attempt(quiz_attempt, include_breakdown=False)
                 if show_results

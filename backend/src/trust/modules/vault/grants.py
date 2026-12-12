@@ -489,6 +489,10 @@ def issue_recovery_grant(
             resource_id=str(grant.id),
             outcome="ok",
             correlation_id=p.correlation_id,
-            metadata={"item_id": str(item_id), "principal_id": str(member.user_id), "ttl_hours": ttl_hours},
+            metadata={
+                "item_id": str(item_id),
+                "principal_id": str(member.user_id),
+                "ttl_hours": ttl_hours,
+            },
         )
         return _grant_view(grant)

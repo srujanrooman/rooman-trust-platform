@@ -229,12 +229,10 @@ export function EnterpriseIdentityPage() {
 
       {/* SCIM 2.0 Provisioning */}
       <section className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm">
-        <h2 className="text-base font-semibold text-[var(--color-ink)]">
-          SCIM 2.0 Provisioning
-        </h2>
+        <h2 className="text-base font-semibold text-[var(--color-ink)]">SCIM 2.0 Provisioning</h2>
         <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
-          SCIM Base URL: <code>/api/v1/scim/v2</code> · Supports Users, Groups, Filtering,
-          PATCH, and Bulk Operations.
+          SCIM Base URL: <code>/api/v1/scim/v2</code> · Supports Users, Groups, Filtering, PATCH,
+          and Bulk Operations.
         </p>
 
         <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -304,7 +302,9 @@ export function EnterpriseIdentityPage() {
                 />
               </label>
               {createTokenMut.isError && (
-                <p className="text-xs text-[var(--color-danger)]">{errText(createTokenMut.error)}</p>
+                <p className="text-xs text-[var(--color-danger)]">
+                  {errText(createTokenMut.error)}
+                </p>
               )}
               <Button type="submit" disabled={createTokenMut.isPending || !tokenName.trim()}>
                 {createTokenMut.isPending ? 'Issuing…' : 'Issue SCIM Token'}
@@ -369,15 +369,12 @@ export function EnterpriseIdentityPage() {
                     <div>
                       <div className="font-medium text-[var(--color-ink)]">{d.name}</div>
                       <div className="text-xs text-[var(--color-ink-muted)]">
-                        {d.provider_type} · {d.host}:{d.port} · TLS:{' '}
-                        {d.use_tls ? 'on' : 'off'} · Last sync: {d.last_sync_status ?? 'never'}
+                        {d.provider_type} · {d.host}:{d.port} · TLS: {d.use_tls ? 'on' : 'off'} ·
+                        Last sync: {d.last_sync_status ?? 'never'}
                       </div>
                     </div>
                     <div className="flex gap-2">
-                      <Button
-                        variant="secondary"
-                        onClick={() => setSelectedDirId(d.id)}
-                      >
+                      <Button variant="secondary" onClick={() => setSelectedDirId(d.id)}>
                         History
                       </Button>
                       {canManage && (
@@ -388,10 +385,7 @@ export function EnterpriseIdentityPage() {
                           >
                             Sync Now
                           </Button>
-                          <Button
-                            variant="secondary"
-                            onClick={() => deleteDirMut.mutate(d.id)}
-                          >
+                          <Button variant="secondary" onClick={() => deleteDirMut.mutate(d.id)}>
                             Delete
                           </Button>
                         </>
@@ -536,7 +530,8 @@ export function EnterpriseIdentityPage() {
           Vault Groups &amp; Access Policies
         </h2>
         <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
-          Group role mappings enforce privilege-escalation checks and preserve four-eyes reveal controls.
+          Group role mappings enforce privilege-escalation checks and preserve four-eyes reveal
+          controls.
         </p>
 
         <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">

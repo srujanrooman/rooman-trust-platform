@@ -60,14 +60,18 @@ def _mfa_aes_key(ctx: PlatformContext, user_id: uuid.UUID) -> bytes:
     ).derive(seed)
 
 
-def _encrypt_totp_secret(ctx: PlatformContext, user_id: uuid.UUID, raw_secret: bytes) -> tuple[bytes, bytes]:
+def _encrypt_totp_secret(
+    ctx: PlatformContext, user_id: uuid.UUID, raw_secret: bytes
+) -> tuple[bytes, bytes]:
     nonce = os.urandom(12)
     key = _mfa_aes_key(ctx, user_id)
     ct = AESGCM(key).encrypt(nonce, raw_secret, str(user_id).encode("utf-8"))
     return nonce, ct
 
 
-def _decrypt_totp_secret(ctx: PlatformContext, user_id: uuid.UUID, nonce: bytes, ct: bytes) -> bytes:
+def _decrypt_totp_secret(
+    ctx: PlatformContext, user_id: uuid.UUID, nonce: bytes, ct: bytes
+) -> bytes:
     key = _mfa_aes_key(ctx, user_id)
     return AESGCM(key).decrypt(nonce, ct, str(user_id).encode("utf-8"))
 
@@ -234,7 +238,9 @@ def disable_totp(
             raise ValidationFailed("TOTP is not enabled")
         verified = False
         if code:
-            secret_bytes = _decrypt_totp_secret(ctx, p.user_id, row.secret_nonce, row.secret_ciphertext)
+            secret_bytes = _decrypt_totp_secret(
+                ctx, p.user_id, row.secret_nonce, row.secret_ciphertext
+            )
             _verify_totp_code_with_window(secret_bytes, code, last_used_step=row.last_used_step)
             verified = True
         elif password:
@@ -264,7 +270,9 @@ def verify_user_mfa_challenge(
     if totp_row is None:
         return True
     if totp_code:
-        secret_bytes = _decrypt_totp_secret(ctx, user_id, totp_row.secret_nonce, totp_row.secret_ciphertext)
+        secret_bytes = _decrypt_totp_secret(
+            ctx, user_id, totp_row.secret_nonce, totp_row.secret_ciphertext
+        )
         step = _verify_totp_code_with_window(
             secret_bytes, totp_code, last_used_step=totp_row.last_used_step
         )
@@ -334,14 +342,12 @@ def webauthn_register_options(
                 "displayName": user.display_name,
             },
             "pubKeyCredParams": [
-                {"type": "public-key", "alg": -7},   # ES256
-                {"type": "public-key", "alg": -257}, # RS256
+                {"type": "public-key", "alg": -7},  # ES256
+                {"type": "public-key", "alg": -257},  # RS256
             ],
             "timeout": CHALLENGE_TTL_SECONDS * 1000,
             "attestation": "none",
-            "excludeCredentials": [
-                {"type": "public-key", "id": c.credential_id} for c in existing
-            ],
+            "excludeCredentials": [{"type": "public-key", "id": c.credential_id} for c in existing],
         }
 
 
@@ -597,7 +603,9 @@ def perform_step_up(
                 verified = True
 
         if not verified:
-            raise Unauthenticated("valid password, TOTP code, recovery code, or WebAuthn assertion required")
+            raise Unauthenticated(
+                "valid password, TOTP code, recovery code, or WebAuthn assertion required"
+            )
 
         now = _now()
         sess.step_up_verified_at = now
@@ -635,7 +643,9 @@ def list_user_sessions(ctx: PlatformContext, p: Principal) -> list[dict[str, Any
         ]
 
 
-def revoke_user_session(ctx: PlatformContext, p: Principal, session_id: uuid.UUID) -> dict[str, Any]:
+def revoke_user_session(
+    ctx: PlatformContext, p: Principal, session_id: uuid.UUID
+) -> dict[str, Any]:
     with user_session(p.user_id, ctx.engine) as s:
         sess = s.get(AuthSession, session_id)
         if sess is None or sess.user_id != p.user_id:
@@ -680,9 +690,7 @@ def user_requires_step_up(s: Session, user_id: uuid.UUID) -> bool:
     if has_totp:
         return True
     has_webauthn = (
-        s.scalar(
-            select(UserWebauthnCredential.id).where(UserWebauthnCredential.user_id == user_id)
-        )
+        s.scalar(select(UserWebauthnCredential.id).where(UserWebauthnCredential.user_id == user_id))
         is not None
     )
     return has_webauthn

@@ -218,7 +218,9 @@ export function VendorsPage() {
               </Button>
             </div>
           </div>
-          {can('vendor.manage') && <BulkVendorImport onDone={() => void qc.invalidateQueries({ queryKey: ['vendors'] })} />}
+          {can('vendor.manage') && (
+            <BulkVendorImport onDone={() => void qc.invalidateQueries({ queryKey: ['vendors'] })} />
+          )}
         </Card>
       )}
 
@@ -710,11 +712,18 @@ function BulkVendorImport({ onDone }: { onDone: () => void }) {
         placeholder="legal_name,contact_name,contact_email,category,country"
       />
       <div className="flex items-center gap-3">
-        <Button type="submit" size="sm" variant="secondary" disabled={!csvText.trim() || mut.isPending}>
+        <Button
+          type="submit"
+          size="sm"
+          variant="secondary"
+          disabled={!csvText.trim() || mut.isPending}
+        >
           Import CSV
         </Button>
         {result && <span className="text-xs text-[var(--color-success-fg)]">{result}</span>}
-        {mut.error && <span className="text-xs text-[var(--color-danger-fg)]">{errText(mut.error)}</span>}
+        {mut.error && (
+          <span className="text-xs text-[var(--color-danger-fg)]">{errText(mut.error)}</span>
+        )}
       </div>
     </form>
   )
@@ -746,7 +755,13 @@ function VendorEnterprisePanels({ vendorId }: { vendorId: string }) {
     queryKey: ['vendor-remediations', vendorId],
     queryFn: () =>
       apiFetch<{
-        items: { id: string; title: string; severity: string; status: string; due_on: string | null }[]
+        items: {
+          id: string
+          title: string
+          severity: string
+          status: string
+          due_on: string | null
+        }[]
       }>(`/api/v1/vendors/${vendorId}/remediations`),
   })
   const contracts = useQuery({
@@ -774,7 +789,13 @@ function VendorEnterprisePanels({ vendorId }: { vendorId: string }) {
     queryKey: ['vendor-contacts', vendorId],
     queryFn: () =>
       apiFetch<{
-        items: { id: string; name: string; email: string; phone: string | null; is_primary: boolean }[]
+        items: {
+          id: string
+          name: string
+          email: string
+          phone: string | null
+          is_primary: boolean
+        }[]
       }>(`/api/v1/vendors/${vendorId}/contacts`),
   })
   const timeline = useQuery({
@@ -864,8 +885,7 @@ function VendorEnterprisePanels({ vendorId }: { vendorId: string }) {
 
   const [offboardReason, setOffboardReason] = useState('')
   const offboardMut = useMutation({
-    mutationFn: () =>
-      postJson(`/api/v1/vendors/${vendorId}/offboard`, { reason: offboardReason }),
+    mutationFn: () => postJson(`/api/v1/vendors/${vendorId}/offboard`, { reason: offboardReason }),
     onSuccess: () => {
       setOffboardReason('')
       void qc.invalidateQueries({ queryKey: ['vendor', vendorId] })
@@ -913,11 +933,7 @@ function VendorEnterprisePanels({ vendorId }: { vendorId: string }) {
                 onChange={(e) => setDdTitle(e.target.value)}
                 required
               />
-              <Select
-                label="Domain"
-                value={ddDomain}
-                onChange={(e) => setDdDomain(e.target.value)}
-              >
+              <Select label="Domain" value={ddDomain} onChange={(e) => setDdDomain(e.target.value)}>
                 <option value="security">security</option>
                 <option value="privacy">privacy</option>
                 <option value="legal">legal</option>
@@ -992,8 +1008,8 @@ function VendorEnterprisePanels({ vendorId }: { vendorId: string }) {
               </Button>
               {entRiskResult && (
                 <span className="text-xs font-medium">
-                  Inherent: {entRiskResult.inherent_score} · Residual: {entRiskResult.residual_score} (
-                  {entRiskResult.tier})
+                  Inherent: {entRiskResult.inherent_score} · Residual:{' '}
+                  {entRiskResult.residual_score} ({entRiskResult.tier})
                 </span>
               )}
             </div>

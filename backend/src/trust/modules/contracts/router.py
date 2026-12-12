@@ -857,8 +857,9 @@ def update_contract_custom_fields(
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    fields = body.get("custom_fields") if isinstance(body.get("custom_fields"), dict) else body
-    return enterprise.update_custom_fields(get_ctx(request), p, contract_id, dict(fields))
+    raw_fields = body.get("custom_fields")
+    fields = dict(raw_fields) if isinstance(raw_fields, dict) else dict(body)
+    return enterprise.update_custom_fields(get_ctx(request), p, contract_id, fields)
 
 
 @router.get("/contracts/{contract_id}/redlines")

@@ -101,9 +101,8 @@ def send_for_signature(
         if not resolved_signers:
             raise ValidationFailed("at least one signer with an email address is required")
 
-        if (
-            ctx.settings.signature_provider == "rooman_sign"
-            and isinstance(SIGNATURE_PROVIDER, SandboxSignatureAdapter)
+        if ctx.settings.signature_provider == "rooman_sign" and isinstance(
+            SIGNATURE_PROVIDER, SandboxSignatureAdapter
         ):
             from trust.platform.sign import service as sign_svc
 
@@ -121,7 +120,9 @@ def send_for_signature(
             env_provider = "rooman_sign"
             env_id = str(rs_env["id"])
         else:
-            env = SIGNATURE_PROVIDER.create_envelope(c.id, ver.version_no, c.title, resolved_signers)
+            env = SIGNATURE_PROVIDER.create_envelope(
+                c.id, ver.version_no, c.title, resolved_signers
+            )
             env_provider = env.provider
             env_id = env.provider_envelope_id
         req = SignatureRequest(

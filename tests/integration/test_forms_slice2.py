@@ -6,10 +6,10 @@ import uuid
 
 import pytest
 from sqlalchemy import text
+from tests.integration.conftest import Api
+
 from trust.modules.forms.models import FormSubmission
 from trust.shared.db import tenant_session
-
-from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 
@@ -42,7 +42,12 @@ def test_forms_slice2_vault_encryption_kanban_analytics_retention_and_ai(
                                 "required": True,
                                 "sensitive": True,
                             },
-                            {"key": "company", "label": "Company", "type": "text", "required": True},
+                            {
+                                "key": "company",
+                                "label": "Company",
+                                "type": "text",
+                                "required": True,
+                            },
                         ],
                     }
                 ]
@@ -51,7 +56,9 @@ def test_forms_slice2_vault_encryption_kanban_analytics_retention_and_ai(
     )
     assert f_resp.status_code == 201, f_resp.text
     form_id = f_resp.json()["id"]
-    assert api.client.post(f"/api/v1/forms/{form_id}/publish", headers=admin.auth).status_code == 200
+    assert (
+        api.client.post(f"/api/v1/forms/{form_id}/publish", headers=admin.auth).status_code == 200
+    )
 
     # SSRF protection on webhooks
     ssrf = api.client.post(
@@ -70,9 +77,7 @@ def test_forms_slice2_vault_encryption_kanban_analytics_retention_and_ai(
     assert sub_resp.status_code == 201
     sub_id = sub_resp.json()["id"]
     assert (
-        api.client.post(
-            f"/api/v1/form-submissions/{sub_id}/submit", headers=admin.auth
-        ).status_code
+        api.client.post(f"/api/v1/form-submissions/{sub_id}/submit", headers=admin.auth).status_code
         == 200
     )
 
@@ -188,7 +193,13 @@ def test_forms_slice2_vault_encryption_kanban_analytics_retention_and_ai(
         "/api/v1/forms/ai/extract-document",
         headers=admin.auth,
         data={"create_draft": "true"},
-        files={"file": ("intake.txt", b"Company Name: Acme\nContact Email: a@acme.test\n", "text/plain")},
+        files={
+            "file": (
+                "intake.txt",
+                b"Company Name: Acme\nContact Email: a@acme.test\n",
+                "text/plain",
+            )
+        },
     )
     assert doc_resp.status_code == 200, doc_resp.text
     assert doc_resp.json()["draft_form"]["status"] == "draft"

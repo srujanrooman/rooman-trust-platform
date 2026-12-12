@@ -840,7 +840,9 @@ export function FormBuilderPage() {
                       </div>
                     </div>
 
-                    {(fld.type === 'select' || fld.type === 'multiselect' || fld.type === 'radio') && (
+                    {(fld.type === 'select' ||
+                      fld.type === 'multiselect' ||
+                      fld.type === 'radio') && (
                       <div>
                         <label className="block text-xs text-slate-600">
                           Options (comma-separated)
@@ -976,7 +978,10 @@ export function FormBuilderPage() {
         <div className="space-y-3 rounded border bg-white p-4">
           <h2 className="text-lg font-medium">Sharing, QR & Notifications</h2>
           <div>
-            <label htmlFor="form-notify-emails" className="block text-xs font-medium text-slate-600">
+            <label
+              htmlFor="form-notify-emails"
+              className="block text-xs font-medium text-slate-600"
+            >
               Notification Emails (comma-separated, saved with Metadata)
             </label>
             <input

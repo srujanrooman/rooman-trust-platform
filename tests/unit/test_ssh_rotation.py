@@ -3,6 +3,7 @@ from unittest.mock import patch
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
+
 from trust.modules.vault.credentials import rotate_ssh_key_on_host
 from trust.shared.errors import ValidationFailed
 
@@ -19,9 +20,13 @@ def _sample_pem() -> str:
 def test_ssh_rotation_requires_known_hosts_and_valid_target() -> None:
     pem = _sample_pem()
     with pytest.raises(ValidationFailed, match="ssh_target"):
-        rotate_ssh_key_on_host(ssh_target="http://bad", old_private_key_pem=pem, known_hosts_data="h ssh-ed25519 A")
+        rotate_ssh_key_on_host(
+            ssh_target="http://bad", old_private_key_pem=pem, known_hosts_data="h ssh-ed25519 A"
+        )
     with pytest.raises(ValidationFailed, match="known_hosts_data"):
-        rotate_ssh_key_on_host(ssh_target="ssh://ops@127.0.0.1:2222", old_private_key_pem=pem, known_hosts_data=" ")
+        rotate_ssh_key_on_host(
+            ssh_target="ssh://ops@127.0.0.1:2222", old_private_key_pem=pem, known_hosts_data=" "
+        )
 
 
 def test_ssh_rotation_full_flow_and_rollback() -> None:

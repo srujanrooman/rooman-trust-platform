@@ -5,6 +5,7 @@ import uuid
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
+
 from trust.shared.db import tenant_session, unscoped_session
 
 pytestmark = pytest.mark.integration
@@ -32,14 +33,9 @@ def _audit(session, tid: uuid.UUID) -> None:  # type: ignore[no-untyped-def]
 
 def test_migration_applied_and_runtime_role_is_unprivileged(databases) -> None:  # type: ignore[no-untyped-def]
     with databases.owner.connect() as c:
-        assert (
-            c.execute(text("SELECT version_num FROM alembic_version")).scalar()
-            == "0020"
-        )
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0020"
         role = c.execute(
-            text(
-                "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname='trust_app'"
-            )
+            text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname='trust_app'")
         ).one()
         assert role.rolsuper is False and role.rolbypassrls is False
         owner_of = c.execute(
@@ -132,9 +128,7 @@ def test_pool_connection_does_not_leak_tenant_context(databases) -> None:  # typ
     with tenant_session(a, databases.app) as s:
         _audit(s, a)
     with unscoped_session(databases.app) as s:  # reuses A's connection, no context set
-        assert s.execute(
-            text("SELECT current_setting('app.tenant_id', true)")
-        ).scalar() in (
+        assert s.execute(text("SELECT current_setting('app.tenant_id', true)")).scalar() in (
             "",
             None,
         )
@@ -148,9 +142,7 @@ def test_context_cleared_after_exception_and_rollback(databases) -> None:  # typ
     with pytest.raises(RuntimeError), tenant_session(a, databases.app):
         raise RuntimeError("boom")
     with unscoped_session(databases.app) as s:
-        assert s.execute(
-            text("SELECT current_setting('app.tenant_id', true)")
-        ).scalar() in (
+        assert s.execute(text("SELECT current_setting('app.tenant_id', true)")).scalar() in (
             "",
             None,
         )

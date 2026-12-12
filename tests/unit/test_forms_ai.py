@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from trust.modules.forms.ai_adapter import (
     apply_form_ai_result,
     authorize_and_summarize_submission,
@@ -52,15 +53,11 @@ def _actor(
 
 
 def _resp(payload: dict[str, Any]) -> ModelResponse:
-    return ModelResponse(
-        "mock", "m1", "1", json.dumps(payload), payload, 10, 10, 5, Decimal(0)
-    )
+    return ModelResponse("mock", "m1", "1", json.dumps(payload), payload, 10, 10, 5, Decimal(0))
 
 
 class _FakeSession:
-    def __init__(
-        self, objects: dict[tuple[type[Any], uuid.UUID], Any] | None = None
-    ) -> None:
+    def __init__(self, objects: dict[tuple[type[Any], uuid.UUID], Any] | None = None) -> None:
         self._objects: dict[tuple[type[Any], uuid.UUID], Any] = dict(objects or {})
         self._exec_scalars: list[Any] = []
 
@@ -481,12 +478,8 @@ def test_forms_doc_access_and_stale_result_detection() -> None:
         assert ref.subject_id == sub_id
 
     # Stale answer state is rejected on review_result
-    old_hash = compute_submission_state_hash(
-        sub.form_version_id, "submitted", {"q1": "old"}
-    )
-    new_hash = compute_submission_state_hash(
-        sub.form_version_id, "submitted", {"q1": "new"}
-    )
+    old_hash = compute_submission_state_hash(sub.form_version_id, "submitted", {"q1": "old"})
+    new_hash = compute_submission_state_hash(sub.form_version_id, "submitted", {"q1": "new"})
     job_id = uuid.uuid4()
     res_id = uuid.uuid4()
     job = AiJob(

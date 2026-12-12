@@ -65,9 +65,7 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.func.now(),
         ),
-        sa.UniqueConstraint(
-            "tenant_id", "user_id", "device_fingerprint", name="uq_user_device_fp"
-        ),
+        sa.UniqueConstraint("tenant_id", "user_id", "device_fingerprint", name="uq_user_device_fp"),
     )
     op.create_index("ix_user_device_tenant_user", "user_device", ["tenant_id", "user_id"])
     op.execute("ALTER TABLE user_device ENABLE ROW LEVEL SECURITY")

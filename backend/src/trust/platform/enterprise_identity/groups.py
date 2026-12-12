@@ -37,7 +37,11 @@ def _validate_group_roles(
     cleaned = sorted({r.strip() for r in role_keys if r and r.strip()})
     if not cleaned:
         return []
-    roles = s.execute(select(Role).where(Role.tenant_id.is_(None), Role.key.in_(cleaned))).scalars().all()
+    roles = (
+        s.execute(select(Role).where(Role.tenant_id.is_(None), Role.key.in_(cleaned)))
+        .scalars()
+        .all()
+    )
     found_keys = {r.key for r in roles}
     missing = set(cleaned) - found_keys
     if missing:
@@ -145,7 +149,7 @@ def create_vault_group(
             actor_kind=p.kind,
             action="vault.group.created",
             resource_kind="vault_group",
-            resource_id=str(g.id),
+            resource_id=g.id,
             outcome="ok",
             correlation_id=p.correlation_id,
             metadata={"name": g.name, "role_keys": valid_roles},
@@ -188,7 +192,7 @@ def update_vault_group(
             actor_kind=p.kind,
             action="vault.group.updated",
             resource_kind="vault_group",
-            resource_id=str(g.id),
+            resource_id=g.id,
             outcome="ok",
             correlation_id=p.correlation_id,
             metadata={"role_keys": g.role_keys},
@@ -210,7 +214,7 @@ def delete_vault_group(ctx: PlatformContext, p: Principal, group_id: uuid.UUID) 
             actor_kind=p.kind,
             action="vault.group.deleted",
             resource_kind="vault_group",
-            resource_id=str(group_id),
+            resource_id=group_id,
             outcome="ok",
             correlation_id=p.correlation_id,
         )
@@ -257,7 +261,7 @@ def add_group_member(
                 actor_kind=p.kind,
                 action="vault.group.member_added",
                 resource_kind="vault_group",
-                resource_id=str(group_id),
+                resource_id=group_id,
                 outcome="ok",
                 correlation_id=p.correlation_id,
                 metadata={"membership_id": str(membership_id)},
@@ -290,7 +294,7 @@ def remove_group_member(
             actor_kind=p.kind,
             action="vault.group.member_removed",
             resource_kind="vault_group",
-            resource_id=str(group_id),
+            resource_id=group_id,
             outcome="ok",
             correlation_id=p.correlation_id,
             metadata={"membership_id": str(membership_id)},
@@ -342,7 +346,7 @@ def share_item_with_group(
             actor_kind=p.kind,
             action="vault.group.item_shared",
             resource_kind="vault_group",
-            resource_id=str(group_id),
+            resource_id=group_id,
             outcome="ok",
             correlation_id=p.correlation_id,
             metadata={"item_id": str(item_id), "access_level": access_level},
@@ -375,7 +379,7 @@ def unshare_item_from_group(
             actor_kind=p.kind,
             action="vault.group.item_unshared",
             resource_kind="vault_group",
-            resource_id=str(group_id),
+            resource_id=group_id,
             outcome="ok",
             correlation_id=p.correlation_id,
             metadata={"item_id": str(item_id)},

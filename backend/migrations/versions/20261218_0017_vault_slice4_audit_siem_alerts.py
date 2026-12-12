@@ -75,9 +75,7 @@ def upgrade() -> None:
         sa.Column("event_hash", sa.String(64), nullable=False),
         sa.Column("retention_until", sa.DateTime(timezone=True), nullable=True),
     )
-    op.create_index(
-        "ix_security_event_tenant_time", "security_event", ["tenant_id", "occurred_at"]
-    )
+    op.create_index("ix_security_event_tenant_time", "security_event", ["tenant_id", "occurred_at"])
     op.create_index(
         "ix_security_event_cat_sev", "security_event", ["tenant_id", "category", "severity"]
     )
@@ -121,9 +119,7 @@ def upgrade() -> None:
         ),
         sa.UniqueConstraint("tenant_id", "alert_type", name="uq_security_alert_pref"),
     )
-    op.create_index(
-        "ix_security_alert_pref_tenant", "security_alert_preference", ["tenant_id"]
-    )
+    op.create_index("ix_security_alert_pref_tenant", "security_alert_preference", ["tenant_id"])
     _enable_tenant_rls("security_alert_preference")
 
     op.create_table(

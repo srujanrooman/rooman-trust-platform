@@ -18,18 +18,19 @@ interface RevealSectionProps {
   y?: number
 }
 
-export function RevealSection({
-  children,
-  className = '',
-  delay = 0,
-  y = 14,
-}: RevealSectionProps) {
+export function RevealSection({ children, className = '', delay = 0, y = 14 }: RevealSectionProps) {
   const ref = useRef<HTMLDivElement | null>(null)
   const reducedMotion = usePrefersReducedMotion()
 
   useEffect(() => {
     const el = ref.current
-    if (!el || reducedMotion || typeof window === 'undefined' || typeof window.matchMedia !== 'function' || navigator.userAgent.includes('jsdom')) {
+    if (
+      !el ||
+      reducedMotion ||
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function' ||
+      navigator.userAgent.includes('jsdom')
+    ) {
       return
     }
     ensureScrollTrigger()
@@ -68,17 +69,18 @@ interface StaggerGridProps {
   stagger?: number
 }
 
-export function StaggerGrid({
-  children,
-  className = '',
-  stagger = 0.05,
-}: StaggerGridProps) {
+export function StaggerGrid({ children, className = '', stagger = 0.05 }: StaggerGridProps) {
   const ref = useRef<HTMLDivElement | null>(null)
   const reducedMotion = usePrefersReducedMotion()
 
   useEffect(() => {
     const el = ref.current
-    if (!el || reducedMotion || typeof window === 'undefined' || navigator.userAgent.includes('jsdom')) {
+    if (
+      !el ||
+      reducedMotion ||
+      typeof window === 'undefined' ||
+      navigator.userAgent.includes('jsdom')
+    ) {
       return
     }
     const targets = Array.from(el.children)

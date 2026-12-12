@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Query, Request
 
@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/v1/workspace", tags=["workspace"])
 
 
 def get_ctx(request: Request) -> PlatformContext:
-    return request.app.state.ctx
+    return cast(PlatformContext, request.app.state.ctx)
 
 
 @router.get("/dashboard")

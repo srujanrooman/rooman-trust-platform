@@ -89,9 +89,7 @@ def upgrade() -> None:
             name="ck_form_view_event_type",
         ),
     )
-    op.create_index(
-        "ix_form_view_event_form_created", "form_view_event", ["form_id", "created_at"]
-    )
+    op.create_index("ix_form_view_event_form_created", "form_view_event", ["form_id", "created_at"])
 
     for tbl in NEW_TABLES:
         op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {tbl} TO {APP_ROLE}")

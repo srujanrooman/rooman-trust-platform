@@ -87,14 +87,14 @@ def generate_qr_svg(payload: str, size: int = 160) -> str:
                 bit_idx = (r * grid + c) % (len(digest) * 8)
                 on = bool((digest[bit_idx // 8] >> (bit_idx % 8)) & 1)
             if on:
-                rects.append(f'<rect x="{c * cell}" y="{r * cell}" width="{cell}" height="{cell}" fill="#0f172a"/>')
+                rects.append(
+                    f'<rect x="{c * cell}" y="{r * cell}" width="{cell}" height="{cell}" fill="#0f172a"/>'
+                )
     dim = grid * cell
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {dim} {dim}" '
         f'width="{dim}" height="{dim}" role="img" aria-label="QR Code">'
-        f'<rect width="{dim}" height="{dim}" fill="#ffffff"/>'
-        + "".join(rects)
-        + "</svg>"
+        f'<rect width="{dim}" height="{dim}" fill="#ffffff"/>' + "".join(rects) + "</svg>"
     )
 
 
@@ -122,7 +122,9 @@ def enable_public_link(
 
     base = ctx.settings.app_base_url.rstrip("/")
     public_url = f"{base}/f/{raw_token}"
-    iframe_html = f'<iframe src="{public_url}?embed=1" width="100%" height="720" style="border:0;"></iframe>'
+    iframe_html = (
+        f'<iframe src="{public_url}?embed=1" width="100%" height="720" style="border:0;"></iframe>'
+    )
     button_html = f'<a href="{public_url}" target="_blank" rel="noopener noreferrer">Open Form</a>'
     return {
         "form_id": str(form_id),
@@ -201,7 +203,8 @@ def get_public_form(
             "schema": strip_quiz_secrets(ver.schema),
             "embed_enabled": f.embed_enabled,
             "welcome_page": settings.get("welcome_page"),
-            "thank_you_message": settings.get("thank_you_message") or "Thank you for your submission.",
+            "thank_you_message": settings.get("thank_you_message")
+            or "Thank you for your submission.",
             "redirect_url": settings.get("redirect_url"),
             "custom_theme": settings.get("custom_theme"),
             "i18n": settings.get("i18n"),
@@ -343,7 +346,9 @@ def submit_public_form(
         safe_webhook_answers = dict(sub.answers or {})
         quiz_result = None
         if quiz_attempt is not None:
-            show_results = bool((settings.get("quiz") or {}).get("show_results_to_respondent", True))
+            show_results = bool(
+                (settings.get("quiz") or {}).get("show_results_to_respondent", True)
+            )
             quiz_result = (
                 serialize_quiz_attempt(quiz_attempt, include_breakdown=False)
                 if show_results
@@ -658,11 +663,7 @@ def notify_submission_event(
         return
 
     subject = f"[Rooman Forms] {form_title}: {event_type}"
-    body = (
-        f"Form: {form_title}\n"
-        f"Event: {event_type}\n"
-        f"Submission ID: {submission_id}\n"
-    )
+    body = f"Form: {form_title}\nEvent: {event_type}\nSubmission ID: {submission_id}\n"
     with tenant_session(tenant_id, ctx.engine, None) as s:
         for rcpt in dict.fromkeys(recipients):
             status = "sent"
@@ -713,9 +714,11 @@ def _validate_webhook_url(raw_url: str, *, env: str = "production") -> str:
         if env == "production" and host in {"localhost", "localhost.localdomain"}:
             raise ValidationFailed("webhook URL cannot target localhost in production") from None
         try:
-            infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80))
+            infos = socket.getaddrinfo(
+                host, parsed.port or (443 if parsed.scheme == "https" else 80)
+            )
             for info in infos:
-                addr = info[4][0].split("%", 1)[0]
+                addr = str(info[4][0]).split("%", 1)[0]
                 _check_ip_allowed(ipaddress.ip_address(addr), env=env)
         except OSError:
             if env == "production":
@@ -739,7 +742,7 @@ def resolve_and_pin_webhook_target(
         infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
         validated_ips: list[str] = []
         for info in infos:
-            addr = info[4][0].split("%", 1)[0]
+            addr = str(info[4][0]).split("%", 1)[0]
             _check_ip_allowed(ipaddress.ip_address(addr), env=env)
             validated_ips.append(addr)
         if not validated_ips:
@@ -789,9 +792,7 @@ def create_webhook(
 def list_webhooks(ctx: PlatformContext, p: Principal, form_id: uuid.UUID) -> list[dict[str, Any]]:
     check_perm(ctx, p, "form.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        rows = list(
-            s.execute(select(FormWebhook).where(FormWebhook.form_id == form_id)).scalars()
-        )
+        rows = list(s.execute(select(FormWebhook).where(FormWebhook.form_id == form_id)).scalars())
         return [
             {
                 "id": str(w.id),
@@ -854,7 +855,9 @@ def _enforce_delivery_policy(
         if isinstance(verify, ssl.SSLContext) and (
             verify.verify_mode != ssl.CERT_REQUIRED or not verify.check_hostname
         ):
-            raise ValidationFailed("TLS verification and hostname checking are required in production")
+            raise ValidationFailed(
+                "TLS verification and hostname checking are required in production"
+            )
 
 
 def _deliver_one(

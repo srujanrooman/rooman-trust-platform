@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+
 from trust.modules.trust_ai.tasks import TASK_REGISTRY
 from trust.modules.vendors.ai_adapter import apply_vendor_ai_result
 from trust.modules.vendors.analysis import RuleBasedAnalyzer
@@ -111,9 +112,7 @@ def test_per_task_findings_schema_validation_valid_and_malformed() -> None:
     doc_id = str(uuid.uuid4())
 
     def _resp(payload: dict[str, object]) -> ModelResponse:
-        return ModelResponse(
-            "mock", "m1", "1", json.dumps(payload), payload, 10, 10, 5, Decimal(0)
-        )
+        return ModelResponse("mock", "m1", "1", json.dumps(payload), payload, 10, 10, 5, Decimal(0))
 
     valid_cases: list[tuple[str, dict[str, object], set[str]]] = [
         (

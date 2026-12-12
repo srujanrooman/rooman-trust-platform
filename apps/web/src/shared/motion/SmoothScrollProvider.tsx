@@ -7,7 +7,11 @@ import { usePrefersReducedMotion } from './usePrefersReducedMotion'
 
 let scrollTriggerRegistered = false
 function ensureScrollTrigger() {
-  if (!scrollTriggerRegistered && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  if (
+    !scrollTriggerRegistered &&
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function'
+  ) {
     gsap.registerPlugin(ScrollTrigger)
     scrollTriggerRegistered = true
   }
@@ -27,7 +31,12 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
   const lenisRef = useRef<Lenis | null>(null)
 
   useEffect(() => {
-    if (reducedMotion || typeof window === 'undefined' || typeof window.matchMedia !== 'function' || navigator.userAgent.includes('jsdom')) {
+    if (
+      reducedMotion ||
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function' ||
+      navigator.userAgent.includes('jsdom')
+    ) {
       return
     }
 

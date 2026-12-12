@@ -296,9 +296,15 @@ export function SubmissionDetailPage() {
           <h2 className="text-lg font-medium">Approval Stages</h2>
           <div className="space-y-2">
             {sub.approval_stages.map((st) => (
-              <div key={st.id} className="flex items-center justify-between rounded border px-3 py-2 text-xs">
+              <div
+                key={st.id}
+                className="flex items-center justify-between rounded border px-3 py-2 text-xs"
+              >
                 <span>
-                  <strong>Stage {st.stage_no}: {st.stage_name}</strong> ({st.required_role})
+                  <strong>
+                    Stage {st.stage_no}: {st.stage_name}
+                  </strong>{' '}
+                  ({st.required_role})
                 </span>
                 <span className="rounded bg-slate-100 px-2 py-0.5 font-medium">{st.status}</span>
               </div>

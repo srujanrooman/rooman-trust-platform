@@ -7,6 +7,8 @@ import uuid
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
+from tests.integration.conftest import Account, Api
+
 from trust.modules.trust_ai.gateway import AIGateway
 from trust.modules.trust_ai.prompts import create_draft_template, publish_template
 from trust.modules.trust_ai.providers import (
@@ -16,8 +18,6 @@ from trust.modules.trust_ai.providers import (
 from trust.platform.context import build_context
 from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.settings import Settings
-
-from tests.integration.conftest import Account, Api
 
 pytestmark = pytest.mark.integration
 
@@ -174,9 +174,7 @@ def test_quota_enforcement_and_tenant_ai_routing_setting(api: Api, databases) ->
     assert r2.status_code == 429
 
 
-def test_prompt_immutability_worker_rehydration_and_fail_closed(
-    api: Api, databases
-) -> None:  # type: ignore[no-untyped-def]
+def test_prompt_immutability_worker_rehydration_and_fail_closed(api: Api, databases) -> None:  # type: ignore[no-untyped-def]
     admin = api.signup("Exec Org")
     co = api.provision_compliance_officer(databases, admin)
     vendor_id = _create_vendor(api, admin)
@@ -277,9 +275,7 @@ def test_prompt_immutability_worker_rehydration_and_fail_closed(
     assert res_revoked["error_code"] == "ACTOR_AUTHORIZATION_REVOKED"
 
 
-def test_cross_tenant_rls_all_seven_tables_and_concurrent_quotas(
-    api: Api, databases
-) -> None:  # type: ignore[no-untyped-def]
+def test_cross_tenant_rls_all_seven_tables_and_concurrent_quotas(api: Api, databases) -> None:  # type: ignore[no-untyped-def]
     from concurrent.futures import ThreadPoolExecutor
 
     admin_a = api.signup("RLS AI A")
@@ -345,9 +341,7 @@ def test_cross_tenant_rls_all_seven_tables_and_concurrent_quotas(
             )
 
 
-def test_lost_authz_before_idempotent_replay_and_outbox_atomicity(
-    api: Api, databases
-) -> None:  # type: ignore[no-untyped-def]
+def test_lost_authz_before_idempotent_replay_and_outbox_atomicity(api: Api, databases) -> None:  # type: ignore[no-untyped-def]
     admin = api.signup("AuthZ Replay Org")
     co = api.provision_compliance_officer(databases, admin)
     vendor_id = _create_vendor(api, admin)

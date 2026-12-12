@@ -8,6 +8,7 @@ import zipfile
 
 import httpx
 import pytest
+
 from trust.modules.contracts.documents import (
     DOCX_MIME,
     PREDEFINED_TEMPLATES,
@@ -58,7 +59,9 @@ def test_pdf_generation_and_multipage() -> None:
 
 
 def test_rich_html_sanitization_and_document_validation() -> None:
-    dirty = '<p onclick="alert(1)">Safe</p><script>steal()</script><a href="javascript:evil()">Link</a>'
+    dirty = (
+        '<p onclick="alert(1)">Safe</p><script>steal()</script><a href="javascript:evil()">Link</a>'
+    )
     clean = sanitize_rich_html(dirty)
     assert "<script>" not in clean
     assert "onclick" not in clean
@@ -72,15 +75,11 @@ def test_rich_html_sanitization_and_document_validation() -> None:
 
 def test_http_esign_adapter_create_envelope_and_fail_closed() -> None:
     with pytest.raises(SignatureProviderUnavailable, match="https://"):
-        WebhookHttpSignatureAdapter(
-            base_url="http://esign.invalid", api_key="k", env="production"
-        )
+        WebhookHttpSignatureAdapter(base_url="http://esign.invalid", api_key="k", env="production")
 
     def handler(req: httpx.Request) -> httpx.Response:
         assert req.headers["authorization"] == "Bearer esign-secret"
-        return httpx.Response(
-            201, json={"envelope_id": "env_live_123", "status": "sent"}
-        )
+        return httpx.Response(201, json={"envelope_id": "env_live_123", "status": "sent"})
 
     adapter = WebhookHttpSignatureAdapter(
         base_url="https://esign.example",
@@ -116,9 +115,7 @@ def test_ai_cloud_provider_adapter_mocked_http_and_policy_guard() -> None:
     from trust.shared.settings import Settings
 
     # Fails closed when cloud AI is disabled / unconfigured
-    unconfigured = ApprovedCloudProvider(
-        Settings(env="test", ai_allow_cloud_providers=False)
-    )
+    unconfigured = ApprovedCloudProvider(Settings(env="test", ai_allow_cloud_providers=False))
     assert not unconfigured.health().healthy
     with pytest.raises(ProviderUnavailableError):
         unconfigured.generate(
@@ -150,9 +147,7 @@ def test_ai_cloud_provider_adapter_mocked_http_and_policy_guard() -> None:
         ai_cloud_api_key="test-cloud-key",
         ai_cloud_zdr_approved=True,
     )
-    provider = ApprovedCloudProvider(
-        settings, transport=httpx.MockTransport(ai_handler)
-    )
+    provider = ApprovedCloudProvider(settings, transport=httpx.MockTransport(ai_handler))
     assert provider.health().healthy
     resp = provider.generate(
         ModelRequest(

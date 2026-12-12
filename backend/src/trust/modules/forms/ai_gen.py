@@ -69,7 +69,9 @@ def _deterministic_schema_from_text(text: str) -> tuple[dict[str, Any], dict[str
     if not fields:
         fields.append({"key": "summary", "label": "Summary", "type": "textarea", "required": True})
 
-    return {"sections": [{"key": "generated", "title": "Generated Fields", "fields": fields}]}, extracted
+    return {
+        "sections": [{"key": "generated", "title": "Generated Fields", "fields": fields}]
+    }, extracted
 
 
 def generate_form_from_prompt(
@@ -103,7 +105,9 @@ def generate_form_from_prompt(
             )
         )
         provider_mode = "ollama"
-        if isinstance(resp.parsed_json, dict) and isinstance(resp.parsed_json.get("sections"), list):
+        if isinstance(resp.parsed_json, dict) and isinstance(
+            resp.parsed_json.get("sections"), list
+        ):
             proposed_schema = validate_schema(resp.parsed_json)
 
     if proposed_schema is None:

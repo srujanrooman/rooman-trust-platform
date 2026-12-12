@@ -6,6 +6,7 @@ import csv
 import io
 import json
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -33,7 +34,7 @@ def _escape_pdf_text(val: str) -> str:
     return val.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
-def _build_pdf_report(rows: list[SecurityEvent], *, tenant_id: uuid.UUID) -> bytes:
+def _build_pdf_report(rows: Sequence[SecurityEvent], *, tenant_id: uuid.UUID) -> bytes:
     lines = [
         "Rooman Trust Enterprise Security Audit Report",
         f"Tenant: {tenant_id} | Generated: {_now().isoformat()} | Events: {len(rows)}",
@@ -81,9 +82,7 @@ def _build_pdf_report(rows: list[SecurityEvent], *, tenant_id: uuid.UUID) -> byt
     return bytes(buf)
 
 
-def _render_export_bytes(
-    fmt: str, rows: list[SecurityEvent], tenant_id: uuid.UUID
-) -> bytes:
+def _render_export_bytes(fmt: str, rows: Sequence[SecurityEvent], tenant_id: uuid.UUID) -> bytes:
     if fmt == "csv":
         out = io.StringIO()
         writer = csv.writer(out)
@@ -160,9 +159,7 @@ def create_audit_export(
             date_from=date_from,
             date_to=date_to,
         )
-        rows = s.scalars(
-            q.order_by(SecurityEvent.occurred_at.desc()).limit(MAX_EXPORT_ROWS)
-        ).all()
+        rows = s.scalars(q.order_by(SecurityEvent.occurred_at.desc()).limit(MAX_EXPORT_ROWS)).all()
         content = _render_export_bytes(fmt, rows, p.tenant_id)
         now = _now()
         exp = SecurityAuditExport(

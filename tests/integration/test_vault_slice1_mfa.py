@@ -30,7 +30,7 @@ def test_totp_enrollment_replay_protection_login_and_recovery_codes(api) -> None
     # Pad base32 secret to decode raw bytes
     padded = secret_b32 + "=" * (-len(secret_b32) % 8)
     raw_secret = base64.b32decode(padded)
-    totp = TOTP(raw_secret, 6, hashes.SHA1(), 30)
+    totp = TOTP(raw_secret, 6, hashes.SHA1(), 30)  # noqa: S303
     code_now = totp.generate(int(time.time())).decode("ascii")
 
     ver = api.client.post(
@@ -73,9 +73,11 @@ def test_totp_enrollment_replay_protection_login_and_recovery_codes(api) -> None
 def test_webauthn_registration_assertion_and_cloning_protection(api) -> None:
     admin = api.signup(f"WebAuthnOrg {uuid.uuid4().hex[:6]}")
     priv = ec.generate_private_key(ec.SECP256R1())
-    pub_pem = priv.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-    ).decode("utf-8")
+    pub_pem = (
+        priv.public_key()
+        .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+        .decode("utf-8")
+    )
     cred_id = _b64u(uuid.uuid4().bytes)
 
     reg_opts = api.client.post("/api/v1/auth/webauthn/register/options", headers=admin.auth)
@@ -83,9 +85,7 @@ def test_webauthn_registration_assertion_and_cloning_protection(api) -> None:
     challenge = reg_opts.json()["challenge"]
     rp_id = reg_opts.json()["rp"]["id"]
 
-    reg_cd = _b64u(
-        json.dumps({"type": "webauthn.create", "challenge": challenge}).encode("utf-8")
-    )
+    reg_cd = _b64u(json.dumps({"type": "webauthn.create", "challenge": challenge}).encode("utf-8"))
     reg_ver = api.client.post(
         "/api/v1/auth/webauthn/register/verify",
         headers=admin.auth,
@@ -104,7 +104,9 @@ def test_webauthn_registration_assertion_and_cloning_protection(api) -> None:
     assert auth_opts.status_code == 200
     a_chal = auth_opts.json()["challenge"]
     cd_bytes = json.dumps({"type": "webauthn.get", "challenge": a_chal}).encode("utf-8")
-    auth_data = hashlib.sha256(rp_id.encode("utf-8")).digest() + bytes([0x01]) + struct.pack(">I", 1)
+    auth_data = (
+        hashlib.sha256(rp_id.encode("utf-8")).digest() + bytes([0x01]) + struct.pack(">I", 1)
+    )
     sig = priv.sign(auth_data + hashlib.sha256(cd_bytes).digest(), ec.ECDSA(hashes.SHA256()))
 
     ok_auth = api.client.post(
@@ -167,7 +169,7 @@ def test_step_up_required_on_vault_reveal_and_session_revocation(api, databases)
     # Enroll TOTP on admin -> step-up will now be required on a fresh session!
     enr = api.client.post("/api/v1/auth/mfa/totp/enroll", headers=admin.auth)
     raw_secret = base64.b32decode(enr.json()["secret"] + "=" * (-len(enr.json()["secret"]) % 8))
-    totp = TOTP(raw_secret, 6, hashes.SHA1(), 30)
+    totp = TOTP(raw_secret, 6, hashes.SHA1(), 30)  # noqa: S303
     ver = api.client.post(
         "/api/v1/auth/mfa/totp/verify",
         headers=admin.auth,

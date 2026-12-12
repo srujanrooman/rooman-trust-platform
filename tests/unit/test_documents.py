@@ -7,6 +7,7 @@ import uuid
 
 import pytest
 from pypdf import PdfWriter
+
 from trust.modules.documents.access import MultiModuleDocumentAccessPort
 from trust.modules.documents.extractor import (
     ExtractionFailed,

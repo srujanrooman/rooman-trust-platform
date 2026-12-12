@@ -193,7 +193,9 @@ export function enrollTotp(): Promise<{ secret: string; otpauth_uri: string; qr_
   return postJson('/api/v1/auth/mfa/totp/enroll', {})
 }
 
-export function verifyTotp(code: string): Promise<{ totp_enabled: boolean; recovery_codes: string[] }> {
+export function verifyTotp(
+  code: string,
+): Promise<{ totp_enabled: boolean; recovery_codes: string[] }> {
   return postJson('/api/v1/auth/mfa/totp/verify', { code })
 }
 

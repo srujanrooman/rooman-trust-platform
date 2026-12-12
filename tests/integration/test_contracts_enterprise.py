@@ -6,10 +6,10 @@ import uuid
 from datetime import date, timedelta
 
 import pytest
+from tests.integration.test_contracts import _onboard_active_vendor
+
 from trust.modules.contracts import enterprise
 from trust.modules.contracts.documents import build_docx_bytes
-
-from tests.integration.test_contracts import _onboard_active_vendor
 
 
 @pytest.mark.integration
@@ -18,14 +18,12 @@ def test_enterprise_authoring_redlines_sharing_and_lifecycle(api) -> None:  # ty
     vid, _ = _onboard_active_vendor(api, admin, "Enterprise Vendor")
 
     # 1. Seed predefined templates & preview
-    r = api.client.post(
-        "/api/v1/contract-templates/seed-predefined", headers=admin.auth
-    )
+    r = api.client.post("/api/v1/contract-templates/seed-predefined", headers=admin.auth)
     assert r.status_code == 200, r.text
     assert len(r.json()["items"]) >= 4
-    tpls = api.client.get(
-        "/api/v1/contract-templates?status=approved", headers=admin.auth
-    ).json()["items"]
+    tpls = api.client.get("/api/v1/contract-templates?status=approved", headers=admin.auth).json()[
+        "items"
+    ]
     msa_tpl = next(t for t in tpls if t["contract_type"] == "msa")
     prev = api.client.post(
         f"/api/v1/contract-templates/{msa_tpl['id']}/preview",
@@ -86,9 +84,7 @@ def test_enterprise_authoring_redlines_sharing_and_lifecycle(api) -> None:  # ty
     )
     assert stale.status_code == 409
 
-    docx_bytes = build_docx_bytes(
-        "Imported MSA", "Clause 1: Confidentiality and SLA apply."
-    )
+    docx_bytes = build_docx_bytes("Imported MSA", "Clause 1: Confidentiality and SLA apply.")
     imp = api.client.post(
         f"/api/v1/contracts/{cid}/import-docx",
         headers=admin.auth,
@@ -103,21 +99,15 @@ def test_enterprise_authoring_redlines_sharing_and_lifecycle(api) -> None:  # ty
     assert imp.status_code == 201, imp.text
     assert imp.json()["version_no"] == 2
 
-    exp_pdf = api.client.get(
-        f"/api/v1/contracts/{cid}/export?fmt=pdf", headers=admin.auth
-    )
+    exp_pdf = api.client.get(f"/api/v1/contracts/{cid}/export?fmt=pdf", headers=admin.auth)
     assert exp_pdf.status_code == 200
     assert exp_pdf.content.startswith(b"%PDF-1.4")
 
-    exp_docx = api.client.get(
-        f"/api/v1/contracts/{cid}/export?fmt=docx", headers=admin.auth
-    )
+    exp_docx = api.client.get(f"/api/v1/contracts/{cid}/export?fmt=docx", headers=admin.auth)
     assert exp_docx.status_code == 200
     assert exp_docx.content.startswith(b"PK\x03\x04")
 
-    rest = api.client.post(
-        f"/api/v1/contracts/{cid}/versions/1/restore", headers=admin.auth
-    )
+    rest = api.client.post(f"/api/v1/contracts/{cid}/versions/1/restore", headers=admin.auth)
     assert rest.status_code == 201, rest.text
     assert rest.json()["version_no"] == 3
 
@@ -236,9 +226,9 @@ def test_enterprise_authoring_redlines_sharing_and_lifecycle(api) -> None:  # ty
         ).status_code
         == 201
     )
-    links = api.client.get(
-        f"/api/v1/contracts/{cid}/share-links", headers=admin.auth
-    ).json()["items"]
+    links = api.client.get(f"/api/v1/contracts/{cid}/share-links", headers=admin.auth).json()[
+        "items"
+    ]
     assert len(links) == 1
     assert (
         api.client.post(
@@ -371,9 +361,7 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
         ).status_code
         == 200
     )
-    signed_pdf = api.client.get(
-        f"/api/v1/contracts/{cid}/signed-document", headers=admin.auth
-    )
+    signed_pdf = api.client.get(f"/api/v1/contracts/{cid}/signed-document", headers=admin.auth)
     assert signed_pdf.status_code == 200
     assert signed_pdf.content.startswith(b"%PDF-1.4")
 
@@ -403,9 +391,7 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
         ).status_code
         == 200
     )
-    obs = api.client.get(
-        f"/api/v1/contracts/{cid}/obligations", headers=admin.auth
-    ).json()["items"]
+    obs = api.client.get(f"/api/v1/contracts/{cid}/obligations", headers=admin.auth).json()["items"]
     assert len(obs) == 2
 
     assert (
@@ -424,12 +410,7 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
     assert letter.status_code == 200 and letter.content.startswith(b"%PDF-1.4")
 
     assert (
-        len(
-            api.client.get("/api/v1/contracts/calendar", headers=admin.auth).json()[
-                "items"
-            ]
-        )
-        >= 2
+        len(api.client.get("/api/v1/contracts/calendar", headers=admin.auth).json()["items"]) >= 2
     )
     analytics = api.client.get("/api/v1/contracts/analytics", headers=admin.auth).json()
     assert analytics["total_contracts"] == 1
@@ -477,20 +458,14 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
     sweep2 = enterprise.run_scheduled_contract_sweeps(ctx, uuid.UUID(admin.tenant_id))
     assert sweep1["renewal_alerts"] >= 1
     assert sweep2["renewal_alerts"] == 0
-    notifs = api.client.get(
-        "/api/v1/contracts/notifications", headers=admin.auth
-    ).json()["items"]
+    notifs = api.client.get("/api/v1/contracts/notifications", headers=admin.auth).json()["items"]
     assert len(notifs) >= 1
 
     # WebSocket collaborative editing & cross-tenant isolation
     other = api.signup(org="Other Collab Org")
     with (
-        api.client.websocket_connect(
-            f"/api/v1/contracts/{cid}/collab?token={admin.token}"
-        ) as ws1,
-        api.client.websocket_connect(
-            f"/api/v1/contracts/{cid}/collab?token={app2.token}"
-        ) as ws2,
+        api.client.websocket_connect(f"/api/v1/contracts/{cid}/collab?token={admin.token}") as ws1,
+        api.client.websocket_connect(f"/api/v1/contracts/{cid}/collab?token={app2.token}") as ws2,
     ):
         ws1.send_json(
             {
@@ -501,14 +476,11 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
         )
         frames = [ws2.receive_json(), ws2.receive_json()]
         assert any(
-            f.get("type") == "draft_sync" and f.get("body_text") == "Live edit"
-            for f in frames
+            f.get("type") == "draft_sync" and f.get("body_text") == "Live edit" for f in frames
         )
     with (
         pytest.raises(Exception),  # noqa: B017 - WebSocketDisconnect on 4403
-        api.client.websocket_connect(
-            f"/api/v1/contracts/{cid}/collab?token={other.token}"
-        ),
+        api.client.websocket_connect(f"/api/v1/contracts/{cid}/collab?token={other.token}"),
     ):
         pass
 
@@ -540,16 +512,13 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
     from datetime import UTC, datetime
 
     from sqlalchemy import text
+
     from trust.modules.privacy_compliance.models import LegalHold
     from trust.shared.db import tenant_session
 
-    with tenant_session(
-        uuid.UUID(admin.tenant_id), ctx.engine, uuid.UUID(admin.user_id)
-    ) as s:
+    with tenant_session(uuid.UUID(admin.tenant_id), ctx.engine, uuid.UUID(admin.user_id)) as s:
         s.execute(
-            text(
-                "UPDATE contract SET updated_at = NOW() - INTERVAL '400 days' WHERE id = :id"
-            ),
+            text("UPDATE contract SET updated_at = NOW() - INTERVAL '400 days' WHERE id = :id"),
             {"id": cid},
         )
         hold = LegalHold(
@@ -578,9 +547,7 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
         and held_dry.json()["purged"] == 0
     )
 
-    with tenant_session(
-        uuid.UUID(admin.tenant_id), ctx.engine, uuid.UUID(admin.user_id)
-    ) as s:
+    with tenant_session(uuid.UUID(admin.tenant_id), ctx.engine, uuid.UUID(admin.user_id)) as s:
         h = s.get(LegalHold, hold_id)
         assert h is not None
         h.status = "released"
@@ -593,11 +560,7 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
         headers=admin.auth,
         json={"older_than_days": 365, "dry_run": True},
     )
-    assert (
-        dry.status_code == 200
-        and dry.json()["matched"] == 1
-        and dry.json()["purged"] == 0
-    )
+    assert dry.status_code == 200 and dry.json()["matched"] == 1 and dry.json()["purged"] == 0
     real_purge = api.client.post(
         "/api/v1/contracts/retention/purge",
         headers=admin.auth,

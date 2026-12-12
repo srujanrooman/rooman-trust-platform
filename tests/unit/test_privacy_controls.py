@@ -6,6 +6,7 @@ import inspect
 import uuid
 
 import pytest
+
 from trust.modules.privacy_compliance.controls import (
     VALID_CONTROL_STATUSES,
     update_control,
@@ -26,8 +27,9 @@ def test_validate_control_fields_and_statuses() -> None:
     )
     assert cleaned["control_code"] == "GDPR-30.1"
     assert cleaned["owner_user_id"] == uid
-    assert VALID_CONTROL_STATUSES == frozenset(
-        {"not_started", "in_progress", "implemented", "needs_review"}
+    assert (
+        frozenset({"not_started", "in_progress", "implemented", "needs_review"})
+        == VALID_CONTROL_STATUSES
     )
 
     for override in (

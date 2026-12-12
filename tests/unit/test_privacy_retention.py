@@ -7,6 +7,7 @@ import uuid
 from dataclasses import dataclass
 
 import pytest
+
 from trust.modules.privacy_compliance.retention import (
     _assessment_affected_by_rule,
     activate_retention_rule,
@@ -88,9 +89,7 @@ def test_assessment_affected_by_rule_predicates() -> None:
 
     # Direct retention_rule_id or conflict_rule_ids match.
     assert _assessment_affected_by_rule(
-        _AssessmentStub(
-            retention_rule_id=r1.id, conflict_rule_ids=[], scope_module="forms"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(retention_rule_id=r1.id, conflict_rule_ids=[], scope_module="forms"),  # type: ignore[arg-type]
         r1,  # type: ignore[arg-type]
     )
     assert _assessment_affected_by_rule(
@@ -102,28 +101,20 @@ def test_assessment_affected_by_rule_predicates() -> None:
         r1,  # type: ignore[arg-type]
     )
     assert not _assessment_affected_by_rule(
-        _AssessmentStub(
-            retention_rule_id=other_id, conflict_rule_ids=[], scope_module="forms"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(retention_rule_id=other_id, conflict_rule_ids=[], scope_module="forms"),  # type: ignore[arg-type]
         r1,  # type: ignore[arg-type]
     )
 
     # Unanchored (retention_rule_id=None) scope matching.
     assert _assessment_affected_by_rule(
-        _AssessmentStub(
-            retention_rule_id=None, conflict_rule_ids=[], scope_module="all"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(retention_rule_id=None, conflict_rule_ids=[], scope_module="all"),  # type: ignore[arg-type]
         r1,  # type: ignore[arg-type]
     )
     assert _assessment_affected_by_rule(
-        _AssessmentStub(
-            retention_rule_id=None, conflict_rule_ids=[], scope_module="vendors"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(retention_rule_id=None, conflict_rule_ids=[], scope_module="vendors"),  # type: ignore[arg-type]
         r_all,  # type: ignore[arg-type]
     )
     assert not _assessment_affected_by_rule(
-        _AssessmentStub(
-            retention_rule_id=None, conflict_rule_ids=[], scope_module="vendors"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(retention_rule_id=None, conflict_rule_ids=[], scope_module="vendors"),  # type: ignore[arg-type]
         r1,  # type: ignore[arg-type]
     )

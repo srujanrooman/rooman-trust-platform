@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import InternalError, ProgrammingError
+
 from trust.modules.privacy_compliance.events import (
     PRIVACY_LEGAL_HOLD_PLACED,
     PRIVACY_LEGAL_HOLD_RELEASED,
@@ -64,9 +65,7 @@ def _seed_tenant(owner_engine: Any) -> uuid.UUID:
     return tid
 
 
-def test_legal_hold_lifecycle_permissions_rls_locking_and_events(
-    api, databases
-) -> None:  # type: ignore[no-untyped-def]
+def test_legal_hold_lifecycle_permissions_rls_locking_and_events(api, databases) -> None:  # type: ignore[no-untyped-def]
     ctx: PlatformContext = api.client.app.state.ctx
     tenant_a = _seed_tenant(databases.owner)
     tenant_b = _seed_tenant(databases.owner)
@@ -205,9 +204,7 @@ def test_legal_hold_lifecycle_permissions_rls_locking_and_events(
     port = SqlAlchemyLegalHoldPort()
     with tenant_session(tenant_a, databases.app, co_a.user_id) as s:
         acquire_privacy_advisory_lock(s, tenant_a)
-        status = port.has_active_hold(
-            s, tenant_a, subject_module="vendors", subject_id=vendor_id
-        )
+        status = port.has_active_hold(s, tenant_a, subject_module="vendors", subject_id=vendor_id)
         assert status.blocked is True
         assert status.hold_ids == (hold_id,)
         assert status.reason_codes == ("LITIGATION_HOLD",)
@@ -224,9 +221,7 @@ def test_legal_hold_lifecycle_permissions_rls_locking_and_events(
         get_legal_hold(ctx, co_b, hold_id=hold_id)
     with tenant_session(tenant_b, databases.app, co_b.user_id) as s:
         acquire_privacy_advisory_lock(s, tenant_b)
-        b_status = port.has_active_hold(
-            s, tenant_b, subject_module="vendors", subject_id=vendor_id
-        )
+        b_status = port.has_active_hold(s, tenant_b, subject_module="vendors", subject_id=vendor_id)
         assert b_status.blocked is False
 
     # Non-human principal cannot release a legal hold (HUMAN_ONLY).
@@ -251,9 +246,7 @@ def test_legal_hold_lifecycle_permissions_rls_locking_and_events(
 
     # Releasing again raises Conflict (409).
     with pytest.raises(Conflict):
-        release_legal_hold(
-            ctx, co_a, hold_id=hold_id, release_reason="Duplicate release"
-        )
+        release_legal_hold(ctx, co_a, hold_id=hold_id, release_reason="Duplicate release")
 
     # Append-only LegalHoldEvent history recorded both transitions and cannot be mutated/deleted.
     detail = get_legal_hold(ctx, reader_a, hold_id=hold_id)
@@ -277,9 +270,7 @@ def test_legal_hold_lifecycle_permissions_rls_locking_and_events(
                 select(OutboxEvent)
                 .where(
                     OutboxEvent.tenant_id == tenant_a,
-                    OutboxEvent.type.in_(
-                        (PRIVACY_LEGAL_HOLD_PLACED, PRIVACY_LEGAL_HOLD_RELEASED)
-                    ),
+                    OutboxEvent.type.in_((PRIVACY_LEGAL_HOLD_PLACED, PRIVACY_LEGAL_HOLD_RELEASED)),
                 )
                 .order_by(OutboxEvent.created_at.asc())
             ).scalars()

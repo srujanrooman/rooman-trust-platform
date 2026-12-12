@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from conftest import Api
 from sqlalchemy import text
+
+from conftest import Api
 
 
 def test_workspace_dashboard_search_isolation_and_permissions(api: Api, databases) -> None:  # type: ignore[no-untyped-def]
@@ -118,8 +119,6 @@ def test_workspace_dashboard_search_isolation_and_permissions(api: Api, database
     assert sr_secret.status_code == 200
     assert sr_secret.json()["total"] == 0
 
-    sr_b = api.client.get(
-        "/api/v1/workspace/search?q=Workspace&category=all", headers=admin_b.auth
-    )
+    sr_b = api.client.get("/api/v1/workspace/search?q=Workspace&category=all", headers=admin_b.auth)
     assert sr_b.status_code == 200
     assert sr_b.json()["total"] == 0

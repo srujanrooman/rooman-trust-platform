@@ -221,9 +221,7 @@ def upgrade() -> None:
         sa.Column("custom_domain", sa.String(255), nullable=True),
         sa.Column("verification_token", sa.String(128), nullable=False),
         sa.Column("dns_verified", sa.Boolean, nullable=False, server_default=sa.text("false")),
-        sa.Column(
-            "tls_status", sa.String(32), nullable=False, server_default="not_configured"
-        ),
+        sa.Column("tls_status", sa.String(32), nullable=False, server_default="not_configured"),
         _ts("verified_at", nullable=True),
         sa.Column("published", sa.Boolean, nullable=False, server_default=sa.text("false")),
         sa.Column("updated_by", pg.UUID(as_uuid=True), nullable=False),

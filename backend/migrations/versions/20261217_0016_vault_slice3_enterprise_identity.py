@@ -246,9 +246,7 @@ def upgrade() -> None:
         ),
         sa.UniqueConstraint("group_id", "item_id", name="uq_vault_group_item_share"),
     )
-    op.create_index(
-        "ix_vault_group_item_share_tenant", "vault_group_item_share", ["tenant_id"]
-    )
+    op.create_index("ix_vault_group_item_share_tenant", "vault_group_item_share", ["tenant_id"])
     _enable_tenant_rls("vault_group_item_share")
 
     op.create_table(
@@ -270,9 +268,7 @@ def upgrade() -> None:
         sa.Column("host", sa.String(255), nullable=False),
         sa.Column("port", sa.Integer(), nullable=False, server_default="636"),
         sa.Column("use_tls", sa.Boolean(), nullable=False, server_default=sa.text("true")),
-        sa.Column(
-            "verify_tls_cert", sa.Boolean(), nullable=False, server_default=sa.text("true")
-        ),
+        sa.Column("verify_tls_cert", sa.Boolean(), nullable=False, server_default=sa.text("true")),
         sa.Column("ca_cert_pem", sa.Text(), nullable=True),
         sa.Column("bind_dn", sa.String(320), nullable=False),
         sa.Column("base_dn", sa.String(320), nullable=False),

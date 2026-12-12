@@ -11,12 +11,12 @@ import pytest
 from pypdf import PdfReader
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
+from tests.integration.conftest import Api
+
 from trust.platform.authorization.policy import Principal
 from trust.platform.integrations.service import verify_signed_webhook
 from trust.platform.security_audit.service import emit_security_event
 from trust.platform.security_audit.siem import retry_siem_deliveries
-
-from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 
@@ -110,9 +110,7 @@ def test_vault_slice4_audit_exports_alerts_siem_and_isolation(api: Api, database
     assert ev_out["metadata"]["raw"] == "[REDACTED]"
     assert ev_out["metadata"]["safe_note"] == "ok-to-keep"
 
-    chain_res = api.client.get(
-        "/api/v1/security-audit/events/verify-chain", headers=admin_a.auth
-    )
+    chain_res = api.client.get("/api/v1/security-audit/events/verify-chain", headers=admin_a.auth)
     assert chain_res.status_code == 200
     assert chain_res.json()["valid"] is True
 
@@ -270,4 +268,9 @@ def test_vault_slice4_audit_exports_alerts_siem_and_isolation(api: Api, database
     dash_b = api.client.get("/api/v1/security-audit/dashboard", headers=admin_b.auth)
     assert dash_b.status_code == 200
     assert dash_b.json()["summary"]["total_events_7d"] == 0
-    assert api.client.get("/api/v1/security-audit/siem/subscriptions", headers=admin_b.auth).json()["items"] == []
+    assert (
+        api.client.get("/api/v1/security-audit/siem/subscriptions", headers=admin_b.auth).json()[
+            "items"
+        ]
+        == []
+    )

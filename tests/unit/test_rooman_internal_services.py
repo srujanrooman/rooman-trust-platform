@@ -11,6 +11,7 @@ from typing import Any, Self
 import httpx
 import pytest
 from pypdf import PdfReader
+
 from trust.modules.contracts.signature import RoomanSignAdapter
 from trust.modules.trust_ai.providers import (
     ModelRequest,

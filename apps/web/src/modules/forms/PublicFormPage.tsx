@@ -201,13 +201,19 @@ export function PublicFormPage() {
         </div>
 
         {offlineNotice && (
-          <div role="status" className="rounded bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+          <div
+            role="status"
+            className="rounded bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900"
+          >
             {offlineNotice}
           </div>
         )}
 
         {error && (
-          <div role="alert" className="rounded bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+          <div
+            role="alert"
+            className="rounded bg-red-50 border border-red-200 p-3 text-sm text-red-700"
+          >
             {error}
           </div>
         )}
@@ -240,7 +246,9 @@ export function PublicFormPage() {
             if (fld.type === 'divider') {
               return <hr key={fld.key} className="border-slate-200" />
             }
-            const req = Boolean(fld.required) || (fld.required_when ? evaluateCondition(fld.required_when, answers) : false)
+            const req =
+              Boolean(fld.required) ||
+              (fld.required_when ? evaluateCondition(fld.required_when, answers) : false)
             const val = answers[fld.key]
             return (
               <div key={fld.key} className="space-y-1">

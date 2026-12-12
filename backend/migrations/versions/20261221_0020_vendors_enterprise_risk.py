@@ -37,9 +37,7 @@ def upgrade() -> None:
         sa.Column("reassessment_interval_days", sa.Integer(), nullable=False, server_default="365"),
     )
     op.add_column("vendor", sa.Column("next_reassessment_on", sa.Date(), nullable=True))
-    op.add_column(
-        "vendor", sa.Column("offboarded_at", sa.DateTime(timezone=True), nullable=True)
-    )
+    op.add_column("vendor", sa.Column("offboarded_at", sa.DateTime(timezone=True), nullable=True))
 
     op.add_column(
         "risk_assessment",

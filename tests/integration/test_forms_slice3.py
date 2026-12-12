@@ -11,7 +11,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy.orm import Session
 
-from trust.modules.forms import payments, portal, prefill, quizzes, service, submissions
+from trust.modules.forms import payments, portal, prefill, service, submissions
 from trust.modules.forms.models import FormSubmission
 from trust.modules.forms.quizzes import strip_quiz_secrets
 from trust.platform.authorization.policy import Principal
@@ -121,7 +121,9 @@ def test_payments_lifecycle_idempotency_and_webhook_verification(api, databases)
             ctx,
             p1,
             fid,
-            line_items=[{"sku": "kit", "name": "Starter Kit", "quantity": 1, "unit_amount_minor": 5000}],
+            line_items=[
+                {"sku": "kit", "name": "Starter Kit", "quantity": 1, "unit_amount_minor": 5000}
+            ],
             provider="stripe",
         )
 
@@ -130,7 +132,9 @@ def test_payments_lifecycle_idempotency_and_webhook_verification(api, databases)
         ctx,
         p1,
         fid,
-        line_items=[{"sku": "kit", "name": "Starter Kit", "quantity": 2, "unit_amount_minor": 2500}],
+        line_items=[
+            {"sku": "kit", "name": "Starter Kit", "quantity": 2, "unit_amount_minor": 2500}
+        ],
         currency="INR",
         provider="mock_local",
         idempotency_key="idem-key-1",
@@ -141,7 +145,9 @@ def test_payments_lifecycle_idempotency_and_webhook_verification(api, databases)
         ctx,
         p1,
         fid,
-        line_items=[{"sku": "kit", "name": "Starter Kit", "quantity": 2, "unit_amount_minor": 2500}],
+        line_items=[
+            {"sku": "kit", "name": "Starter Kit", "quantity": 2, "unit_amount_minor": 2500}
+        ],
         idempotency_key="idem-key-1",
     )
     assert o1_dup["id"] == o1["id"]

@@ -124,7 +124,9 @@ def assess_password_strength(secret_value: str) -> dict[str, Any]:
     if not has_symbol:
         recs.append("Add special symbols.")
 
-    label = "weak" if score < 50 else "fair" if score < 75 else "strong" if score < 90 else "excellent"
+    label = (
+        "weak" if score < 50 else "fair" if score < 75 else "strong" if score < 90 else "excellent"
+    )
     return {
         "score": score,
         "label": label,
@@ -350,9 +352,7 @@ def enforce_policy_for_secret(
         if pol is None:
             raise NotFound("password policy not found")
     else:
-        pol = s.scalar(
-            select(VaultPasswordPolicy).where(VaultPasswordPolicy.is_default.is_(True))
-        )
+        pol = s.scalar(select(VaultPasswordPolicy).where(VaultPasswordPolicy.is_default.is_(True)))
 
     strength = assess_password_strength(secret_value)
     breach = check_password_breached(secret_value)
@@ -364,9 +364,13 @@ def enforce_policy_for_secret(
                 f"secret violates policy '{pol.name}': length must be {pol.min_length}-{pol.max_length}"
             )
         if pol.require_upper and not any(c.isupper() for c in secret_value):
-            raise ValidationFailed(f"secret violates policy '{pol.name}': uppercase letter required")
+            raise ValidationFailed(
+                f"secret violates policy '{pol.name}': uppercase letter required"
+            )
         if pol.require_lower and not any(c.islower() for c in secret_value):
-            raise ValidationFailed(f"secret violates policy '{pol.name}': lowercase letter required")
+            raise ValidationFailed(
+                f"secret violates policy '{pol.name}': lowercase letter required"
+            )
         if pol.require_digit and not any(c.isdigit() for c in secret_value):
             raise ValidationFailed(f"secret violates policy '{pol.name}': digit required")
         if pol.require_symbol and not any(not c.isalnum() for c in secret_value):
@@ -394,9 +398,7 @@ def record_item_version(
 ) -> VaultItemVersion:
     max_v = (
         s.scalar(
-            select(func.max(VaultItemVersion.version_no)).where(
-                VaultItemVersion.item_id == item.id
-            )
+            select(func.max(VaultItemVersion.version_no)).where(VaultItemVersion.item_id == item.id)
         )
         or 0
     )
@@ -623,11 +625,18 @@ def rotate_ssh_key_on_host(
     user = parsed.username
     port = parsed.port or 22
 
-    old_priv = serialization.load_ssh_private_key(old_private_key_pem.encode("utf-8"), password=None)
-    old_pub = old_priv.public_key().public_bytes(
-        encoding=serialization.Encoding.OpenSSH,
-        format=serialization.PublicFormat.OpenSSH,
-    ).decode("utf-8").strip()
+    old_priv = serialization.load_ssh_private_key(
+        old_private_key_pem.encode("utf-8"), password=None
+    )
+    old_pub = (
+        old_priv.public_key()
+        .public_bytes(
+            encoding=serialization.Encoding.OpenSSH,
+            format=serialization.PublicFormat.OpenSSH,
+        )
+        .decode("utf-8")
+        .strip()
+    )
 
     new_priv = ed25519.Ed25519PrivateKey.generate()
     new_priv_pem = new_priv.private_bytes(
@@ -635,10 +644,15 @@ def rotate_ssh_key_on_host(
         format=serialization.PrivateFormat.OpenSSH,
         encryption_algorithm=serialization.NoEncryption(),
     ).decode("utf-8")
-    new_pub = new_priv.public_key().public_bytes(
-        encoding=serialization.Encoding.OpenSSH,
-        format=serialization.PublicFormat.OpenSSH,
-    ).decode("utf-8").strip()
+    new_pub = (
+        new_priv.public_key()
+        .public_bytes(
+            encoding=serialization.Encoding.OpenSSH,
+            format=serialization.PublicFormat.OpenSSH,
+        )
+        .decode("utf-8")
+        .strip()
+    )
 
     # Validate public keys contain only safe OpenSSH base64/text characters before shell use
     for pub_line in (old_pub, new_pub):
@@ -716,7 +730,9 @@ def rotate_ssh_key_on_host(
                     command_timeout=command_timeout,
                 )
             except Exception as rb_exc:
-                logging.getLogger(__name__).warning("ssh_rollback_failed: %s", type(rb_exc).__name__)
+                logging.getLogger(__name__).warning(
+                    "ssh_rollback_failed: %s", type(rb_exc).__name__
+                )
             raise verify_exc
 
         # 4. Remove old key only after successful new-key verification
@@ -856,7 +872,7 @@ def rotate_with_adapter(
                 import ssl
                 from urllib.parse import urlparse
 
-                import ldap3  # type: ignore[import-not-found]
+                import ldap3  # type: ignore[import-untyped]
 
                 parsed = urlparse(ad_target)
                 dn = parsed.path.lstrip("/")
@@ -1003,9 +1019,7 @@ def get_vault_health(ctx: PlatformContext, p: Principal) -> dict[str, Any]:
     stale_cutoff = now_utc() - timedelta(days=90)
 
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        items = list(
-            s.scalars(select(VaultItem).where(VaultItem.status == "active")).all()
-        )
+        items = list(s.scalars(select(VaultItem).where(VaultItem.status == "active")).all())
         hmac_counts = Counter(i.secret_hmac for i in items if i.secret_hmac)
         reused_hmacs = {h for h, cnt in hmac_counts.items() if cnt > 1}
 
@@ -1056,7 +1070,11 @@ def get_vault_health(ctx: PlatformContext, p: Principal) -> dict[str, Any]:
 
         total = len(items)
         penalty = (
-            weak_count * 10 + reused_count * 12 + breached_count * 25 + due_count * 8 + old_count * 5
+            weak_count * 10
+            + reused_count * 12
+            + breached_count * 25
+            + due_count * 8
+            + old_count * 5
         )
         health_score = 100 if total == 0 else max(0, 100 - min(100, penalty // max(1, total) * 3))
 
@@ -1064,11 +1082,17 @@ def get_vault_health(ctx: PlatformContext, p: Principal) -> dict[str, Any]:
         if breached_count:
             recommendations.append(f"Immediately rotate {breached_count} breached credential(s).")
         if reused_count:
-            recommendations.append(f"Replace {reused_count} reused secret(s) with unique generated values.")
+            recommendations.append(
+                f"Replace {reused_count} reused secret(s) with unique generated values."
+            )
         if weak_count:
-            recommendations.append(f"Strengthen {weak_count} weak secret(s) using the password generator.")
+            recommendations.append(
+                f"Strengthen {weak_count} weak secret(s) using the password generator."
+            )
         if due_count or old_count:
-            recommendations.append(f"Rotate {max(due_count, old_count)} overdue or stale (>90d) secret(s).")
+            recommendations.append(
+                f"Rotate {max(due_count, old_count)} overdue or stale (>90d) secret(s)."
+            )
 
         return {
             "total_active": total,

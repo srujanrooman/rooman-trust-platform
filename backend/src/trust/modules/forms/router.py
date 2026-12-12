@@ -512,9 +512,7 @@ def get_public_form(
 
 
 @router.post("/public/forms/{token}/submissions", status_code=201)
-def submit_public_form(
-    token: str, body: PublicSubmissionIn, request: Request
-) -> dict[str, Any]:
+def submit_public_form(token: str, body: PublicSubmissionIn, request: Request) -> dict[str, Any]:
     return enterprise.submit_public_form(
         get_ctx(request),
         token,
@@ -593,9 +591,7 @@ def create_webhook(
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    return enterprise.create_webhook(
-        get_ctx(request), p, form_id, url=body.url, events=body.events
-    )
+    return enterprise.create_webhook(get_ctx(request), p, form_id, url=body.url, events=body.events)
 
 
 @router.get("/forms/{form_id}/webhooks")

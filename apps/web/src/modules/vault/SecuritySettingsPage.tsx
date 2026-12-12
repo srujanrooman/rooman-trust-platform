@@ -148,12 +148,18 @@ export function SecuritySettingsPage() {
       />
 
       {feedback && (
-        <div role="status" className="rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+        <div
+          role="status"
+          className="rounded border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+        >
           {feedback}
         </div>
       )}
       {errorMsg && (
-        <div role="alert" className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+        <div
+          role="alert"
+          className="rounded border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        >
           {errorMsg}
         </div>
       )}
@@ -208,7 +214,10 @@ export function SecuritySettingsPage() {
         )}
 
         {recoveryCodes && (
-          <div role="status" className="rounded border border-amber-300 bg-amber-50 p-4 text-xs space-y-2">
+          <div
+            role="status"
+            className="rounded border border-amber-300 bg-amber-50 p-4 text-xs space-y-2"
+          >
             <p className="font-semibold text-amber-900">
               Save these single-use recovery codes now — they will not be shown again:
             </p>
@@ -254,7 +263,9 @@ export function SecuritySettingsPage() {
               <li key={c.id} className="flex items-center justify-between py-2">
                 <div>
                   <span className="font-medium">{c.label}</span>{' '}
-                  <span className="text-xs text-slate-500">({c.alg}, sign count {c.sign_count})</span>
+                  <span className="text-xs text-slate-500">
+                    ({c.alg}, sign count {c.sign_count})
+                  </span>
                 </div>
                 <Button
                   type="button"
@@ -310,7 +321,11 @@ export function SecuritySettingsPage() {
 
       <Card>
         <h2 className="text-lg font-medium mb-3">Profile &amp; Password</h2>
-        {profileMsg && <Alert tone="success" className="mb-3">{profileMsg}</Alert>}
+        {profileMsg && (
+          <Alert tone="success" className="mb-3">
+            {profileMsg}
+          </Alert>
+        )}
         {(updateProfileMut.error || changePasswordMut.error) && (
           <Alert tone="danger" className="mb-3">
             {errText(updateProfileMut.error || changePasswordMut.error)}

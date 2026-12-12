@@ -50,7 +50,9 @@ def _hash_key(raw_key: str) -> str:
     return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
 
 
-def sign_webhook_payload(secret: str, timestamp_epoch: int, event_id: str, payload: dict[str, Any]) -> str:
+def sign_webhook_payload(
+    secret: str, timestamp_epoch: int, event_id: str, payload: dict[str, Any]
+) -> str:
     body = json.dumps(payload, separators=(",", ":"), sort_keys=True)
     signed_content = f"{timestamp_epoch}.{event_id}.{body}".encode()
     return hmac.new(secret.encode("utf-8"), signed_content, hashlib.sha256).hexdigest()
@@ -147,9 +149,7 @@ def create_api_key(
 def list_api_keys(ctx: PlatformContext, p: Principal) -> list[dict[str, Any]]:
     check_perm(ctx, p, "form.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as db:
-        rows = db.scalars(
-            select(PlatformApiKey).order_by(PlatformApiKey.created_at.desc())
-        ).all()
+        rows = db.scalars(select(PlatformApiKey).order_by(PlatformApiKey.created_at.desc())).all()
         return [
             {
                 "id": str(r.id),
@@ -261,7 +261,9 @@ def list_integration_webhooks(ctx: PlatformContext, p: Principal) -> list[dict[s
     check_perm(ctx, p, "form.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as db:
         rows = db.scalars(
-            select(PlatformIntegrationWebhook).order_by(PlatformIntegrationWebhook.created_at.desc())
+            select(PlatformIntegrationWebhook).order_by(
+                PlatformIntegrationWebhook.created_at.desc()
+            )
         ).all()
         return [
             {

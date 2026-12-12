@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+
 from trust.modules.privacy_compliance.dsar import validate_fulfilment_scope
 from trust.shared.errors import ValidationFailed
 

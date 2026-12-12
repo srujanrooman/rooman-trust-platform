@@ -26,9 +26,7 @@ NEW_TABLES = (
 
 
 def _pk() -> sa.Column:  # type: ignore[type-arg]
-    return sa.Column(
-        "id", pg.UUID(as_uuid=True), primary_key=True, server_default=text_gen_uuid()
-    )
+    return sa.Column("id", pg.UUID(as_uuid=True), primary_key=True, server_default=text_gen_uuid())
 
 
 def text_gen_uuid():  # type: ignore[no-untyped-def]
@@ -67,7 +65,8 @@ def upgrade() -> None:
 
     op.add_column("vault_item", sa.Column("secret_hmac", sa.String(64), nullable=True))
     op.add_column(
-        "vault_item", sa.Column("strength_score", sa.SmallInteger, nullable=False, server_default="0")
+        "vault_item",
+        sa.Column("strength_score", sa.SmallInteger, nullable=False, server_default="0"),
     )
     op.add_column(
         "vault_item",

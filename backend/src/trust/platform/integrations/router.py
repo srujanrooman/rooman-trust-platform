@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, Field
@@ -20,7 +20,7 @@ router = APIRouter(prefix="/api/v1/integrations", tags=["integrations"])
 
 
 def _ctx(request: Request) -> PlatformContext:
-    return request.app.state.ctx
+    return cast(PlatformContext, request.app.state.ctx)
 
 
 class ApiKeyCreateIn(BaseModel):

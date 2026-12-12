@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
@@ -32,16 +31,10 @@ def test_vault_slice6_device_registration_revocation_and_isolation(api: Api) -> 
     # 2. Cross-tenant isolation & unauthorized revocation checks
     assert api.client.get("/api/v1/auth/devices", headers=admin_b.auth).json()["items"] == []
     assert (
-        api.client.delete(
-            f"/api/v1/auth/devices/{dev_id}", headers=admin_b.auth
-        ).status_code
-        == 404
+        api.client.delete(f"/api/v1/auth/devices/{dev_id}", headers=admin_b.auth).status_code == 404
     )
     assert (
-        api.client.delete(
-            f"/api/v1/auth/devices/{dev_id}", headers=emp_a.auth
-        ).status_code
-        == 403
+        api.client.delete(f"/api/v1/auth/devices/{dev_id}", headers=emp_a.auth).status_code == 403
     )
 
     # 3. Revoke device -> invalidates linked session immediately

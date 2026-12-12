@@ -9,6 +9,9 @@ import uuid
 import pytest
 from pypdf import PdfReader
 from sqlalchemy import select
+from tests.integration.conftest import Api
+from tests.integration.test_contracts import _onboard_active_vendor
+
 from trust.modules.contracts.events import SIGN_CONSUMER_NAME, handle_sign_event
 from trust.modules.contracts.models import Contract, SignatureRequest
 from trust.platform.audit.models import AuditEvent
@@ -17,9 +20,6 @@ from trust.platform.sign.service import verify_signer_otp
 from trust.shared.db import tenant_session
 from trust.shared.errors import ValidationFailed
 from trust.shared.outbox import EventEnvelope, consume_idempotent
-
-from tests.integration.conftest import Api
-from tests.integration.test_contracts import _onboard_active_vendor
 
 pytestmark = pytest.mark.integration
 
@@ -49,9 +49,7 @@ def test_rooman_sign_sequential_workflow_and_tenant_isolation(api: Api) -> None:
     tok2 = env["signer_tokens"]["s2@rooman.net"]
 
     # Cross-tenant isolation: other tenant cannot read or verify admin's envelope
-    assert (
-        api.client.get(f"/api/v1/sign/envelopes/{env_id}", headers=other.auth).status_code == 404
-    )
+    assert api.client.get(f"/api/v1/sign/envelopes/{env_id}", headers=other.auth).status_code == 404
 
     # Sequential enforcement: Signer Two cannot sign before Signer One
     s2_session = api.client.get(f"/api/v1/sign/sessions/{tok2}").json()
@@ -165,9 +163,7 @@ def test_rooman_sign_otp_single_use_and_attempt_lockout(api: Api) -> None:
     tok2 = create2.json()["signer_tokens"]["bob@rooman.net"]
     assert api.client.post(f"/api/v1/sign/sessions/{tok2}/otp").status_code == 200
     for _ in range(5):
-        r = api.client.post(
-            f"/api/v1/sign/sessions/{tok2}/otp/verify", json={"otp_code": "000000"}
-        )
+        r = api.client.post(f"/api/v1/sign/sessions/{tok2}/otp/verify", json={"otp_code": "000000"})
         assert r.status_code == 422
     assert (
         api.client.post(
@@ -231,9 +227,7 @@ def test_rooman_sign_contract_completion_sync_idempotency_and_retry(
     sig_resp = api.client.post(
         f"/api/v1/contracts/{cid}/send-for-signature",
         headers=admin.auth,
-        json={
-            "signers": [{"name": "Vendor Signer", "email": "vs@rooman.net", "role": "Vendor"}]
-        },
+        json={"signers": [{"name": "Vendor Signer", "email": "vs@rooman.net", "role": "Vendor"}]},
     )
     assert sig_resp.status_code == 200, sig_resp.text
     assert sig_resp.json()["provider"] == "rooman_sign"

@@ -55,7 +55,9 @@ def upgrade() -> None:
     )
     op.add_column(
         "form",
-        sa.Column("embed_allowed_origins", pg.JSONB, nullable=False, server_default=sa.text("'[]'::jsonb")),
+        sa.Column(
+            "embed_allowed_origins", pg.JSONB, nullable=False, server_default=sa.text("'[]'::jsonb")
+        ),
     )
     op.add_column("form", sa.Column("folder_id", pg.UUID(as_uuid=True), nullable=True))
     op.add_column("form", sa.Column("owner_id", pg.UUID(as_uuid=True), nullable=True))
@@ -66,7 +68,9 @@ def upgrade() -> None:
     op.create_index("ix_form_public_token_hash", "form", ["public_token_hash"])
 
     # 2. Extend form_submission (allow anonymous submitter_id=NULL)
-    op.alter_column("form_submission", "submitter_id", existing_type=pg.UUID(as_uuid=True), nullable=True)
+    op.alter_column(
+        "form_submission", "submitter_id", existing_type=pg.UUID(as_uuid=True), nullable=True
+    )
     op.add_column(
         "form_submission",
         sa.Column("is_anonymous", sa.Boolean, nullable=False, server_default=sa.text("false")),
@@ -98,7 +102,9 @@ def upgrade() -> None:
         ),
         sa.Column("stage_no", sa.Integer, nullable=False),
         sa.Column("stage_name", sa.String(120), nullable=False),
-        sa.Column("required_role", sa.String(80), nullable=False, server_default="compliance_officer"),
+        sa.Column(
+            "required_role", sa.String(80), nullable=False, server_default="compliance_officer"
+        ),
         sa.Column("assigned_user_id", pg.UUID(as_uuid=True), nullable=True),
         sa.Column("delegated_to_user_id", pg.UUID(as_uuid=True), nullable=True),
         sa.Column("delegated_by_user_id", pg.UUID(as_uuid=True), nullable=True),
@@ -144,7 +150,12 @@ def upgrade() -> None:
         ),
         sa.Column("url", sa.String(512), nullable=False),
         sa.Column("secret_hmac", sa.String(128), nullable=False),
-        sa.Column("events", pg.JSONB, nullable=False, server_default=sa.text("'[\"form.submission.submitted\"]'::jsonb")),
+        sa.Column(
+            "events",
+            pg.JSONB,
+            nullable=False,
+            server_default=sa.text("'[\"form.submission.submitted\"]'::jsonb"),
+        ),
         sa.Column("active", sa.Boolean, nullable=False, server_default=sa.text("true")),
         sa.Column("created_by", pg.UUID(as_uuid=True), nullable=False),
         _ts("created_at", nullable=False, server_default=sa.func.now()),
@@ -214,7 +225,9 @@ def downgrade() -> None:
     )
     for col in ("metadata", "current_stage_no", "assigned_to", "respondent_email", "is_anonymous"):
         op.drop_column("form_submission", col)
-    op.alter_column("form_submission", "submitter_id", existing_type=pg.UUID(as_uuid=True), nullable=False)
+    op.alter_column(
+        "form_submission", "submitter_id", existing_type=pg.UUID(as_uuid=True), nullable=False
+    )
 
     op.drop_index("ix_form_public_token_hash", table_name="form")
     for col in (

@@ -350,9 +350,7 @@ def totp_disable(
 
 
 @router.post("/api/v1/auth/webauthn/register/options")
-def webauthn_reg_options(
-    request: Request, p: Principal = Depends(get_principal)
-) -> dict[str, Any]:
+def webauthn_reg_options(request: Request, p: Principal = Depends(get_principal)) -> dict[str, Any]:
     origin = request.headers.get("origin") or str(request.base_url).rstrip("/")
     rp_id = request.url.hostname or "localhost"
     return mfa.webauthn_register_options(get_ctx(request), p, rp_id=rp_id, origin=origin)
@@ -377,9 +375,7 @@ def webauthn_reg_verify(
 
 
 @router.post("/api/v1/auth/webauthn/authenticate/options")
-def webauthn_auth_opts(
-    request: Request, p: Principal = Depends(get_principal)
-) -> dict[str, Any]:
+def webauthn_auth_opts(request: Request, p: Principal = Depends(get_principal)) -> dict[str, Any]:
     origin = request.headers.get("origin") or str(request.base_url).rstrip("/")
     rp_id = request.url.hostname or "localhost"
     return mfa.webauthn_auth_options(get_ctx(request), p, rp_id=rp_id, origin=origin)
@@ -418,7 +414,9 @@ def step_up(
         password=body.password,
         totp_code=body.totp_code,
         recovery_code=body.recovery_code,
-        webauthn_assertion=body.webauthn_assertion.model_dump() if body.webauthn_assertion else None,
+        webauthn_assertion=body.webauthn_assertion.model_dump()
+        if body.webauthn_assertion
+        else None,
     )
 
 

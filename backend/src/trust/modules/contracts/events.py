@@ -138,7 +138,6 @@ def handle_sign_event(session: Session, event: EventEnvelope) -> None:
 
     if c.status in ("out_for_signature", "partially_signed"):
         c.status = "executed"
-        c.executed_at = completed_at
         c.updated_at = now
         record_tenant_event(
             session,

@@ -6,6 +6,7 @@ import uuid
 from typing import Any
 
 import pytest
+
 from trust.modules.privacy_compliance.holds import (
     SqlAlchemyLegalHoldPort,
     _assessment_matches_hold,
@@ -187,59 +188,41 @@ def test_assessment_matches_hold_scopes() -> None:
 
     # All-scope assessment with canonical module-qualified ref matches Vendors ID-scoped hold.
     assert _assessment_matches_hold(
-        _AssessmentStub(
-            scope_module="all", subject_id=None, subject_ref=f"vendors:{vid}"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(scope_module="all", subject_id=None, subject_ref=f"vendors:{vid}"),  # type: ignore[arg-type]
         vendors_id_hold,  # type: ignore[arg-type]
     )
     # Different UUID or different module-qualified ref must NOT match.
     assert not _assessment_matches_hold(
-        _AssessmentStub(
-            scope_module="all", subject_id=None, subject_ref=f"vendors:{other_vid}"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(scope_module="all", subject_id=None, subject_ref=f"vendors:{other_vid}"),  # type: ignore[arg-type]
         vendors_id_hold,  # type: ignore[arg-type]
     )
     assert not _assessment_matches_hold(
-        _AssessmentStub(
-            scope_module="all", subject_id=None, subject_ref=f"contracts:{vid}"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(scope_module="all", subject_id=None, subject_ref=f"contracts:{vid}"),  # type: ignore[arg-type]
         vendors_id_hold,  # type: ignore[arg-type]
     )
 
     # Existing tenant-wide, module-wide, ID-scoped, and reference-scoped behavior preserved.
     assert _assessment_matches_hold(
-        _AssessmentStub(
-            scope_module="vendors", subject_id=vid, subject_ref=f"vendors:{vid}"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(scope_module="vendors", subject_id=vid, subject_ref=f"vendors:{vid}"),  # type: ignore[arg-type]
         vendors_id_hold,  # type: ignore[arg-type]
     )
     assert not _assessment_matches_hold(
-        _AssessmentStub(
-            scope_module="contracts", subject_id=vid, subject_ref=f"contracts:{vid}"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(scope_module="contracts", subject_id=vid, subject_ref=f"contracts:{vid}"),  # type: ignore[arg-type]
         vendors_id_hold,  # type: ignore[arg-type]
     )
     assert _assessment_matches_hold(
-        _AssessmentStub(
-            scope_module="forms", subject_id=vid, subject_ref=f"forms:{vid}"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(scope_module="forms", subject_id=vid, subject_ref=f"forms:{vid}"),  # type: ignore[arg-type]
         _HoldStub(scope_module="all"),  # type: ignore[arg-type]
     )
     assert _assessment_matches_hold(
-        _AssessmentStub(
-            scope_module="forms", subject_id=vid, subject_ref=f"forms:{vid}"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(scope_module="forms", subject_id=vid, subject_ref=f"forms:{vid}"),  # type: ignore[arg-type]
         _HoldStub(scope_module="forms"),  # type: ignore[arg-type]
     )
     assert _assessment_matches_hold(
-        _AssessmentStub(
-            scope_module="all", subject_id=None, subject_ref=f"vendor:{vid}"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(scope_module="all", subject_id=None, subject_ref=f"vendor:{vid}"),  # type: ignore[arg-type]
         _HoldStub(scope_module="all", scope_subject_ref=f"vendor:{vid}"),  # type: ignore[arg-type]
     )
     assert not _assessment_matches_hold(
-        _AssessmentStub(
-            scope_module="all", subject_id=None, subject_ref=f"vendor:{other_vid}"
-        ),  # type: ignore[arg-type]
+        _AssessmentStub(scope_module="all", subject_id=None, subject_ref=f"vendor:{other_vid}"),  # type: ignore[arg-type]
         _HoldStub(scope_module="all", scope_subject_ref=f"vendor:{vid}"),  # type: ignore[arg-type]
     )

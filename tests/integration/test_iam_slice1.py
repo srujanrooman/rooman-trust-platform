@@ -85,9 +85,7 @@ def test_iam_profile_change_password_and_custom_roles(api: Api) -> None:
         ).status_code
         == 404
     )
-    assert (
-        api.client.delete(f"/api/v1/roles/{role_id}", headers=admin_b.auth).status_code == 404
-    )
+    assert api.client.delete(f"/api/v1/roles/{role_id}", headers=admin_b.auth).status_code == 404
 
     # Update & delete custom role in Org A
     upd_role = api.client.put(

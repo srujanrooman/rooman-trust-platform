@@ -201,8 +201,7 @@ export function SecurityDashboardPage() {
           role="status"
           className="rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-4 py-3 text-sm"
         >
-          Hash chain integrity:{' '}
-          <strong>{verifyChainMut.data.valid ? 'VALID' : 'BROKEN'}</strong> (
+          Hash chain integrity: <strong>{verifyChainMut.data.valid ? 'VALID' : 'BROKEN'}</strong> (
           {verifyChainMut.data.checked} event(s) verified)
         </div>
       )}
@@ -211,15 +210,9 @@ export function SecurityDashboardPage() {
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
             <StatCard label="Events (7d)" value={String(dash.summary.total_events_7d)} />
-            <StatCard
-              label="Critical / High"
-              value={String(dash.summary.critical_high_count)}
-            />
+            <StatCard label="Critical / High" value={String(dash.summary.critical_high_count)} />
             <StatCard label="Failed Auth (7d)" value={String(dash.summary.failed_auth_7d)} />
-            <StatCard
-              label="Policy Violations"
-              value={String(dash.summary.policy_violations_7d)}
-            />
+            <StatCard label="Policy Violations" value={String(dash.summary.policy_violations_7d)} />
             <StatCard
               label="Dir Health"
               value={`${dash.directory_health.healthy}/${dash.directory_health.connections}`}
@@ -503,7 +496,11 @@ export function SecurityDashboardPage() {
           </ul>
           {(notifDeliveriesQ.data?.items.length ?? 0) > 0 && (
             <div className="mt-4 text-xs text-[var(--color-ink-muted)]">
-              Recent deliveries: {(notifDeliveriesQ.data?.items ?? []).slice(0, 5).map((d) => `${d.alert_type}:${d.status}`).join(' · ')}
+              Recent deliveries:{' '}
+              {(notifDeliveriesQ.data?.items ?? [])
+                .slice(0, 5)
+                .map((d) => `${d.alert_type}:${d.status}`)
+                .join(' · ')}
             </div>
           )}
         </div>
@@ -570,7 +567,10 @@ export function SecurityDashboardPage() {
           )}
           <ul className="mt-4 space-y-1.5 text-xs">
             {(siemSubsQ.data?.items ?? []).map((sub) => (
-              <li key={sub.id} className="flex items-center justify-between rounded border px-2.5 py-1.5">
+              <li
+                key={sub.id}
+                className="flex items-center justify-between rounded border px-2.5 py-1.5"
+              >
                 <span>
                   <strong>{sub.name}</strong> ({sub.format.toUpperCase()}) · {sub.url}
                 </span>

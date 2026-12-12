@@ -125,7 +125,13 @@ def test_vendors_slice3_enterprise_risk_and_isolation(api: Api) -> None:
         json={
             "likelihood": 4,
             "impact": 4,
-            "category_scores": {"security": 80, "privacy": 60, "legal": 40, "financial": 30, "operational": 40},
+            "category_scores": {
+                "security": 80,
+                "privacy": 60,
+                "legal": 40,
+                "financial": 30,
+                "operational": 40,
+            },
         },
     )
     assert ra.status_code == 200, ra.text
@@ -134,7 +140,10 @@ def test_vendors_slice3_enterprise_risk_and_isolation(api: Api) -> None:
     acc = api.client.post(
         f"/api/v1/vendors/{vendor_id}/risk-accept",
         headers=admin_a.auth,
-        json={"assessment_id": ra.json()["id"], "justification": "Compensating controls verified by CISO."},
+        json={
+            "assessment_id": ra.json()["id"],
+            "justification": "Compensating controls verified by CISO.",
+        },
     )
     assert acc.status_code == 200
 
@@ -165,6 +174,17 @@ def test_vendors_slice3_enterprise_risk_and_isolation(api: Api) -> None:
     assert len(tl.json()["items"]) >= 3
 
     # Org B cannot access Org A's vendor or sub-resources
-    assert api.client.get(f"/api/v1/vendors/{vendor_id}/assessments", headers=admin_b.auth).status_code == 404
-    assert api.client.get(f"/api/v1/vendors/{vendor_id}/remediations", headers=admin_b.auth).status_code == 404
-    assert api.client.get(f"/api/v1/vendors/{vendor_id}/incidents", headers=admin_b.auth).status_code == 404
+    assert (
+        api.client.get(f"/api/v1/vendors/{vendor_id}/assessments", headers=admin_b.auth).status_code
+        == 404
+    )
+    assert (
+        api.client.get(
+            f"/api/v1/vendors/{vendor_id}/remediations", headers=admin_b.auth
+        ).status_code
+        == 404
+    )
+    assert (
+        api.client.get(f"/api/v1/vendors/{vendor_id}/incidents", headers=admin_b.auth).status_code
+        == 404
+    )

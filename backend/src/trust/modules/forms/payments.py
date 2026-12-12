@@ -44,17 +44,15 @@ class PaymentProvider(Protocol):
     name: str
     simulated: bool
 
-    def validate_configured(self) -> None:
-        ...
+    def validate_configured(self) -> None: ...
 
-    def create_checkout(self, order: FormPaymentOrder, *, outcome: str = "paid") -> CheckoutResult:
-        ...
+    def create_checkout(
+        self, order: FormPaymentOrder, *, outcome: str = "paid"
+    ) -> CheckoutResult: ...
 
-    def verify_webhook(self, raw_body: bytes, signature: str | None) -> bool:
-        ...
+    def verify_webhook(self, raw_body: bytes, signature: str | None) -> bool: ...
 
-    def reconcile(self, order: FormPaymentOrder) -> str:
-        ...
+    def reconcile(self, order: FormPaymentOrder) -> str: ...
 
 
 class MockLocalPaymentAdapter:
@@ -86,9 +84,7 @@ class MockLocalPaymentAdapter:
     def verify_webhook(self, raw_body: bytes, signature: str | None) -> bool:
         if not signature:
             return False
-        expected = hmac.new(
-            self._secret.encode("utf-8"), raw_body, hashlib.sha256
-        ).hexdigest()
+        expected = hmac.new(self._secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
         sig = signature.removeprefix("sha256=")
         return hmac.compare_digest(expected, sig)
 
@@ -147,7 +143,9 @@ def get_payment_provider(provider: str) -> PaymentProvider:
     raise ValidationFailed(f"unsupported payment provider '{provider}'")
 
 
-def _serialize_order(order: FormPaymentOrder, events: list[FormPaymentEvent] | None = None) -> dict[str, Any]:
+def _serialize_order(
+    order: FormPaymentOrder, events: list[FormPaymentEvent] | None = None
+) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": str(order.id),
         "tenant_id": str(order.tenant_id),
@@ -313,9 +311,7 @@ def create_order(
         return _serialize_order(order)
 
 
-def list_orders(
-    ctx: PlatformContext, p: Principal, form_id: uuid.UUID
-) -> list[dict[str, Any]]:
+def list_orders(ctx: PlatformContext, p: Principal, form_id: uuid.UUID) -> list[dict[str, Any]]:
     check_perm(ctx, p, "form.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as db:
         scope_form(db, p, form_id)
@@ -327,9 +323,7 @@ def list_orders(
         return [_serialize_order(r) for r in rows]
 
 
-def get_order(
-    ctx: PlatformContext, p: Principal, order_id: uuid.UUID
-) -> dict[str, Any]:
+def get_order(ctx: PlatformContext, p: Principal, order_id: uuid.UUID) -> dict[str, Any]:
     check_perm(ctx, p, "form.submit")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as db:
         order = db.get(FormPaymentOrder, order_id)
@@ -410,7 +404,9 @@ def handle_payment_webhook(
     event_id = str(payload.get("provider_event_id") or "").strip()
     new_status = str(payload.get("status") or "").strip()
     if not tenant_id_raw or not order_id_raw or not event_id or new_status not in ORDER_STATUSES:
-        raise ValidationFailed("webhook requires tenant_id, order_id, provider_event_id, and valid status")
+        raise ValidationFailed(
+            "webhook requires tenant_id, order_id, provider_event_id, and valid status"
+        )
 
     tenant_id = uuid.UUID(str(tenant_id_raw))
     order_id = uuid.UUID(str(order_id_raw))
@@ -452,9 +448,7 @@ def handle_payment_webhook(
         return {"duplicate": False, "order": _serialize_order(order)}
 
 
-def reconcile_order(
-    ctx: PlatformContext, p: Principal, order_id: uuid.UUID
-) -> dict[str, Any]:
+def reconcile_order(ctx: PlatformContext, p: Principal, order_id: uuid.UUID) -> dict[str, Any]:
     check_perm(ctx, p, "form.review")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as db:
         order = db.get(FormPaymentOrder, order_id)

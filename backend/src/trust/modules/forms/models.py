@@ -84,9 +84,7 @@ class FormSubmission(Base):
     respondent_email: Mapped[str | None] = mapped_column(String(320), nullable=True)
     assigned_to: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     current_stage_no: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    encrypted_fields: Mapped[list[str]] = mapped_column(
-        JSONB, server_default=text("'[]'::jsonb")
-    )
+    encrypted_fields: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     retention_purged_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -290,9 +288,7 @@ class FormPaymentOrder(Base):
     )
     status: Mapped[str] = mapped_column(String(24), server_default="created")
     receipt_number: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    receipt_data: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, server_default=text("'{}'::jsonb")
-    )
+    receipt_data: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     created_at: Mapped[datetime] = _ts()

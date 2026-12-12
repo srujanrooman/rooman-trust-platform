@@ -81,9 +81,7 @@ def search_vendors(
             stmt = stmt.where(Vendor.category == category.strip())
         if q and q.strip():
             pat = f"%{q.strip()}%"
-            stmt = stmt.where(
-                Vendor.legal_name.ilike(pat) | Vendor.display_name.ilike(pat)
-            )
+            stmt = stmt.where(Vendor.legal_name.ilike(pat) | Vendor.display_name.ilike(pat))
         total = s.scalar(select(func.count()).select_from(stmt.subquery())) or 0
         rows = s.scalars(
             stmt.order_by(Vendor.created_at.desc()).limit(bounded_limit).offset(bounded_offset)
@@ -142,9 +140,7 @@ def find_duplicate_vendors(
         return {"duplicates": matches}
 
 
-def bulk_import_vendors_csv(
-    ctx: PlatformContext, p: Principal, *, csv_text: str
-) -> dict[str, Any]:
+def bulk_import_vendors_csv(ctx: PlatformContext, p: Principal, *, csv_text: str) -> dict[str, Any]:
     _check(ctx, p, "vendor.manage")
     reader = csv.DictReader(io.StringIO(csv_text))
     rows = list(reader)
@@ -156,15 +152,15 @@ def bulk_import_vendors_csv(
     errors: list[dict[str, Any]] = []
 
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        existing_names = {
-            n.strip().lower() for n in s.scalars(select(Vendor.legal_name)).all()
-        }
+        existing_names = {n.strip().lower() for n in s.scalars(select(Vendor.legal_name)).all()}
         for idx, row in enumerate(rows, start=1):
             legal_name = (row.get("legal_name") or "").strip()
             contact_name = (row.get("contact_name") or "").strip()
             contact_email = (row.get("contact_email") or "").strip()
             if len(legal_name) < 2 or not contact_name or "@" not in contact_email:
-                errors.append({"row": idx, "error": "invalid legal_name/contact_name/contact_email"})
+                errors.append(
+                    {"row": idx, "error": "invalid legal_name/contact_name/contact_email"}
+                )
                 continue
             if legal_name.lower() in existing_names:
                 skipped_duplicates += 1
@@ -201,7 +197,11 @@ def bulk_import_vendors_csv(
             "vendor.bulk_imported",
             "tenant",
             p.tenant_id,
-            meta={"imported": imported, "skipped_duplicates": skipped_duplicates, "errors": len(errors)},
+            meta={
+                "imported": imported,
+                "skipped_duplicates": skipped_duplicates,
+                "errors": len(errors),
+            },
         )
         s.flush()
     return {
@@ -216,7 +216,16 @@ def export_vendors_csv(ctx: PlatformContext, p: Principal) -> bytes:
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(
-        ["id", "legal_name", "display_name", "entity_type", "category", "country", "risk_tier", "status"]
+        [
+            "id",
+            "legal_name",
+            "display_name",
+            "entity_type",
+            "category",
+            "country",
+            "risk_tier",
+            "status",
+        ]
     )
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         for v in s.scalars(select(Vendor).order_by(Vendor.created_at.desc()).limit(2000)).all():
@@ -242,9 +251,7 @@ def list_contacts(ctx: PlatformContext, p: Principal, vendor_id: uuid.UUID) -> l
     _check(ctx, p, "vendor.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         _scope(s, p, vendor_id)
-        rows = s.scalars(
-            select(VendorContact).where(VendorContact.vendor_id == vendor_id)
-        ).all()
+        rows = s.scalars(select(VendorContact).where(VendorContact.vendor_id == vendor_id)).all()
         return [
             {
                 "id": str(c.id),
@@ -369,9 +376,7 @@ def offboard_vendor(
         }
 
 
-def get_vendor_timeline(
-    ctx: PlatformContext, p: Principal, vendor_id: uuid.UUID
-) -> dict[str, Any]:
+def get_vendor_timeline(ctx: PlatformContext, p: Principal, vendor_id: uuid.UUID) -> dict[str, Any]:
     _check(ctx, p, "vendor.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         _scope(s, p, vendor_id)
@@ -398,9 +403,7 @@ def get_vendor_timeline(
 # ------------------------------------------------------------------ Due Diligence (Forms Integration)
 
 
-def list_assessments(
-    ctx: PlatformContext, p: Principal, vendor_id: uuid.UUID
-) -> dict[str, Any]:
+def list_assessments(ctx: PlatformContext, p: Principal, vendor_id: uuid.UUID) -> dict[str, Any]:
     _check(ctx, p, "vendor.read")
     today = date.today()
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
@@ -638,8 +641,17 @@ def run_enterprise_risk_assessment(
         factors = [
             {"code": f"category_{k}", "weight": weights[k], "score": cats[k]} for k in weights
         ] + [
-            {"code": "likelihood_impact_matrix", "likelihood": likelihood, "impact": impact, "score": matrix_score},
-            {"code": "mitigation_credit", "mitigated_tasks": int(mitigated_count), "credit": -credit},
+            {
+                "code": "likelihood_impact_matrix",
+                "likelihood": likelihood,
+                "impact": impact,
+                "score": matrix_score,
+            },
+            {
+                "code": "mitigation_credit",
+                "mitigated_tasks": int(mitigated_count),
+                "credit": -credit,
+            },
         ]
 
         ra = RiskAssessment(
@@ -921,7 +933,14 @@ def create_incident(
             created_by=p.user_id,
         )
         s.add(inc)
-        _audit(s, p, "vendor.incident.reported", "vendor", vendor_id, meta={"severity": severity, "sla_breach": sla_breach})
+        _audit(
+            s,
+            p,
+            "vendor.incident.reported",
+            "vendor",
+            vendor_id,
+            meta={"severity": severity, "sla_breach": sla_breach},
+        )
         if severity in ("high", "critical") or sla_breach:
             record_security_event(
                 s,

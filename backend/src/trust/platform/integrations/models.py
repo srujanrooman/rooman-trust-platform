@@ -44,9 +44,7 @@ class PlatformIntegrationWebhook(Base):
     url: Mapped[str] = mapped_column(String(512))
     secret_hmac: Mapped[str] = mapped_column(String(128))
     events: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
-    field_mapping: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, server_default=text("'{}'::jsonb")
-    )
+    field_mapping: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

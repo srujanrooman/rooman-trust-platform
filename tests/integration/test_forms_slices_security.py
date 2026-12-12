@@ -10,6 +10,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+
 from trust.modules.forms import enterprise, payments, retention
 from trust.modules.privacy_compliance import holds as privacy_holds
 from trust.platform.authorization.policy import Principal
@@ -109,7 +110,11 @@ def test_cross_tenant_isolation_and_authz_across_all_endpoints(api) -> None:
     ord_res = api.client.post(
         f"/api/v1/forms/{fid}/orders",
         headers=t1_admin.auth,
-        json={"line_items": [{"sku": "pro", "name": "Tampered", "quantity": 1, "unit_amount_minor": 1}]},
+        json={
+            "line_items": [
+                {"sku": "pro", "name": "Tampered", "quantity": 1, "unit_amount_minor": 1}
+            ]
+        },
     )
     assert ord_res.status_code == 201
     oid = ord_res.json()["id"]
@@ -128,14 +133,22 @@ def test_cross_tenant_isolation_and_authz_across_all_endpoints(api) -> None:
     api.client.put(
         "/api/v1/forms-portal",
         headers=t1_admin.auth,
-        json={"portal_slug": f"t1-{uuid.uuid4().hex[:6]}", "brand_name": "T1 Portal", "published": True},
+        json={
+            "portal_slug": f"t1-{uuid.uuid4().hex[:6]}",
+            "brand_name": "T1 Portal",
+            "published": True,
+        },
     )
 
     # T2 cannot access T1 resources by ID
     assert api.client.get(f"/api/v1/forms/{fid}", headers=t2_admin.auth).status_code == 404
-    assert api.client.get(f"/api/v1/form-submissions/{sid}", headers=t2_admin.auth).status_code == 404
     assert (
-        api.client.get(f"/api/v1/form-submissions/{sid}/comments", headers=t2_admin.auth).status_code
+        api.client.get(f"/api/v1/form-submissions/{sid}", headers=t2_admin.auth).status_code == 404
+    )
+    assert (
+        api.client.get(
+            f"/api/v1/form-submissions/{sid}/comments", headers=t2_admin.auth
+        ).status_code
         == 404
     )
     assert api.client.get(f"/api/v1/forms/{fid}/orders", headers=t2_admin.auth).status_code == 404
@@ -144,7 +157,10 @@ def test_cross_tenant_isolation_and_authz_across_all_endpoints(api) -> None:
         api.client.get(f"/api/v1/forms/{fid}/quiz-attempts", headers=t2_admin.auth).status_code
         == 404
     )
-    assert api.client.delete(f"/api/v1/integrations/api-keys/{kid}", headers=t2_admin.auth).status_code == 404
+    assert (
+        api.client.delete(f"/api/v1/integrations/api-keys/{kid}", headers=t2_admin.auth).status_code
+        == 404
+    )
     assert api.client.get("/api/v1/forms-portal", headers=t2_admin.auth).json()["portal"] is None
 
     # API key scoping & expiry
@@ -319,6 +335,7 @@ def test_webhook_connection_pinning_tls_sni_host_redirects_and_proxy_bypass(
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.x509.oid import NameOID
+
     from trust.modules.forms.models import FormWebhook, FormWebhookDelivery
     from trust.platform.integrations import service as int_svc
     from trust.platform.integrations.models import (
@@ -502,11 +519,11 @@ def test_webhook_connection_pinning_tls_sni_host_redirects_and_proxy_bypass(
             status="pending",
             attempts=0,
         )
-        enterprise._deliver_one(
-            form_wh, form_del3, transport=mock_transport, env="production"
-        )
+        enterprise._deliver_one(form_wh, form_del3, transport=mock_transport, env="production")
         assert form_del3.status == "failed"
-        assert "custom HTTP transport is not permitted in production" in (form_del3.last_error or "")
+        assert "custom HTTP transport is not permitted in production" in (
+            form_del3.last_error or ""
+        )
         assert mock_called == []
 
         plat_del3 = PlatformWebhookDelivery(
@@ -521,11 +538,11 @@ def test_webhook_connection_pinning_tls_sni_host_redirects_and_proxy_bypass(
             status="pending",
             attempts=0,
         )
-        int_svc._attempt_delivery(
-            plat_wh, plat_del3, transport=mock_transport, env="production"
-        )
+        int_svc._attempt_delivery(plat_wh, plat_del3, transport=mock_transport, env="production")
         assert plat_del3.status == "retrying"
-        assert "custom HTTP transport is not permitted in production" in (plat_del3.last_error or "")
+        assert "custom HTTP transport is not permitted in production" in (
+            plat_del3.last_error or ""
+        )
         assert mock_called == []
 
         # verify=False also blocked in production

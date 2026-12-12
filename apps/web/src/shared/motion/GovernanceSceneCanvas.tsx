@@ -17,8 +17,8 @@ function hasWebGL(): boolean {
     const testCanvas = document.createElement('canvas')
     return Boolean(
       testCanvas.getContext('webgl2') ||
-        testCanvas.getContext('webgl') ||
-        testCanvas.getContext('experimental-webgl'),
+      testCanvas.getContext('webgl') ||
+      testCanvas.getContext('experimental-webgl'),
     )
   } catch {
     return false
@@ -39,9 +39,32 @@ function StaticSceneFallback({ className = '' }: { className?: string }) {
             <stop offset="100%" stopColor="#6D73C2" stopOpacity="0.85" />
           </linearGradient>
         </defs>
-        <circle cx="110" cy="110" r="82" fill="none" stroke="#508CCC" strokeOpacity="0.3" strokeWidth="1.5" strokeDasharray="5 5" />
-        <circle cx="110" cy="110" r="56" fill="none" stroke="#4EBF5B" strokeOpacity="0.4" strokeWidth="1.5" />
-        <polygon points="110,44 166,78 166,142 110,176 54,142 54,78" fill="url(#rtSceneGrad)" fillOpacity="0.22" stroke="#508CCC" strokeWidth="2" />
+        <circle
+          cx="110"
+          cy="110"
+          r="82"
+          fill="none"
+          stroke="#508CCC"
+          strokeOpacity="0.3"
+          strokeWidth="1.5"
+          strokeDasharray="5 5"
+        />
+        <circle
+          cx="110"
+          cy="110"
+          r="56"
+          fill="none"
+          stroke="#4EBF5B"
+          strokeOpacity="0.4"
+          strokeWidth="1.5"
+        />
+        <polygon
+          points="110,44 166,78 166,142 110,176 54,142 54,78"
+          fill="url(#rtSceneGrad)"
+          fillOpacity="0.22"
+          stroke="#508CCC"
+          strokeWidth="2"
+        />
         <circle cx="110" cy="44" r="4.5" fill="#4EBF5B" />
         <circle cx="166" cy="142" r="4.5" fill="#F9D460" />
         <circle cx="54" cy="142" r="4.5" fill="#508CCC" />
@@ -69,7 +92,11 @@ export function GovernanceSceneCanvas({
     let pointerY = 0
 
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' })
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'low-power',
+      })
     } catch {
       setWebglReady(false)
       return
@@ -139,16 +166,32 @@ export function GovernanceSceneCanvas({
     const nodeCount = isMobile ? 4 : 7
     const nodeGeo = new THREE.SphereGeometry(0.08, 12, 12)
     const nodeMats = [
-      new THREE.MeshStandardMaterial({ color: 0xf9d460, emissive: 0xf9d460, emissiveIntensity: 0.35 }),
-      new THREE.MeshStandardMaterial({ color: 0x4ebf5b, emissive: 0x4ebf5b, emissiveIntensity: 0.35 }),
-      new THREE.MeshStandardMaterial({ color: 0x508ccc, emissive: 0x508ccc, emissiveIntensity: 0.35 }),
+      new THREE.MeshStandardMaterial({
+        color: 0xf9d460,
+        emissive: 0xf9d460,
+        emissiveIntensity: 0.35,
+      }),
+      new THREE.MeshStandardMaterial({
+        color: 0x4ebf5b,
+        emissive: 0x4ebf5b,
+        emissiveIntensity: 0.35,
+      }),
+      new THREE.MeshStandardMaterial({
+        color: 0x508ccc,
+        emissive: 0x508ccc,
+        emissiveIntensity: 0.35,
+      }),
     ]
     const satellites: THREE.Mesh[] = []
     for (let i = 0; i < nodeCount; i++) {
       const angle = (i / nodeCount) * Math.PI * 2
       const radius = 1.9 + (i % 2) * 0.25
       const sat = new THREE.Mesh(nodeGeo, nodeMats[i % nodeMats.length])
-      sat.position.set(Math.cos(angle) * radius, Math.sin(angle * 1.4) * 0.65, Math.sin(angle) * radius * 0.6)
+      sat.position.set(
+        Math.cos(angle) * radius,
+        Math.sin(angle * 1.4) * 0.65,
+        Math.sin(angle) * radius * 0.6,
+      )
       root.add(sat)
       satellites.push(sat)
     }
@@ -254,9 +297,7 @@ export function GovernanceSceneCanvas({
   )
 }
 
-const LazyCanvas = lazy(() =>
-  Promise.resolve({ default: GovernanceSceneCanvas }),
-)
+const LazyCanvas = lazy(() => Promise.resolve({ default: GovernanceSceneCanvas }))
 
 export function LazyGovernanceScene({
   variant = 'governance',

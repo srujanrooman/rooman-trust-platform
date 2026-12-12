@@ -60,7 +60,9 @@ test('Forms Slice 3: RTL language toggle preserves answers, timer, quiz result &
               {
                 key: 'sec_1',
                 title: 'Questions',
-                fields: [{ key: 'answer1', label: 'Primary Control', type: 'text', required: true }],
+                fields: [
+                  { key: 'answer1', label: 'Primary Control', type: 'text', required: true },
+                ],
               },
             ],
           },
@@ -137,7 +139,9 @@ test('Forms Slice 3: RTL language toggle preserves answers, timer, quiz result &
 
   // Visit Portal & API Keys admin UI
   await page.goto('/forms/portal')
-  await expect(page.getByRole('heading', { name: 'Forms Portal, Integrations & API Keys' })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { name: 'Forms Portal, Integrations & API Keys' }),
+  ).toBeVisible()
   await expect(page.getByText('pending_dns')).toBeVisible()
   await expect(page.getByText('rooman-verify=tok123')).toBeVisible()
 })

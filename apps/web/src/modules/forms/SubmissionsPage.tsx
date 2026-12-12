@@ -157,7 +157,9 @@ export function SubmissionsPage() {
             <select
               id="sub-sort-by"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as 'created_at' | 'submitted_at' | 'status')}
+              onChange={(e) =>
+                setSortBy(e.target.value as 'created_at' | 'submitted_at' | 'status')
+              }
               className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-2 py-1.5 text-sm text-[var(--color-ink)]"
             >
               <option value="created_at">Created</option>

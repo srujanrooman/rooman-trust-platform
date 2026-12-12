@@ -9,6 +9,19 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
+from tests.integration.conftest import PASSWORD, Account, Api
+from tests.integration.test_ai_hardening import _seed_prompt
+from tests.integration.test_contracts_ai import (
+    _create_contract_with_doc,
+    _onboard_active_vendor,
+    _seed_contract_prompts,
+)
+from tests.integration.test_forms_ai import (
+    _create_published_form,
+    _create_submission_with_attachment,
+)
+from tests.integration.test_vendors_ai import _seed_vendor_prompts
+
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.documents.access import MultiModuleDocumentAccessPort
 from trust.modules.documents.service import extract_and_index_document
@@ -24,19 +37,6 @@ from trust.platform.context import build_context
 from trust.shared.ai_ports import ActorSnapshot
 from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.settings import Settings
-
-from tests.integration.conftest import PASSWORD, Account, Api
-from tests.integration.test_ai_hardening import _seed_prompt
-from tests.integration.test_contracts_ai import (
-    _create_contract_with_doc,
-    _onboard_active_vendor,
-    _seed_contract_prompts,
-)
-from tests.integration.test_forms_ai import (
-    _create_published_form,
-    _create_submission_with_attachment,
-)
-from tests.integration.test_vendors_ai import _seed_vendor_prompts
 
 pytestmark = pytest.mark.integration
 
@@ -173,9 +173,7 @@ def _ctx(databases: Any, *, env: str = "test") -> Any:
     )
 
 
-def test_step18_cross_module_vendor_contract_forms_ai_e2e(
-    api: Api, databases: Any
-) -> None:
+def test_step18_cross_module_vendor_contract_forms_ai_e2e(api: Api, databases: Any) -> None:
     """Connected lifecycle across Vendors, Documents, Contracts, Forms, and Trust AI.
 
     Note: AI job execution is invoked directly via `AIGateway.execute_job()` (live RabbitMQ
@@ -204,10 +202,7 @@ def test_step18_cross_module_vendor_contract_forms_ai_e2e(
     )
     assert vr.status_code == 201, vr.text
     vid = vr.json()["id"]
-    assert (
-        api.client.post(f"/api/v1/vendors/{vid}/invite", headers=admin.auth).status_code
-        == 200
-    )
+    assert api.client.post(f"/api/v1/vendors/{vid}/invite", headers=admin.auth).status_code == 200
     vc = api.new_client()
     acc = vc.post(
         "/api/v1/invitations/accept",
@@ -219,9 +214,7 @@ def test_step18_cross_module_vendor_contract_forms_ai_e2e(
     )
     assert acc.status_code == 200, acc.text
     v_tok = acc.json()["access_token"]
-    v_me = vc.get(
-        "/api/v1/auth/me", headers={"Authorization": f"Bearer {v_tok}"}
-    ).json()
+    v_me = vc.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {v_tok}"}).json()
     vu = Account(
         "vera-e2e@globex.example",
         PASSWORD,
@@ -316,9 +309,7 @@ def test_step18_cross_module_vendor_contract_forms_ai_e2e(
 
     # 3. Forms: Submitter's own draft -> form_validation_assistance; Internal submitted -> form_response_analysis
     fid = _create_published_form(api, admin)
-    draft_sid, draft_att_id = _create_submission_with_attachment(
-        api, admin, fid, databases
-    )
+    draft_sid, draft_att_id = _create_submission_with_attachment(api, admin, fid, databases)
     int_sid, int_att_id = _create_submission_with_attachment(api, admin, fid, databases)
     assert (
         api.client.post(
@@ -368,9 +359,7 @@ def test_step18_cross_module_vendor_contract_forms_ai_e2e(
     assert rev_vendor.status_code == 200, rev_vendor.text
     assert rev_vendor.json()["apply_status"] == "applied"
     v_detail = api.client.get(f"/api/v1/vendors/{vid}", headers=admin.auth).json()
-    tax_item = next(
-        i for i in v_detail["checklist"] if i["requirement_key"] == "tax_registration"
-    )
+    tax_item = next(i for i in v_detail["checklist"] if i["requirement_key"] == "tax_registration")
     assert tax_item["expires_on"] == "2029-11-30"
 
     # Execute Contract clause identification & apply via HTTP review API
@@ -396,9 +385,7 @@ def test_step18_cross_module_vendor_contract_forms_ai_e2e(
     )
     assert rev_contract.status_code == 200, rev_contract.text
     assert rev_contract.json()["apply_status"] == "applied"
-    c_clauses = api.client.get(f"/api/v1/contracts/{cid}", headers=admin.auth).json()[
-        "clauses"
-    ]
+    c_clauses = api.client.get(f"/api/v1/contracts/{cid}", headers=admin.auth).json()["clauses"]
     assert any(cl["title"] == "Mutual Confidentiality" for cl in c_clauses)
 
     # Execute Forms validation assistance on submitter's own draft submission (advisory, not_required)
@@ -449,9 +436,7 @@ def test_step18_cross_module_vendor_contract_forms_ai_e2e(
     assert f_review_ok.json()["apply_status"] == "not_applicable"
 
     # 4. Unified review queue, usage ledger, quota counter & outbox event consistency
-    q_all = api.client.get(
-        "/api/v1/ai/review-queue?human_review_status=all", headers=admin.auth
-    )
+    q_all = api.client.get("/api/v1/ai/review-queue?human_review_status=all", headers=admin.auth)
     assert q_all.status_code == 200
     q_data = q_all.json()
     assert q_data["total"] == 3
@@ -463,18 +448,11 @@ def test_step18_cross_module_vendor_contract_forms_ai_e2e(
 
     with tenant_session(tid, databases.app, uuid.UUID(admin.user_id)) as s:
         assert s.execute(text("SELECT count(*) FROM ai_usage_ledger")).scalar_one() == 4
-        assert (
-            s.execute(text("SELECT jobs_reserved FROM ai_quota_counter")).scalar_one()
-            == 4
-        )
+        assert s.execute(text("SELECT jobs_reserved FROM ai_quota_counter")).scalar_one() == 4
         outbox_types = set(
-            s.execute(
-                text("SELECT type FROM outbox_event WHERE type LIKE 'ai.%'")
-            ).scalars()
+            s.execute(text("SELECT type FROM outbox_event WHERE type LIKE 'ai.%'")).scalars()
         )
-        assert {"ai.job.requested", "ai.job.completed", "ai.result.reviewed"}.issubset(
-            outbox_types
-        )
+        assert {"ai.job.requested", "ai.job.completed", "ai.result.reviewed"}.issubset(outbox_types)
 
 
 def test_step18_e2e_isolation_revocation_cancellation_and_staleness(
@@ -505,9 +483,7 @@ def test_step18_e2e_isolation_revocation_cancellation_and_staleness(
     )
     assert j_cancel.status_code == 202
     j_cancel_id = j_cancel.json()["id"]
-    cancel_resp = api.client.post(
-        f"/api/v1/ai/jobs/{j_cancel_id}/cancel", headers=admin_a.auth
-    )
+    cancel_resp = api.client.post(f"/api/v1/ai/jobs/{j_cancel_id}/cancel", headers=admin_a.auth)
     assert cancel_resp.status_code == 200
     assert cancel_resp.json()["status"] == "cancelled"
     ex_cancel = gw.execute_job(ctx, tid_a, uuid.UUID(j_cancel_id))
@@ -558,14 +534,8 @@ def test_step18_e2e_isolation_revocation_cancellation_and_staleness(
     res_id = ex_ok["result"]["id"]
 
     # Cross-tenant 404 & external 403
-    assert (
-        api.client.get(f"/api/v1/ai/jobs/{j_ok_id}", headers=admin_b.auth).status_code
-        == 404
-    )
-    assert (
-        api.client.get(f"/api/v1/ai/results/{res_id}", headers=admin_b.auth).status_code
-        == 404
-    )
+    assert api.client.get(f"/api/v1/ai/jobs/{j_ok_id}", headers=admin_b.auth).status_code == 404
+    assert api.client.get(f"/api/v1/ai/results/{res_id}", headers=admin_b.auth).status_code == 404
     assert (
         api.client.post(
             f"/api/v1/ai/results/{res_id}/review",
@@ -574,13 +544,8 @@ def test_step18_e2e_isolation_revocation_cancellation_and_staleness(
         ).status_code
         == 404
     )
-    assert (
-        api.client.get("/api/v1/ai/review-queue", headers=vu_a.auth).status_code == 403
-    )
-    assert (
-        api.client.get(f"/api/v1/ai/results/{res_id}", headers=vu_a.auth).status_code
-        == 403
-    )
+    assert api.client.get("/api/v1/ai/review-queue", headers=vu_a.auth).status_code == 403
+    assert api.client.get(f"/api/v1/ai/results/{res_id}", headers=vu_a.auth).status_code == 403
 
     # Upload replacement contract document -> prior doc invalidated -> result detail is_stale=True
     up_new = api.client.post(

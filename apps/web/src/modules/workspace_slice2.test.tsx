@@ -9,7 +9,12 @@ vi.mock('../services/auth', () => ({
     state: {
       status: 'authenticated',
       me: {
-        user: { id: 'u1', email: 'admin@rooman.test', display_name: 'Admin User', email_verified: true },
+        user: {
+          id: 'u1',
+          email: 'admin@rooman.test',
+          display_name: 'Admin User',
+          email_verified: true,
+        },
         tenant: { id: 't1', name: 'Rooman Org', slug: 'rooman-org' },
         roles: ['tenant_admin'],
         permissions: [
@@ -67,7 +72,12 @@ describe('Workspace Slice 2 DashboardPage', () => {
                 recent: [{ id: 'c1', title: 'Cloud MSA', status: 'active', end_on: null }],
               },
               forms: { total: 3, published: 2, submissions_total: 12, pending_approvals: 1 },
-              vault: { total_active: 7, expiring_soon: 2, rotation_failures: 0, security_alerts: 1 },
+              vault: {
+                total_active: 7,
+                expiring_soon: 2,
+                rotation_failures: 0,
+                security_alerts: 1,
+              },
               vendors: {
                 total: 5,
                 active: 4,

@@ -11,6 +11,8 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
+from tests.integration.conftest import PASSWORD, Account, Api
+
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.contracts.ai_adapter import authorize_and_summarize_contract
 from trust.modules.contracts.doc_access import (
@@ -32,8 +34,6 @@ from trust.shared.ai_ports import ActorSnapshot
 from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.errors import Conflict, Forbidden, NotFound
 from trust.shared.settings import Settings
-
-from tests.integration.conftest import PASSWORD, Account, Api
 
 pytestmark = pytest.mark.integration
 
@@ -81,9 +81,7 @@ def _seed_contract_prompts(owner_engine: Any) -> None:
             "contract_risk_summary",
         ):
             existing = s.execute(
-                text(
-                    "SELECT id FROM prompt_template WHERE task_key = :k AND status = 'active'"
-                ),
+                text("SELECT id FROM prompt_template WHERE task_key = :k AND status = 'active'"),
                 {"k": key},
             ).scalar_one_or_none()
             if existing is None:
@@ -113,10 +111,7 @@ def _onboard_active_vendor(
     )
     assert r.status_code == 201, r.text
     vid = r.json()["id"]
-    assert (
-        api.client.post(f"/api/v1/vendors/{vid}/invite", headers=admin.auth).status_code
-        == 200
-    )
+    assert api.client.post(f"/api/v1/vendors/{vid}/invite", headers=admin.auth).status_code == 200
     c = api.new_client()
     acc = c.post(
         "/api/v1/invitations/accept",
@@ -139,8 +134,7 @@ def _onboard_active_vendor(
         == 200
     )
     docs = {
-        "business_registration": b"Certificate of Incorporation\nLegal name: "
-        + name.encode(),
+        "business_registration": b"Certificate of Incorporation\nLegal name: " + name.encode(),
         "tax_registration": b"GSTIN: 29ABCDE1234F1Z5\nValid until: 2099-12-31",
         "bank_proof": b"Bank account number 1234567890 IFSC HDFC0001234",
     }
@@ -180,9 +174,7 @@ def _onboard_active_vendor(
         headers=admin.auth,
         json={"risk_tier": "low"},
     )
-    assert app_res.status_code == 200 and app_res.json()["status"] == "active", (
-        app_res.text
-    )
+    assert app_res.status_code == 200 and app_res.json()["status"] == "active", app_res.text
     return vid, vu
 
 
@@ -370,15 +362,10 @@ def test_contracts_ai_e2e_clause_identification_review_apply_and_invariants(
     assert cl["status"] == "accepted"
     assert cl["clause_type"] == "indemnity"
     assert cl["title"] == "IP Indemnification"
-    assert (
-        cl["body"]
-        == "Vendor shall indemnify Organization against third-party IP claims."
-    )
+    assert cl["body"] == "Vendor shall indemnify Organization against third-party IP claims."
 
     # Durable audit trail records selected_finding_index
-    with tenant_session(
-        uuid.UUID(admin.tenant_id), databases.app, uuid.UUID(admin.user_id)
-    ) as s:
+    with tenant_session(uuid.UUID(admin.tenant_id), databases.app, uuid.UUID(admin.user_id)) as s:
         audit_meta = s.execute(
             text(
                 "SELECT metadata FROM audit_event WHERE action = 'ai.result.reviewed' "
@@ -434,9 +421,7 @@ def test_contracts_ai_e2e_clause_identification_review_apply_and_invariants(
     assert len(detail2["clauses"]) == 2
 
 
-def test_contracts_ai_single_finding_and_concurrent_review(
-    api: Api, databases: Any
-) -> None:
+def test_contracts_ai_single_finding_and_concurrent_review(api: Api, databases: Any) -> None:
     _seed_contract_prompts(databases.owner)
     admin = api.signup("Concurrent Review Org")
     vid, _ = _onboard_active_vendor(api, admin)
@@ -509,23 +494,15 @@ def test_contracts_ai_single_finding_and_concurrent_review(
     assert outcomes == ["conflict", "ok"]
 
 
-def test_contracts_ai_authorization_isolation_and_doc_guards(
-    api: Api, databases: Any
-) -> None:
+def test_contracts_ai_authorization_isolation_and_doc_guards(api: Api, databases: Any) -> None:
     _seed_contract_prompts(databases.owner)
     admin_a = api.signup("Tenant A Contracts AI")
     admin_b = api.signup("Tenant B Contracts AI")
     vid_a, vu_a = _onboard_active_vendor(api, admin_a)
     vid_b, _ = _onboard_active_vendor(api, admin_b, "Vendor B")
-    cid_a1, doc_a1, _ = _create_contract_with_doc(
-        api, admin_a, vid_a, databases, title="MSA A1"
-    )
-    cid_a2, doc_a2, _ = _create_contract_with_doc(
-        api, admin_a, vid_a, databases, title="MSA A2"
-    )
-    cid_b, doc_b, _ = _create_contract_with_doc(
-        api, admin_b, vid_b, databases, title="MSA B"
-    )
+    cid_a1, doc_a1, _ = _create_contract_with_doc(api, admin_a, vid_a, databases, title="MSA A1")
+    cid_a2, doc_a2, _ = _create_contract_with_doc(api, admin_a, vid_a, databases, title="MSA A2")
+    cid_b, doc_b, _ = _create_contract_with_doc(api, admin_b, vid_b, databases, title="MSA B")
 
     ctx = _ctx(databases)
     gw = build_ai_gateway(databases.app)
@@ -680,9 +657,7 @@ def test_contracts_ai_authorization_isolation_and_doc_guards(
     # Suspended actor fails worker reauthorization
     with unscoped_session(databases.owner) as s:
         s.execute(
-            text(
-                "UPDATE contract_version SET document_status = 'released' WHERE document_id = :d"
-            ),
+            text("UPDATE contract_version SET document_status = 'released' WHERE document_id = :d"),
             {"d": uuid.UUID(doc_a2)},
         )
     js = gw.submit_job(
@@ -810,9 +785,7 @@ def test_contracts_ai_lifecycle_protections_and_advisory_rejection(
         )
 
 
-def test_contracts_ai_six_tasks_and_baseline_provenance(
-    api: Api, databases: Any
-) -> None:
+def test_contracts_ai_six_tasks_and_baseline_provenance(api: Api, databases: Any) -> None:
     _seed_contract_prompts(databases.owner)
     admin = api.signup("Baselines AI Org")
     vid, _ = _onboard_active_vendor(api, admin)
@@ -873,9 +846,7 @@ def test_contracts_ai_six_tasks_and_baseline_provenance(
         },
     ).json()
 
-    cid, doc_id, _ = _create_contract_with_doc(
-        api, admin, vid, databases, template_id=t_app["id"]
-    )
+    cid, doc_id, _ = _create_contract_with_doc(api, admin, vid, databases, template_id=t_app["id"])
     actor = ActorSnapshot(
         uuid.UUID(admin.user_id),
         uuid.UUID(admin.tenant_id),
@@ -1017,9 +988,7 @@ def test_contracts_ai_six_tasks_and_baseline_provenance(
         assert ex["result"]["validation_status"] == "valid"
         if task_key == "contract_comparison":
             comp_result_id = ex["result"]["id"]
-            prov_baselines = {
-                b["id"]: b for b in ex["result"]["provenance"]["baseline_refs"]
-            }
+            prov_baselines = {b["id"]: b for b in ex["result"]["provenance"]["baseline_refs"]}
             assert t_app["id"] in prov_baselines
             assert (
                 prov_baselines[t_app["id"]]["body_sha256"]
@@ -1035,17 +1004,12 @@ def test_contracts_ai_six_tasks_and_baseline_provenance(
         ).status_code
         == 200
     )
-    with tenant_session(
-        uuid.UUID(admin.tenant_id), databases.app, uuid.UUID(admin.user_id)
-    ) as s:
+    with tenant_session(uuid.UUID(admin.tenant_id), databases.app, uuid.UUID(admin.user_id)) as s:
         prov = s.execute(
             text("SELECT provenance_json FROM ai_result WHERE id = :rid"),
             {"rid": uuid.UUID(comp_result_id or "")},
         ).scalar_one()
-        assert any(
-            b["id"] == t_app["id"] and b["version_no"] == 1
-            for b in prov["baseline_refs"]
-        )
+        assert any(b["id"] == t_app["id"] and b["version_no"] == 1 for b in prov["baseline_refs"])
 
     # Invalid baseline references: draft ID, unknown ID, wrong version_no, wrong body_sha256,
     # wrong kind, and contract doc_id substitution -> all rejected_invalid
@@ -1082,9 +1046,7 @@ def test_contracts_ai_six_tasks_and_baseline_provenance(
     sourceless_sum["findings"][0].pop("source_document_id", None)
     sourceless_sum["findings"][0].pop("page_no", None)
     sourceless_sum["citations"] = []
-    gw._private_provider = gw._cloud_provider = _StaticCloudProvider(
-        lambda req: sourceless_sum
-    )
+    gw._private_provider = gw._cloud_provider = _StaticCloudProvider(lambda req: sourceless_sum)
     j_sl = gw.submit_job(
         ctx,
         p,

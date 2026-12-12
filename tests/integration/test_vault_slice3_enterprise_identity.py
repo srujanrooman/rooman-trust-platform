@@ -5,6 +5,8 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from tests.integration.conftest import Api
+
 from trust.platform.authorization.policy import Principal
 from trust.platform.enterprise_identity.directory import (
     DirectoryGroupRecord,
@@ -12,8 +14,6 @@ from trust.platform.enterprise_identity.directory import (
     MockDirectoryConnector,
     sync_directory_connection,
 )
-
-from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 
@@ -135,7 +135,11 @@ def test_vault_slice3_scim_directory_groups_and_isolation(api: Api) -> None:
                     "method": "PATCH",
                     "path": f"/Groups/{scim_gid}",
                     "bulkId": "b2",
-                    "data": {"Operations": [{"op": "replace", "path": "displayName", "value": "SCIM SecOps"}]},
+                    "data": {
+                        "Operations": [
+                            {"op": "replace", "path": "displayName", "value": "SCIM SecOps"}
+                        ]
+                    },
                 },
             ]
         },
@@ -145,8 +149,13 @@ def test_vault_slice3_scim_directory_groups_and_isolation(api: Api) -> None:
     assert bulk_res.json()["Operations"][1]["status"] == "200"
 
     # Deprovision user via SCIM DELETE -> preserves audit history
-    assert api.client.delete(f"/api/v1/scim/v2/Users/{scim_uid}", headers=scim_hdr).status_code == 204
-    assert api.client.get(f"/api/v1/scim/v2/Users/{scim_uid}", headers=scim_hdr).json()["active"] is False
+    assert (
+        api.client.delete(f"/api/v1/scim/v2/Users/{scim_uid}", headers=scim_hdr).status_code == 204
+    )
+    assert (
+        api.client.get(f"/api/v1/scim/v2/Users/{scim_uid}", headers=scim_hdr).json()["active"]
+        is False
+    )
 
     # Revoke active SCIM token -> blocked
     assert (
@@ -306,9 +315,22 @@ def test_vault_slice3_scim_directory_groups_and_isolation(api: Api) -> None:
     assert api.client.get("/api/v1/audit-events", headers=emp_a.auth).status_code == 200
 
     # 7. Cross-tenant isolation (Org B sees 0 tokens/directories/groups)
-    assert api.client.get("/api/v1/enterprise-identity/scim-tokens", headers=admin_b.auth).json()["items"] == []
-    assert api.client.get("/api/v1/enterprise-identity/directories", headers=admin_b.auth).json()["items"] == []
-    assert api.client.get("/api/v1/enterprise-identity/groups", headers=admin_b.auth).json()["items"] == []
+    assert (
+        api.client.get("/api/v1/enterprise-identity/scim-tokens", headers=admin_b.auth).json()[
+            "items"
+        ]
+        == []
+    )
+    assert (
+        api.client.get("/api/v1/enterprise-identity/directories", headers=admin_b.auth).json()[
+            "items"
+        ]
+        == []
+    )
+    assert (
+        api.client.get("/api/v1/enterprise-identity/groups", headers=admin_b.auth).json()["items"]
+        == []
+    )
     assert (
         api.client.post(
             f"/api/v1/enterprise-identity/directories/{ldaps_id}/sync",

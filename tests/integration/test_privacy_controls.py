@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select, text
+
 from trust.modules.privacy_compliance.controls import (
     create_control,
     get_control,
@@ -55,9 +56,7 @@ def _seed_tenant(owner_engine: Any) -> uuid.UUID:
     return tid
 
 
-def test_compliance_controls_lifecycle_permissions_rls_filters_and_audit(
-    api, databases
-) -> None:  # type: ignore[no-untyped-def]
+def test_compliance_controls_lifecycle_permissions_rls_filters_and_audit(api, databases) -> None:  # type: ignore[no-untyped-def]
     ctx: PlatformContext = api.client.app.state.ctx
     tenant_a = _seed_tenant(databases.owner)
     tenant_b = _seed_tenant(databases.owner)
@@ -143,12 +142,12 @@ def test_compliance_controls_lifecycle_permissions_rls_filters_and_audit(
         "GDPR-30",
         "SOC2-CC6.1",
     ]
-    assert [
-        c["control_code"] for c in list_controls(ctx, reader_a, framework="SOC2")
-    ] == ["SOC2-CC6.1"]
-    assert [
-        c["control_code"] for c in list_controls(ctx, reader_a, status="in_progress")
-    ] == ["GDPR-30"]
+    assert [c["control_code"] for c in list_controls(ctx, reader_a, framework="SOC2")] == [
+        "SOC2-CC6.1"
+    ]
+    assert [c["control_code"] for c in list_controls(ctx, reader_a, status="in_progress")] == [
+        "GDPR-30"
+    ]
     assert len(list_controls(ctx, reader_a, limit=1, offset=1)) == 1
     with pytest.raises(ValidationFailed):
         list_controls(ctx, reader_a, limit=0)

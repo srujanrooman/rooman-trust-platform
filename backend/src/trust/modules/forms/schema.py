@@ -297,9 +297,7 @@ def _validate_constraints(ftype: str, constraints: Any, key: str) -> dict[str, A
         ):
             raise ValidationFailed(f"max_length for '{key}' must be a positive integer")
         if max_l is not None and max_l > MAX_TEXT_ANSWER_LENGTH:
-            raise ValidationFailed(
-                f"max_length for '{key}' cannot exceed {MAX_TEXT_ANSWER_LENGTH}"
-            )
+            raise ValidationFailed(f"max_length for '{key}' cannot exceed {MAX_TEXT_ANSWER_LENGTH}")
         if min_l is not None and max_l is not None and min_l > max_l:
             raise ValidationFailed(f"min_length cannot exceed max_length for '{key}'")
     if ftype == "number":
@@ -662,13 +660,17 @@ def _eval_formula(expr: str, answers: dict[str, Any]) -> float | None:
     def _eval_node(node: ast.AST) -> float:
         if isinstance(node, ast.Expression):
             return _eval_node(node.body)
-        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(
-            node.value, bool
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, (int, float))
+            and not isinstance(node.value, bool)
         ):
             return float(node.value)
         if isinstance(node, ast.Name):
             raw = answers.get(node.id, 0)
-            return float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 0.0
+            return (
+                float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 0.0
+            )
         if isinstance(node, ast.UnaryOp):
             v = _eval_node(node.operand)
             if isinstance(node.op, ast.UAdd):

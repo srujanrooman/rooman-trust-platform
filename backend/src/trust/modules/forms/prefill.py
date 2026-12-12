@@ -98,7 +98,6 @@ def resolve_dynamic_prefill(
             sources["vendor"] = {
                 "id": str(vendor.id),
                 "legal_name": vendor.legal_name,
-                "contact_email": vendor.contact_email,
                 "country": vendor.country,
                 "status": vendor.status,
             }
@@ -111,8 +110,8 @@ def resolve_dynamic_prefill(
                 "id": str(contract.id),
                 "title": contract.title,
                 "status": contract.status,
-                "counterparty_name": contract.counterparty_name,
-                "currency": contract.currency,
+                "contract_type": contract.contract_type,
+                "value_currency": contract.value_currency,
             }
 
         prefilled: dict[str, Any] = {}

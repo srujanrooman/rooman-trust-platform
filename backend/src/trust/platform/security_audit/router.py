@@ -201,9 +201,7 @@ def delete_siem_sub(
 
 
 @router.get("/siem/deliveries")
-def list_siem_deliveries(
-    request: Request, p: Principal = Depends(get_principal)
-) -> dict[str, Any]:
+def list_siem_deliveries(request: Request, p: Principal = Depends(get_principal)) -> dict[str, Any]:
     return siem.list_siem_deliveries(get_ctx(request), p)
 
 

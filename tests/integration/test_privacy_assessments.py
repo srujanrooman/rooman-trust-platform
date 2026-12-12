@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select, text
+
 from trust.modules.privacy_compliance.assessments import (
     create_deletion_assessment,
     get_deletion_assessment,
@@ -105,15 +106,11 @@ class _FailingAdapter:
     def __init__(self, exc: Exception) -> None:
         self._exc = exc
 
-    def assess_eligibility(
-        self, *_args: Any, **_kwargs: Any
-    ) -> RetentionEligibilityAssessment:
+    def assess_eligibility(self, *_args: Any, **_kwargs: Any) -> RetentionEligibilityAssessment:
         raise self._exc
 
 
-def test_retention_assessment_deferred_conflicts_holds_rollback_and_rls(
-    api, databases
-) -> None:  # type: ignore[no-untyped-def]
+def test_retention_assessment_deferred_conflicts_holds_rollback_and_rls(api, databases) -> None:  # type: ignore[no-untyped-def]
     ctx: PlatformContext = api.client.app.state.ctx
     tenant_a = _seed_tenant(databases.owner)
     tenant_b = _seed_tenant(databases.owner)
@@ -121,9 +118,7 @@ def test_retention_assessment_deferred_conflicts_holds_rollback_and_rls(
     co_a = _make_principal(
         tenant_id=tenant_a,
         user_id=uuid.uuid4(),
-        permissions=frozenset(
-            {"privacy.read", "privacy.retention.manage", "privacy.hold.manage"}
-        ),
+        permissions=frozenset({"privacy.read", "privacy.retention.manage", "privacy.hold.manage"}),
     )
     reader_a = _make_principal(
         tenant_id=tenant_a,
@@ -227,10 +222,7 @@ def test_retention_assessment_deferred_conflicts_holds_rollback_and_rls(
         retention_rule_id=rule_id,
     )
     assert forms_only["status"] == "awaiting_owner_consumer"
-    assert (
-        forms_only["summary_json"]["modules"]["forms"]["status"]
-        == "awaiting_owner_consumer"
-    )
+    assert forms_only["summary_json"]["modules"]["forms"]["status"] == "awaiting_owner_consumer"
     for other_mod in ("vendors", "contracts", "documents"):
         assert (
             forms_only["summary_json"]["modules"][other_mod]["status"]
@@ -324,9 +316,7 @@ def test_retention_assessment_deferred_conflicts_holds_rollback_and_rls(
             )
     with tenant_session(tenant_a, databases.app, co_a.user_id) as s:
         rolled_back = s.execute(
-            select(DeletionAssessment).where(
-                DeletionAssessment.idempotency_key.like("rollback-%")
-            )
+            select(DeletionAssessment).where(DeletionAssessment.idempotency_key.like("rollback-%"))
         ).scalars()
         assert list(rolled_back) == []
 
@@ -352,12 +342,8 @@ def test_retention_assessment_deferred_conflicts_holds_rollback_and_rls(
     assert blocked["hold_blocked"] is True
     assert blocked["blocking_hold_ids"] == [hold["id"]]
 
-    release_legal_hold(
-        ctx, co_a, hold_id=uuid.UUID(hold["id"]), release_reason="Settled"
-    )
-    stale_view = get_deletion_assessment(
-        ctx, reader_a, assessment_id=uuid.UUID(blocked["id"])
-    )
+    release_legal_hold(ctx, co_a, hold_id=uuid.UUID(hold["id"]), release_reason="Settled")
+    stale_view = get_deletion_assessment(ctx, reader_a, assessment_id=uuid.UUID(blocked["id"]))
     assert stale_view["status"] == "stale"
     assert stale_view["stale_reevaluation_required"] is True
 

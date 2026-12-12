@@ -73,9 +73,7 @@ def get_workspace_dashboard(ctx: PlatformContext, p: Principal) -> dict[str, Any
             c_total = s.scalar(select(func.count()).select_from(Contract)) or 0
             c_active = (
                 s.scalar(
-                    select(func.count())
-                    .select_from(Contract)
-                    .where(Contract.status == "active")
+                    select(func.count()).select_from(Contract).where(Contract.status == "active")
                 )
                 or 0
             )
@@ -140,7 +138,7 @@ def get_workspace_dashboard(ctx: PlatformContext, p: Principal) -> dict[str, Any
                     {
                         "kind": "contract_approval",
                         "id": str(ap.id),
-                        "title": f"Contract approval ({ap.stage})",
+                        "title": f"Contract approval (stage {ap.stage_no})",
                         "url": f"/contracts/{ap.contract_id}",
                         "created_at": ap.created_at.isoformat(),
                     }
@@ -202,9 +200,7 @@ def get_workspace_dashboard(ctx: PlatformContext, p: Principal) -> dict[str, Any
         if "vault.item.read_meta" in perms:
             v_active = (
                 s.scalar(
-                    select(func.count())
-                    .select_from(VaultItem)
-                    .where(VaultItem.status == "active")
+                    select(func.count()).select_from(VaultItem).where(VaultItem.status == "active")
                 )
                 or 0
             )
@@ -517,7 +513,8 @@ def search_workspace(
                         "category": "submissions",
                         "id": str(sub.id),
                         "title": f"Submission {str(sub.id)[:8]}",
-                        "subtitle": sub.respondent_email or ("anonymous" if sub.is_anonymous else "internal"),
+                        "subtitle": sub.respondent_email
+                        or ("anonymous" if sub.is_anonymous else "internal"),
                         "status": sub.status,
                         "url": f"/form-submissions/{sub.id}",
                     }
@@ -544,7 +541,12 @@ def search_workspace(
         if cat in ("all", "documents") and "vendor.read" in perms:
             for d in s.scalars(
                 select(VendorDocument)
-                .where(or_(VendorDocument.filename.ilike(pattern), VendorDocument.doc_type.ilike(pattern)))
+                .where(
+                    or_(
+                        VendorDocument.filename.ilike(pattern),
+                        VendorDocument.doc_type.ilike(pattern),
+                    )
+                )
                 .order_by(VendorDocument.created_at.desc())
                 .limit(20)
             ).all():

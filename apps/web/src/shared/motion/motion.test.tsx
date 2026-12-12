@@ -2,15 +2,13 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import { GovernanceSceneCanvas } from './GovernanceSceneCanvas'
-import {
-  RevealSection,
-  SmoothScrollProvider,
-  StaggerGrid,
-} from './index'
+import { RevealSection, SmoothScrollProvider, StaggerGrid } from './index'
 
 describe('Rooman Motion & 3D primitives', () => {
   it('renders static SVG fallback when WebGL is unavailable', () => {
-    const { container } = render(<GovernanceSceneCanvas variant="governance" className="h-40 w-40" />)
+    const { container } = render(
+      <GovernanceSceneCanvas variant="governance" className="h-40 w-40" />,
+    )
     expect(container.querySelector('[data-webgl-fallback="true"]')).toBeInTheDocument()
   })
 

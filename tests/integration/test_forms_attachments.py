@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from sqlalchemy import text
+
 from trust.modules.forms import attachments, service, submissions
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import build_context
@@ -423,9 +424,7 @@ def test_quarantine_retry_limit_concurrency_and_stuck_listing(
     builder = _principal(tid_a, {"form.build", "form.read"})
     submitter = _principal(tid_a, {"form.read", "form.submit"})
     reviewer = _principal(tid_a, {"form.read", "form.review"})
-    ext_vendor = _principal(
-        tid_a, {"form.submit"}, user_kind="external", vendor_id=uuid.uuid4()
-    )
+    ext_vendor = _principal(tid_a, {"form.submit"}, user_kind="external", vendor_id=uuid.uuid4())
     reviewer_b = _principal(tid_b, {"form.read", "form.review"})
 
     f = service.create_form(

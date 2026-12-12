@@ -39,7 +39,8 @@ export function saveLocalDraft(
     answers,
     savedAt: new Date().toISOString(),
     serverUpdatedAt: serverUpdatedAt ?? existing?.serverUpdatedAt ?? null,
-    clientSubmissionId: clientSubmissionId ?? existing?.clientSubmissionId ?? newClientSubmissionId(),
+    clientSubmissionId:
+      clientSubmissionId ?? existing?.clientSubmissionId ?? newClientSubmissionId(),
   }
   try {
     window.localStorage.setItem(`${DRAFT_PREFIX}${key}`, JSON.stringify(record))

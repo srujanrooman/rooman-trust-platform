@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 import pytest
 from pydantic import SecretStr
+
 from trust.modules.trust_ai.providers import (
     ApprovedCloudProvider,
     ModelRequest,
@@ -66,9 +67,7 @@ class _AsyncCallbackTransport(httpx.AsyncBaseTransport):
 
 
 class _TrackedBodyStream(httpx.AsyncByteStream):
-    def __init__(
-        self, gen: Callable[[], AsyncIterator[bytes]], tracker: dict[str, Any]
-    ) -> None:
+    def __init__(self, gen: Callable[[], AsyncIterator[bytes]], tracker: dict[str, Any]) -> None:
         self._gen = gen
         self._tracker = tracker
 
@@ -103,9 +102,7 @@ def test_settings_lease_and_timeout_bounds_validation() -> None:
     assert s.ai_job_max_retries == 2
 
 
-def test_approved_cloud_provider_normalizes_expected_errors_without_leaking_secrets() -> (
-    None
-):
+def test_approved_cloud_provider_normalizes_expected_errors_without_leaking_secrets() -> None:
     settings = _cloud_settings()
     secret_val = "sk-super-secret-api-key-1234567890"
 
@@ -114,9 +111,9 @@ def test_approved_cloud_provider_normalizes_expected_errors_without_leaking_secr
         raise httpx.ReadTimeout(f"timeout with {secret_val}")
 
     with pytest.raises(ProviderUnavailableError) as exc_to:
-        ApprovedCloudProvider(
-            settings, transport=httpx.MockTransport(_raise_timeout)
-        ).generate(_req())
+        ApprovedCloudProvider(settings, transport=httpx.MockTransport(_raise_timeout)).generate(
+            _req()
+        )
     assert secret_val not in str(exc_to.value)
 
     # 2. Connection error
@@ -124,26 +121,20 @@ def test_approved_cloud_provider_normalizes_expected_errors_without_leaking_secr
         raise httpx.ConnectError("connection refused")
 
     with pytest.raises(ProviderUnavailableError):
-        ApprovedCloudProvider(
-            settings, transport=httpx.MockTransport(_raise_conn)
-        ).generate(_req())
+        ApprovedCloudProvider(settings, transport=httpx.MockTransport(_raise_conn)).generate(_req())
 
     # 3. Non-success HTTP status
     with pytest.raises(ProviderUnavailableError):
         ApprovedCloudProvider(
             settings,
-            transport=httpx.MockTransport(
-                lambda _: httpx.Response(502, text="bad gateway")
-            ),
+            transport=httpx.MockTransport(lambda _: httpx.Response(502, text="bad gateway")),
         ).generate(_req())
 
     # 4. Malformed JSON response
     with pytest.raises(ProviderUnavailableError):
         ApprovedCloudProvider(
             settings,
-            transport=httpx.MockTransport(
-                lambda _: httpx.Response(200, content=b"not-json")
-            ),
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, content=b"not-json")),
         ).generate(_req())
 
     # 5. Malformed response structure
@@ -160,69 +151,55 @@ def test_approved_cloud_provider_normalizes_expected_errors_without_leaking_secr
         raise RuntimeError("bug in caller")
 
     with pytest.raises(RuntimeError, match="bug in caller"):
-        ApprovedCloudProvider(
-            settings, transport=httpx.MockTransport(_raise_bug)
-        ).generate(_req())
+        ApprovedCloudProvider(settings, transport=httpx.MockTransport(_raise_bug)).generate(_req())
 
     # 7. External cancellation is NOT masked into ProviderUnavailableError
     async def _raise_cancel(_: httpx.Request) -> httpx.Response:
         raise asyncio.CancelledError()
 
     with pytest.raises(asyncio.CancelledError):
-        ApprovedCloudProvider(
-            settings, transport=_AsyncCallbackTransport(_raise_cancel)
-        ).generate(_req())
+        ApprovedCloudProvider(settings, transport=_AsyncCallbackTransport(_raise_cancel)).generate(
+            _req()
+        )
 
 
-def test_private_runtime_provider_normalizes_errors_and_propagates_bugs_and_cancellation() -> (
-    None
-):
+def test_private_runtime_provider_normalizes_errors_and_propagates_bugs_and_cancellation() -> None:
     settings = _private_settings()
 
     with pytest.raises(PrivateRuntimeUnavailableError):
         PrivateRuntimeProvider(
             settings,
-            transport=httpx.MockTransport(
-                lambda _: httpx.Response(503, text="unavailable")
-            ),
+            transport=httpx.MockTransport(lambda _: httpx.Response(503, text="unavailable")),
         ).generate(_req())
 
     with pytest.raises(PrivateRuntimeUnavailableError):
         PrivateRuntimeProvider(
             settings,
-            transport=httpx.MockTransport(
-                lambda _: httpx.Response(200, content=b"{bad")
-            ),
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, content=b"{bad")),
         ).generate(_req())
 
     with pytest.raises(PrivateRuntimeUnavailableError):
         PrivateRuntimeProvider(
             settings,
-            transport=httpx.MockTransport(
-                lambda _: httpx.Response(200, json={"choices": "bad"})
-            ),
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, json={"choices": "bad"})),
         ).generate(_req())
 
     def _raise_bug(_: httpx.Request) -> httpx.Response:
         raise RuntimeError("private bug")
 
     with pytest.raises(RuntimeError, match="private bug"):
-        PrivateRuntimeProvider(
-            settings, transport=httpx.MockTransport(_raise_bug)
-        ).generate(_req())
+        PrivateRuntimeProvider(settings, transport=httpx.MockTransport(_raise_bug)).generate(_req())
 
     async def _raise_cancel(_: httpx.Request) -> httpx.Response:
         raise asyncio.CancelledError()
 
     with pytest.raises(asyncio.CancelledError):
-        PrivateRuntimeProvider(
-            settings, transport=_AsyncCallbackTransport(_raise_cancel)
-        ).generate(_req())
+        PrivateRuntimeProvider(settings, transport=_AsyncCallbackTransport(_raise_cancel)).generate(
+            _req()
+        )
 
 
-def test_providers_enforce_effective_timeout_and_reject_invalid_timeouts_and_active_loop() -> (
-    None
-):
+def test_providers_enforce_effective_timeout_and_reject_invalid_timeouts_and_active_loop() -> None:
     seen_timeouts: list[dict[str, float]] = []
     valid_payload = {
         "model": "m1",
@@ -251,15 +228,15 @@ def test_providers_enforce_effective_timeout_and_reject_invalid_timeouts_and_act
     cloud_settings = _cloud_settings()  # default ai_provider_timeout_seconds=30.0
     priv_settings = _private_settings(timeout_seconds=30.0)
 
-    ApprovedCloudProvider(
-        cloud_settings, transport=httpx.MockTransport(_capture)
-    ).generate(_req(timeout_seconds=7.5))
-    ApprovedCloudProvider(
-        cloud_settings, transport=httpx.MockTransport(_capture)
-    ).generate(_req(timeout_seconds=60.0))
-    PrivateRuntimeProvider(
-        priv_settings, transport=httpx.MockTransport(_capture)
-    ).generate(_req(timeout_seconds=4.25))
+    ApprovedCloudProvider(cloud_settings, transport=httpx.MockTransport(_capture)).generate(
+        _req(timeout_seconds=7.5)
+    )
+    ApprovedCloudProvider(cloud_settings, transport=httpx.MockTransport(_capture)).generate(
+        _req(timeout_seconds=60.0)
+    )
+    PrivateRuntimeProvider(priv_settings, transport=httpx.MockTransport(_capture)).generate(
+        _req(timeout_seconds=4.25)
+    )
 
     assert seen_timeouts[0]["read"] == 7.5
     assert seen_timeouts[1]["read"] == 30.0
@@ -267,18 +244,18 @@ def test_providers_enforce_effective_timeout_and_reject_invalid_timeouts_and_act
 
     for bad in (0.0, -1.0, float("nan"), float("inf")):
         with pytest.raises(ValueError, match="timeout_seconds"):
-            ApprovedCloudProvider(
-                cloud_settings, transport=httpx.MockTransport(_capture)
-            ).generate(_req(timeout_seconds=bad))
+            ApprovedCloudProvider(cloud_settings, transport=httpx.MockTransport(_capture)).generate(
+                _req(timeout_seconds=bad)
+            )
         with pytest.raises(ValueError, match="timeout_seconds"):
-            PrivateRuntimeProvider(
-                priv_settings, transport=httpx.MockTransport(_capture)
-            ).generate(_req(timeout_seconds=bad))
+            PrivateRuntimeProvider(priv_settings, transport=httpx.MockTransport(_capture)).generate(
+                _req(timeout_seconds=bad)
+            )
 
     async def _call_inside_loop() -> None:
-        ApprovedCloudProvider(
-            cloud_settings, transport=httpx.MockTransport(_capture)
-        ).generate(_req())
+        ApprovedCloudProvider(cloud_settings, transport=httpx.MockTransport(_capture)).generate(
+            _req()
+        )
 
     with pytest.raises(RuntimeError, match="active event loop"):
         asyncio.run(_call_inside_loop())
@@ -350,20 +327,16 @@ def test_providers_hard_deadline_closes_stream_on_delayed_headers_body_stall_and
 
     t2 = time.monotonic()
     with pytest.raises(ProviderUnavailableError):
-        ApprovedCloudProvider(
-            cloud_settings, transport=_AsyncCallbackTransport(_trickle)
-        ).generate(_req(timeout_seconds=0.06))
+        ApprovedCloudProvider(cloud_settings, transport=_AsyncCallbackTransport(_trickle)).generate(
+            _req(timeout_seconds=0.06)
+        )
     assert time.monotonic() - t2 < 0.4
     assert trickle_tracker["closed"] is True
     assert trickle_tracker["in_flight"] == 0
 
 
 def test_redact_for_cloud_strips_secrets_and_pii_markers() -> None:
-    raw = (
-        "Contract Title sk-abcdefghij1234567890 "
-        "Bearer abcdefghij1234567890 "
-        "SSN 123-45-6789"
-    )
+    raw = "Contract Title sk-abcdefghij1234567890 Bearer abcdefghij1234567890 SSN 123-45-6789"
     red = redact_for_cloud(raw)
     assert "sk-abcdefghij1234567890" not in red.text
     assert "Bearer abcdefghij1234567890" not in red.text

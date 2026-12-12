@@ -127,7 +127,9 @@ def list_form_reports(ctx: PlatformContext, p: Principal) -> list[dict[str, Any]
     check_perm(ctx, p, "form.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         rows = list(
-            s.execute(select(FormReport).order_by(FormReport.created_at.desc()).limit(100)).scalars()
+            s.execute(
+                select(FormReport).order_by(FormReport.created_at.desc()).limit(100)
+            ).scalars()
         )
         return [_report_view(r) for r in rows]
 
@@ -147,9 +149,7 @@ def run_form_report(
         rep_recipients = list(rep.recipients or [])
         rep.last_run_at = now_utc()
 
-    csv_bytes = export_submissions_csv(
-        ctx, p, form_id=rep_form_id, status=rep_status, q=rep_q
-    )
+    csv_bytes = export_submissions_csv(ctx, p, form_id=rep_form_id, status=rep_status, q=rep_q)
     delivered_to: list[str] = []
     if deliver_email and rep_recipients:
         for rcpt in rep_recipients:

@@ -14,21 +14,21 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from trust.modules.contracts.models import Contract
-from trust.modules.forms.models import Form, FormSubmission
-from trust.modules.privacy_compliance.models import (
+from scripts.seed_demo_data import DEMO_TENANTS, seed_demo_data  # noqa: E402
+
+from trust.modules.contracts.models import Contract  # noqa: E402
+from trust.modules.forms.models import Form, FormSubmission  # noqa: E402
+from trust.modules.privacy_compliance.models import (  # noqa: E402
     ComplianceControl,
     LegalHold,
     PrivacyRequest,
     ProcessingRecord,
     RetentionRule,
 )
-from trust.modules.trust_ai.models import AiJob
-from trust.modules.vault.models import VaultItem
-from trust.modules.vendors.models import Vendor
-from trust.shared.db import tenant_session
-
-from scripts.seed_demo_data import DEMO_TENANTS, seed_demo_data
+from trust.modules.trust_ai.models import AiJob  # noqa: E402
+from trust.modules.vault.models import VaultItem  # noqa: E402
+from trust.modules.vendors.models import Vendor  # noqa: E402
+from trust.shared.db import tenant_session  # noqa: E402
 
 pytestmark = pytest.mark.integration
 
@@ -62,21 +62,13 @@ def test_seed_demo_data_is_idempotent_and_tenant_isolated(api) -> None:
     # 1. Verify PostgreSQL RLS isolation and exact counts (no duplicates after 2 runs)
     with tenant_session(t1, ctx.engine) as s:
         assert s.execute(select(func.count(Vendor.id))).scalar_one() == 1
-        assert (
-            s.execute(select(Vendor.legal_name)).scalar_one()
-            == DEMO_TENANTS[0].vendor_name
-        )
+        assert s.execute(select(Vendor.legal_name)).scalar_one() == DEMO_TENANTS[0].vendor_name
         assert s.execute(select(func.count(Contract.id))).scalar_one() == 1
-        assert (
-            s.execute(select(Contract.title)).scalar_one()
-            == DEMO_TENANTS[0].contract_title
-        )
+        assert s.execute(select(Contract.title)).scalar_one() == DEMO_TENANTS[0].contract_title
         assert s.execute(select(func.count(Form.id))).scalar_one() == 1
         assert s.execute(select(func.count(FormSubmission.id))).scalar_one() == 1
         assert s.execute(select(func.count(VaultItem.id))).scalar_one() == 1
-        assert (
-            s.execute(select(VaultItem.name)).scalar_one() == DEMO_TENANTS[0].vault_name
-        )
+        assert s.execute(select(VaultItem.name)).scalar_one() == DEMO_TENANTS[0].vault_name
         assert s.execute(select(func.count(AiJob.id))).scalar_one() == 1
         assert s.execute(select(func.count(PrivacyRequest.id))).scalar_one() == 1
         assert s.execute(select(func.count(ComplianceControl.id))).scalar_one() == 1
@@ -86,19 +78,11 @@ def test_seed_demo_data_is_idempotent_and_tenant_isolated(api) -> None:
 
     with tenant_session(t2, ctx.engine) as s:
         assert s.execute(select(func.count(Vendor.id))).scalar_one() == 1
-        assert (
-            s.execute(select(Vendor.legal_name)).scalar_one()
-            == DEMO_TENANTS[1].vendor_name
-        )
+        assert s.execute(select(Vendor.legal_name)).scalar_one() == DEMO_TENANTS[1].vendor_name
         assert s.execute(select(func.count(Contract.id))).scalar_one() == 1
-        assert (
-            s.execute(select(Contract.title)).scalar_one()
-            == DEMO_TENANTS[1].contract_title
-        )
+        assert s.execute(select(Contract.title)).scalar_one() == DEMO_TENANTS[1].contract_title
         assert s.execute(select(func.count(VaultItem.id))).scalar_one() == 1
-        assert (
-            s.execute(select(VaultItem.name)).scalar_one() == DEMO_TENANTS[1].vault_name
-        )
+        assert s.execute(select(VaultItem.name)).scalar_one() == DEMO_TENANTS[1].vault_name
         assert s.execute(select(func.count(PrivacyRequest.id))).scalar_one() == 1
         assert (
             s.execute(select(PrivacyRequest.request_number)).scalar_one()
@@ -116,11 +100,7 @@ def test_seed_demo_data_is_idempotent_and_tenant_isolated(api) -> None:
     assert r2.status_code == 200, r2.text
     tok2 = r2.json()["access_token"]
 
-    v1 = c1.get("/api/v1/vendors", headers={"Authorization": f"Bearer {tok1}"}).json()[
-        "items"
-    ]
-    v2 = c2.get("/api/v1/vendors", headers={"Authorization": f"Bearer {tok2}"}).json()[
-        "items"
-    ]
+    v1 = c1.get("/api/v1/vendors", headers={"Authorization": f"Bearer {tok1}"}).json()["items"]
+    v2 = c2.get("/api/v1/vendors", headers={"Authorization": f"Bearer {tok2}"}).json()["items"]
     assert [v["legal_name"] for v in v1] == [DEMO_TENANTS[0].vendor_name]
     assert [v["legal_name"] for v in v2] == [DEMO_TENANTS[1].vendor_name]

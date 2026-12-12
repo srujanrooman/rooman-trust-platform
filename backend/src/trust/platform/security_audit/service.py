@@ -192,7 +192,7 @@ def _build_event_query(
     severity: str | None = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
-):
+) -> Any:
     q = select(SecurityEvent)
     if user_id is not None:
         q = q.where(SecurityEvent.actor_id == user_id)

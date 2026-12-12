@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
+
 from trust.api.app import create_app
 from trust.shared.settings import Settings
 from trust.workers import runner

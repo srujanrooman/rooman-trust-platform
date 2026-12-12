@@ -10,6 +10,7 @@ import json
 import logging
 import secrets
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -71,7 +72,7 @@ def compute_event_hash(
     return _sha256_text(canonical)
 
 
-def verify_audit_chain(events: list[SignAuditEvent | dict[str, Any]]) -> dict[str, Any]:
+def verify_audit_chain(events: Sequence[SignAuditEvent | dict[str, Any]]) -> dict[str, Any]:
     """Verify tamper-evident prev_hash -> event_hash chain over an ordered event sequence."""
     expected_prev = GENESIS_HASH
     for idx, ev in enumerate(events, start=1):
@@ -153,10 +154,9 @@ def build_certificate_pdf(lines: list[str], source_pdf_bytes: bytes | None = Non
     for off in offsets[1:]:
         buf.write(f"{off:010d} 00000 n \n".encode("ascii"))
     buf.write(
-        (
-            f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\n"
-            f"startxref\n{xref_pos}\n%%EOF\n"
-        ).encode("ascii")
+        (f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n").encode(
+            "ascii"
+        )
     )
     cert_pdf = buf.getvalue()
 
@@ -402,10 +402,10 @@ def create_envelope(
                     field_type=str(fld.get("field_type") or "signature"),
                     label=str(fld.get("label") or "Signature"),
                     page_no=int(fld.get("page_no") or 1),
-                    x=float(fld.get("x") if fld.get("x") is not None else 0.1),
-                    y=float(fld.get("y") if fld.get("y") is not None else 0.75),
-                    width=float(fld.get("width") if fld.get("width") is not None else 0.3),
-                    height=float(fld.get("height") if fld.get("height") is not None else 0.08),
+                    x=float(fld["x"]) if fld.get("x") is not None else 0.1,
+                    y=float(fld["y"]) if fld.get("y") is not None else 0.75,
+                    width=float(fld["width"]) if fld.get("width") is not None else 0.3,
+                    height=float(fld["height"]) if fld.get("height") is not None else 0.08,
                     required=bool(fld.get("required", True)),
                 )
                 s.add(sf)
@@ -491,9 +491,7 @@ def get_envelope(ctx: PlatformContext, p: Principal, envelope_id: uuid.UUID) -> 
                 .order_by(SignSigner.routing_order, SignSigner.created_at)
             ).scalars()
         )
-        fields = list(
-            s.execute(select(SignField).where(SignField.envelope_id == env.id)).scalars()
-        )
+        fields = list(s.execute(select(SignField).where(SignField.envelope_id == env.id)).scalars())
         return _envelope_dict(env, signers, fields)
 
 
@@ -524,9 +522,7 @@ def cancel_envelope(
         signers = list(
             s.execute(select(SignSigner).where(SignSigner.envelope_id == env.id)).scalars()
         )
-        fields = list(
-            s.execute(select(SignField).where(SignField.envelope_id == env.id)).scalars()
-        )
+        fields = list(s.execute(select(SignField).where(SignField.envelope_id == env.id)).scalars())
         return _envelope_dict(env, signers, fields)
 
 
@@ -804,7 +800,9 @@ def submit_signature(
         try:
             ctx.dispatch_outbox(tenant_id)
         except Exception:  # noqa: BLE001 - outbox row remains queued for retry
-            log.warning("rooman sign outbox dispatch deferred envelope_id=%s", result["envelope_id"])
+            log.warning(
+                "rooman sign outbox dispatch deferred envelope_id=%s", result["envelope_id"]
+            )
     return result
 
 

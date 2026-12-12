@@ -9,11 +9,11 @@ from pathlib import Path
 
 import httpx
 import pytest
-from trust.modules.vault.credentials import rotate_with_adapter
-from trust.platform.authorization.policy import Principal
-
 from tests.integration.conftest import PASSWORD, Api
 from tests.integration.test_vault import _make_platform_admin, _membership_id
+
+from trust.modules.vault.credentials import rotate_with_adapter
+from trust.platform.authorization.policy import Principal
 
 # Add local workspace packages so tests run without editable pip install
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,9 +25,9 @@ for p in (
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from rooman_vault_cli.main import main as cli_main
-from rooman_vault_sdk import RoomanVaultClient
-from sync_controller import RoomanK8sSyncController
+from rooman_vault_cli.main import main as cli_main  # noqa: E402
+from rooman_vault_sdk import RoomanVaultClient  # noqa: E402
+from sync_controller import RoomanK8sSyncController  # noqa: E402
 
 pytestmark = pytest.mark.integration
 
@@ -46,7 +46,10 @@ class _AsgiTransport(httpx.BaseTransport):
 
 
 def test_vault_slice7_sdk_cli_k8s_and_rotation_adapters(
-    api: Api, databases, monkeypatch, capsys  # type: ignore[no-untyped-def]
+    api: Api,
+    databases,
+    monkeypatch,
+    capsys,  # type: ignore[no-untyped-def]
 ) -> None:
     plat = _make_platform_admin(api, databases)
     admin_a = api.signup("Vault Slice7 Org A")
@@ -72,7 +75,9 @@ def test_vault_slice7_sdk_cli_k8s_and_rotation_adapters(
     assert sdk.verify_audit_chain()["valid"] is True
 
     # 2. Scoped API key & Kubernetes Secret Sync Controller
-    api_key_res = sdk.create_api_key("k8s-payments-sync", ["vault.read_meta", "vault.workload_sync"])
+    api_key_res = sdk.create_api_key(
+        "k8s-payments-sync", ["vault.read_meta", "vault.workload_sync"]
+    )
     raw_api_key = api_key_res["api_key"]
     key_id = api_key_res["id"]
 
@@ -240,9 +245,7 @@ def test_vault_slice7_sdk_cli_k8s_and_rotation_adapters(
         )
     assert fake_iam.deleted == ["AKIAFAKEKEY12345678"]
 
-    ssh_res = rotate_with_adapter(
-        ctx, p_a, uuid.UUID(item_id), adapter="linux_ssh_adapter"
-    )
+    ssh_res = rotate_with_adapter(ctx, p_a, uuid.UUID(item_id), adapter="linux_ssh_adapter")
     assert ssh_res["status"] == "succeeded"
 
     # AD adapter fails closed on non-ldaps target
@@ -256,4 +259,6 @@ def test_vault_slice7_sdk_cli_k8s_and_rotation_adapters(
     assert ad_fail["status"] == "failed"
 
     # Cross-tenant check
-    assert api.client.get("/api/v1/integrations/api-keys", headers=admin_b.auth).json()["items"] == []
+    assert (
+        api.client.get("/api/v1/integrations/api-keys", headers=admin_b.auth).json()["items"] == []
+    )

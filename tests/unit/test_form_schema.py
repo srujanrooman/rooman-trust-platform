@@ -1,4 +1,5 @@
 import pytest
+
 from trust.modules.forms.schema import (
     MAX_EMAIL_LENGTH,
     MAX_FIELD_OPTIONS,
@@ -321,9 +322,7 @@ def test_schema_enforces_section_field_and_option_limits() -> None:
     )
     for ftype in ("select", "multiselect"):
         with pytest.raises(ValidationFailed, match="options"):
-            validate_schema(
-                _single_field_schema(ftype, {"options": ok_opts + ["opt_extra"]})
-            )
+            validate_schema(_single_field_schema(ftype, {"options": ok_opts + ["opt_extra"]}))
 
 
 @pytest.mark.parametrize(

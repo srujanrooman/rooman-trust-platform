@@ -5,7 +5,6 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
-
 from tests.integration.conftest import PASSWORD, Api
 from tests.integration.test_vault import _make_platform_admin, _membership_id
 

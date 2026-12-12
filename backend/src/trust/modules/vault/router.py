@@ -376,9 +376,7 @@ def assess_password_endpoint(
     _ = p
     raw = body.secret_value.get_secret_value()
     strength = credentials.assess_password_strength(raw)
-    breach = credentials.check_password_breached(
-        raw, allow_external_hibp=body.allow_external_hibp
-    )
+    breach = credentials.check_password_breached(raw, allow_external_hibp=body.allow_external_hibp)
     return {**strength, **breach}
 
 
@@ -454,9 +452,7 @@ def restore_version(
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    return credentials.restore_item_version(
-        get_ctx(request), p, item_id, version_no=version_no
-    )
+    return credentials.restore_item_version(get_ctx(request), p, item_id, version_no=version_no)
 
 
 @router.post("/vault/items/{item_id}/auto-rotate")

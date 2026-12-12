@@ -192,16 +192,15 @@ export async function downloadAttachment(attachmentId: string): Promise<Blob> {
   return res.blob()
 }
 
-export function enablePublicLink(
-  formId: string,
-  embedEnabled = true,
-): Promise<PublicLinkResult> {
+export function enablePublicLink(formId: string, embedEnabled = true): Promise<PublicLinkResult> {
   return postJson<PublicLinkResult>(`/api/v1/forms/${formId}/public-link`, {
     embed_enabled: embedEnabled,
   })
 }
 
-export function disablePublicLink(formId: string): Promise<{ form_id: string; public_enabled: boolean }> {
+export function disablePublicLink(
+  formId: string,
+): Promise<{ form_id: string; public_enabled: boolean }> {
   return apiFetch<{ form_id: string; public_enabled: boolean }>(
     `/api/v1/forms/${formId}/public-link`,
     { method: 'DELETE' },
@@ -328,9 +327,7 @@ export function listWebhooks(formId: string): Promise<{ items: FormWebhook[] }> 
   return apiFetch<{ items: FormWebhook[] }>(`/api/v1/forms/${formId}/webhooks`)
 }
 
-export function listWebhookDeliveries(
-  formId: string,
-): Promise<{ items: FormWebhookDelivery[] }> {
+export function listWebhookDeliveries(formId: string): Promise<{ items: FormWebhookDelivery[] }> {
   return apiFetch<{ items: FormWebhookDelivery[] }>(`/api/v1/forms/${formId}/webhook-deliveries`)
 }
 
@@ -395,7 +392,13 @@ export function createFormReport(input: {
 export function runFormReport(
   reportId: string,
   deliverEmail = false,
-): Promise<{ report_id: string; name: string; csv_bytes: number; delivered_to: string[]; preview: string }> {
+): Promise<{
+  report_id: string
+  name: string
+  csv_bytes: number
+  delivered_to: string[]
+  preview: string
+}> {
   return postJson(`/api/v1/form-reports/${reportId}/run`, { deliver_email: deliverEmail })
 }
 
@@ -474,10 +477,7 @@ export function listFormOrders(formId: string): Promise<{ items: FormPaymentOrde
   return apiFetch<{ items: FormPaymentOrder[] }>(`/api/v1/forms/${formId}/orders`)
 }
 
-export function checkoutFormOrder(
-  orderId: string,
-  outcome = 'paid',
-): Promise<FormPaymentOrder> {
+export function checkoutFormOrder(orderId: string, outcome = 'paid'): Promise<FormPaymentOrder> {
   return postJson<FormPaymentOrder>(`/api/v1/form-orders/${orderId}/checkout`, { outcome })
 }
 
@@ -489,10 +489,7 @@ export function listApiKeys(): Promise<{ items: PlatformApiKey[] }> {
   return apiFetch<{ items: PlatformApiKey[] }>('/api/v1/integrations/api-keys')
 }
 
-export function createApiKey(input: {
-  name: string
-  scopes: string[]
-}): Promise<PlatformApiKey> {
+export function createApiKey(input: { name: string; scopes: string[] }): Promise<PlatformApiKey> {
   return postJson<PlatformApiKey>('/api/v1/integrations/api-keys', input)
 }
 
@@ -549,7 +546,13 @@ export async function getPublicPortal(portalSlug: string): Promise<{
     accent_color: string
     custom_domain: string | null
   }
-  forms: Array<{ id: string; key: string; title: string; description: string | null; category: string }>
+  forms: Array<{
+    id: string
+    key: string
+    title: string
+    description: string | null
+    category: string
+  }>
 }> {
   const res = await fetch(`${API_BASE_URL}/api/v1/public/portal/${encodeURIComponent(portalSlug)}`)
   if (!res.ok) throw new ApiError(res.status, 'Portal not found')

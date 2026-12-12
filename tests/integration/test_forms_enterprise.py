@@ -11,12 +11,12 @@ import uuid
 import httpx
 import pytest
 from pypdf import PdfReader
+from tests.integration.conftest import Api
+
 from trust.modules.forms.enterprise import (
     dispatch_form_webhooks,
     retry_webhook_delivery,
 )
-
-from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 
@@ -89,7 +89,9 @@ def test_forms_enterprise_public_exports_mail_webhooks_and_approvals(api: Api) -
         },
     )
     assert upd.status_code == 200, upd.text
-    assert api.client.post(f"/api/v1/forms/{form_id}/publish", headers=admin.auth).status_code == 200
+    assert (
+        api.client.post(f"/api/v1/forms/{form_id}/publish", headers=admin.auth).status_code == 200
+    )
 
     # Enable public link, QR SVG & embed code
     pub_resp = api.client.post(

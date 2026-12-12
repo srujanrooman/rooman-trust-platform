@@ -338,7 +338,8 @@ export function VaultHealthPage() {
             Strength &amp; Breach Check (k-Anonymity)
           </h2>
           <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
-            Checks strength and SHA-1 prefix against the internal breach dataset without logging or transmitting plaintext.
+            Checks strength and SHA-1 prefix against the internal breach dataset without logging or
+            transmitting plaintext.
           </p>
           <div className="mt-4 flex gap-2">
             <input

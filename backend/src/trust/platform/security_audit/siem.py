@@ -51,7 +51,9 @@ def format_cef_event(event: SecurityEvent) -> str:
         ext_parts.append(f"src={event.ip_address}")
     if safe_meta:
         ext_parts.append(f"msg={json.dumps(safe_meta, separators=(',', ':'))}")
-    return f"CEF:0|Rooman|Trust|1.0|{event.action}|{event.resource_kind}|{sev}|{' '.join(ext_parts)}"
+    return (
+        f"CEF:0|Rooman|Trust|1.0|{event.action}|{event.resource_kind}|{sev}|{' '.join(ext_parts)}"
+    )
 
 
 def _build_siem_payload(sub: SiemSubscription, event: SecurityEvent) -> tuple[str, dict[str, Any]]:
@@ -174,9 +176,7 @@ def _send_siem_delivery(
             ) as client:
                 resp = client.post(sub.url, content=delivery.payload_text, headers=headers)
         else:
-            pinned_url, host_header, _ip = resolve_and_pin_webhook_target(
-                sub.url, env=env
-            )
+            pinned_url, host_header, _ip = resolve_and_pin_webhook_target(sub.url, env=env)
             headers["Host"] = host_header
             with httpx.Client(
                 timeout=5.0,
@@ -213,9 +213,7 @@ def dispatch_siem_for_event(
     *,
     transport: httpx.BaseTransport | None = None,
 ) -> int:
-    subs = s.scalars(
-        select(SiemSubscription).where(SiemSubscription.active.is_(True))
-    ).all()
+    subs = s.scalars(select(SiemSubscription).where(SiemSubscription.active.is_(True))).all()
     count = 0
     for sub in subs:
         if sub.event_categories and event.category not in sub.event_categories:
@@ -258,15 +256,11 @@ def dispatch_siem_for_event(
     return count
 
 
-def list_siem_deliveries(
-    ctx: PlatformContext, p: Principal, *, limit: int = 50
-) -> dict[str, Any]:
+def list_siem_deliveries(ctx: PlatformContext, p: Principal, *, limit: int = 50) -> dict[str, Any]:
     authorize(p, "audit.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         rows = s.scalars(
-            select(SiemDelivery)
-            .order_by(SiemDelivery.created_at.desc())
-            .limit(min(limit, 200))
+            select(SiemDelivery).order_by(SiemDelivery.created_at.desc()).limit(min(limit, 200))
         ).all()
         return {"items": [r.to_dict() for r in rows]}
 
@@ -282,9 +276,7 @@ def retry_siem_deliveries(
     delivered = 0
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         rows = s.scalars(
-            select(SiemDelivery).where(
-                SiemDelivery.status == "failed", SiemDelivery.attempts < 5
-            )
+            select(SiemDelivery).where(SiemDelivery.status == "failed", SiemDelivery.attempts < 5)
         ).all()
         for d in rows:
             sub = s.get(SiemSubscription, d.subscription_id)

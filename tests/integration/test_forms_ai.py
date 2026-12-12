@@ -9,6 +9,8 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
+from tests.integration.conftest import PASSWORD, Account, Api
+
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.documents.access import MultiModuleDocumentAccessPort
 from trust.modules.documents.service import extract_and_index_document
@@ -30,8 +32,6 @@ from trust.shared.ai_ports import ActorSnapshot
 from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.errors import Conflict, Forbidden, NotFound
 from trust.shared.settings import Settings
-
-from tests.integration.conftest import PASSWORD, Account, Api
 
 pytestmark = pytest.mark.integration
 
@@ -122,10 +122,7 @@ def _grant_external_ai_perms(owner_engine: Any, tenant_id: str, user_id: str) ->
         )
         for perm in ("ai.job.create", "ai.job.read"):
             s.execute(
-                text(
-                    "INSERT INTO role_permission (role_id, permission_key) "
-                    "VALUES (:rid, :perm)"
-                ),
+                text("INSERT INTO role_permission (role_id, permission_key) VALUES (:rid, :perm)"),
                 {"rid": custom_role_id, "perm": perm},
             )
         s.execute(
@@ -146,9 +143,7 @@ def _seed_forms_prompts(owner_engine: Any) -> None:
             "form_evidence_consistency",
         ):
             existing = s.execute(
-                text(
-                    "SELECT id FROM prompt_template WHERE task_key = :k AND status = 'active'"
-                ),
+                text("SELECT id FROM prompt_template WHERE task_key = :k AND status = 'active'"),
                 {"k": key},
             ).scalar_one_or_none()
             if existing is None:
@@ -161,9 +156,7 @@ def _seed_forms_prompts(owner_engine: Any) -> None:
                 publish_template(s, tpl.id)
 
 
-def _invite_vendor_user(
-    api: Api, admin: Account, name: str = "Globex"
-) -> tuple[str, Account]:
+def _invite_vendor_user(api: Api, admin: Account, name: str = "Globex") -> tuple[str, Account]:
     email = f"vendor-{uuid.uuid4().hex[:8]}@globex.example"
     vr = api.client.post(
         "/api/v1/vendors",
@@ -178,10 +171,7 @@ def _invite_vendor_user(
     )
     assert vr.status_code == 201, vr.text
     vid = vr.json()["id"]
-    assert (
-        api.client.post(f"/api/v1/vendors/{vid}/invite", headers=admin.auth).status_code
-        == 200
-    )
+    assert api.client.post(f"/api/v1/vendors/{vid}/invite", headers=admin.auth).status_code == 200
     c = api.new_client()
     acc = c.post(
         "/api/v1/invitations/accept",
@@ -233,9 +223,7 @@ def _create_submission_with_attachment(
     }
     if vendor_id is not None:
         body["vendor_id"] = vendor_id
-    sr = api.client.post(
-        f"/api/v1/forms/{form_id}/submissions", headers=submitter.auth, json=body
-    )
+    sr = api.client.post(f"/api/v1/forms/{form_id}/submissions", headers=submitter.auth, json=body)
     assert sr.status_code == 201, sr.text
     sid = sr.json()["id"]
 
@@ -305,17 +293,13 @@ def _principal(
     )
 
 
-def test_forms_ai_e2e_all_four_tasks_and_advisory_invariants(
-    api: Api, databases: Any
-) -> None:
+def test_forms_ai_e2e_all_four_tasks_and_advisory_invariants(api: Api, databases: Any) -> None:
     _seed_forms_prompts(databases.owner)
     admin = api.signup("Forms AI Org")
     vid, vu = _invite_vendor_user(api, admin)
     _grant_external_ai_perms(databases.owner, admin.tenant_id, vu.user_id)
     fid = _create_published_form(api, admin)
-    sid, att_id = _create_submission_with_attachment(
-        api, vu, fid, databases, vendor_id=vid
-    )
+    sid, att_id = _create_submission_with_attachment(api, vu, fid, databases, vendor_id=vid)
 
     ctx = _ctx(databases)
     gw = build_ai_gateway(databases.app)
@@ -450,9 +434,7 @@ def test_forms_ai_e2e_all_four_tasks_and_advisory_invariants(
     assert r_adv.status_code == 200, r_adv.text
     assert r_adv.json()["apply_status"] == "not_applicable"
 
-    sub_detail = api.client.get(
-        f"/api/v1/form-submissions/{sid}", headers=admin.auth
-    ).json()
+    sub_detail = api.client.get(f"/api/v1/form-submissions/{sid}", headers=admin.auth).json()
     assert sub_detail["status"] == "submitted"
     assert sub_detail["answers"]["retention_days"] == 365
     assert len(sub_detail["history"]) == 2  # created -> submitted only
@@ -481,12 +463,8 @@ def test_forms_ai_authorization_vendor_isolation_and_submitter_boundaries(
     vid_a, vu_a = _invite_vendor_user(api, admin, "Vendor A")
     vid_b, vu_b = _invite_vendor_user(api, admin, "Vendor B")
     fid = _create_published_form(api, admin)
-    sid_a, att_a = _create_submission_with_attachment(
-        api, vu_a, fid, databases, vendor_id=vid_a
-    )
-    sid_b, att_b = _create_submission_with_attachment(
-        api, vu_b, fid, databases, vendor_id=vid_b
-    )
+    sid_a, att_a = _create_submission_with_attachment(api, vu_a, fid, databases, vendor_id=vid_a)
+    sid_b, att_b = _create_submission_with_attachment(api, vu_b, fid, databases, vendor_id=vid_b)
 
     ctx = _ctx(databases)
     gw = build_ai_gateway(databases.app)
@@ -529,14 +507,10 @@ def test_forms_ai_authorization_vendor_isolation_and_submitter_boundaries(
 
     # Submitter cannot use form.submit to access reviewer tasks even when submitted
     assert (
-        api.client.post(
-            f"/api/v1/form-submissions/{sid_a}/submit", headers=vu_a.auth
-        ).status_code
+        api.client.post(f"/api/v1/form-submissions/{sid_a}/submit", headers=vu_a.auth).status_code
         == 200
     )
-    internal_submitter = _principal(
-        vu_a, perms=frozenset({"ai.job.create", "form.submit"})
-    )
+    internal_submitter = _principal(vu_a, perms=frozenset({"ai.job.create", "form.submit"}))
     with pytest.raises(Forbidden):
         gw.submit_job(
             ctx,
@@ -605,9 +579,7 @@ def test_forms_ai_authorization_vendor_isolation_and_submitter_boundaries(
     assert ex_susp["error_code"] == "ACTOR_AUTHORIZATION_REVOKED"
 
 
-def test_forms_ai_attachment_security_and_vault_isolation(
-    api: Api, databases: Any
-) -> None:
+def test_forms_ai_attachment_security_and_vault_isolation(api: Api, databases: Any) -> None:
     _seed_forms_prompts(databases.owner)
     admin_a = api.signup("Forms Sec Org A")
     admin_b = api.signup("Forms Sec Org B")
@@ -730,9 +702,7 @@ def test_forms_ai_stale_state_six_cases_e2e(api: Api, databases: Any) -> None:
     vid, vu = _invite_vendor_user(api, admin)
     _grant_external_ai_perms(databases.owner, admin.tenant_id, vu.user_id)
     fid = _create_published_form(api, admin)
-    sid_val, att_val = _create_submission_with_attachment(
-        api, vu, fid, databases, vendor_id=vid
-    )
+    sid_val, att_val = _create_submission_with_attachment(api, vu, fid, databases, vendor_id=vid)
 
     ctx = _ctx(databases)
     gw = build_ai_gateway(databases.app)
@@ -834,9 +804,7 @@ def test_forms_ai_stale_state_six_cases_e2e(api: Api, databases: Any) -> None:
         idempotency_key="stale-3",
     )
     assert (
-        api.client.post(
-            f"/api/v1/form-submissions/{sid_val}/submit", headers=vu.auth
-        ).status_code
+        api.client.post(f"/api/v1/form-submissions/{sid_val}/submit", headers=vu.auth).status_code
         == 200
     )
     ex3 = gw.execute_job(ctx, uuid.UUID(admin.tenant_id), uuid.UUID(j3["id"]))
@@ -911,14 +879,10 @@ def test_forms_ai_stale_state_six_cases_e2e(api: Api, databases: Any) -> None:
         gw.review_result(ctx, admin_p, r6, decision="accepted", apply_to_record=False)
 
     # Verify stale results remain pending and were never accepted
-    with tenant_session(
-        uuid.UUID(admin.tenant_id), databases.app, uuid.UUID(admin.user_id)
-    ) as s:
+    with tenant_session(uuid.UUID(admin.tenant_id), databases.app, uuid.UUID(admin.user_id)) as s:
         statuses = (
             s.execute(
-                text(
-                    "SELECT human_review_status FROM ai_result WHERE id IN (:r4, :r5, :r6)"
-                ),
+                text("SELECT human_review_status FROM ai_result WHERE id IN (:r4, :r5, :r6)"),
                 {"r4": r4, "r5": r5, "r6": r6},
             )
             .scalars()

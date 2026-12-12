@@ -136,7 +136,11 @@ def upsert_portal_config(
             "form.portal.updated",
             "form_portal_config",
             cfg.id,
-            {"portal_slug": cfg.portal_slug, "custom_domain": cfg.custom_domain, "published": cfg.published},
+            {
+                "portal_slug": cfg.portal_slug,
+                "custom_domain": cfg.custom_domain,
+                "published": cfg.published,
+            },
         )
         return _serialize_portal(cfg)
 
@@ -172,7 +176,11 @@ def verify_portal_domain(
             "form.portal.domain_checked",
             "form_portal_config",
             cfg.id,
-            {"custom_domain": cfg.custom_domain, "dns_verified": cfg.dns_verified, "tls_status": cfg.tls_status},
+            {
+                "custom_domain": cfg.custom_domain,
+                "dns_verified": cfg.dns_verified,
+                "tls_status": cfg.tls_status,
+            },
         )
         db.flush()
         return _serialize_portal(cfg)

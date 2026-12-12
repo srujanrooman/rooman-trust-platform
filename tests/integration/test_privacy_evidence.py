@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select, text
+
 from trust.modules.privacy_compliance.controls import create_control
 from trust.modules.privacy_compliance.evidence import (
     get_evidence,
@@ -68,9 +69,7 @@ class _BrokenScanner:
         return "not-a-verdict"
 
 
-def test_evidence_upload_scan_quarantine_verify_permissions_and_rls(
-    api, databases
-) -> None:  # type: ignore[no-untyped-def]
+def test_evidence_upload_scan_quarantine_verify_permissions_and_rls(api, databases) -> None:  # type: ignore[no-untyped-def]
     ctx: PlatformContext = api.client.app.state.ctx
     tenant_a = _seed_tenant(databases.owner)
     tenant_b = _seed_tenant(databases.owner)

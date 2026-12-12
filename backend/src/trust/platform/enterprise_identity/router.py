@@ -383,9 +383,7 @@ def list_directory_runs(
 
 
 @admin_router.post("/directories/run-due")
-def run_due_directories(
-    request: Request, p: Principal = Depends(get_principal)
-) -> dict[str, Any]:
+def run_due_directories(request: Request, p: Principal = Depends(get_principal)) -> dict[str, Any]:
     return directory.run_due_directory_syncs(get_ctx(request), p)
 
 
@@ -444,9 +442,7 @@ def add_group_member(
     body: GroupMemberIn,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    return groups.add_group_member(
-        get_ctx(request), p, group_id, membership_id=body.membership_id
-    )
+    return groups.add_group_member(get_ctx(request), p, group_id, membership_id=body.membership_id)
 
 
 @admin_router.delete("/groups/{group_id}/members/{membership_id}")
@@ -456,9 +452,7 @@ def remove_group_member(
     membership_id: uuid.UUID,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    return groups.remove_group_member(
-        get_ctx(request), p, group_id, membership_id=membership_id
-    )
+    return groups.remove_group_member(get_ctx(request), p, group_id, membership_id=membership_id)
 
 
 @admin_router.post("/groups/{group_id}/shares")

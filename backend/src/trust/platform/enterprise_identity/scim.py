@@ -81,9 +81,7 @@ def create_scim_token(
     raw_token = f"scim_{new_secret()}"
     prefix = raw_token[:12]
     token_hash = sha256_hex(raw_token)
-    expires_at = (
-        _now() + timedelta(days=expires_in_days) if expires_in_days is not None else None
-    )
+    expires_at = _now() + timedelta(days=expires_in_days) if expires_in_days is not None else None
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         row = ScimToken(
             tenant_id=p.tenant_id,
@@ -103,7 +101,7 @@ def create_scim_token(
             actor_kind=p.kind,
             action="scim.token.created",
             resource_kind="scim_token",
-            resource_id=str(row.id),
+            resource_id=row.id,
             outcome="ok",
             correlation_id=p.correlation_id,
             metadata={"name": row.name, "scopes": requested_scopes},
@@ -166,7 +164,7 @@ def rotate_scim_token(
             actor_kind=p.kind,
             action="scim.token.rotated",
             resource_kind="scim_token",
-            resource_id=str(new_row.id),
+            resource_id=new_row.id,
             outcome="ok",
             correlation_id=p.correlation_id,
             metadata={"replaced_token_id": str(old.id)},
@@ -211,7 +209,7 @@ def revoke_scim_token(
                 actor_kind=p.kind,
                 action="scim.token.revoked",
                 resource_kind="scim_token",
-                resource_id=str(row.id),
+                resource_id=row.id,
                 outcome="ok",
                 correlation_id=p.correlation_id,
             )
@@ -269,9 +267,7 @@ def authenticate_scim_token(
         )
 
     with tenant_session(sp.tenant_id, ctx.engine, sp.actor_id) as ts:
-        ts.execute(
-            update(ScimToken).where(ScimToken.id == sp.token_id).values(last_used_at=now)
-        )
+        ts.execute(update(ScimToken).where(ScimToken.id == sp.token_id).values(last_used_at=now))
     return sp
 
 
@@ -413,18 +409,20 @@ def _extract_display_name(payload: dict[str, Any], email: str) -> str:
 
 
 def _apply_scim_filter(
-    rows: list[tuple[AppUser, Membership, ScimUserMapping | None]],
+    rows: Any,
     filter_expr: str | None,
-) -> list[tuple[AppUser, Membership, ScimUserMapping | None]]:
+) -> list[Any]:
     if not filter_expr or not filter_expr.strip():
-        return rows
+        return list(rows)
     m = re.match(
         r'^\s*(userName|externalId|active)\s+eq\s+(?:"([^"]*)"|(true|false))\s*$',
         filter_expr,
         re.IGNORECASE,
     )
     if not m:
-        raise ValidationFailed("unsupported SCIM filter syntax; supported: userName/externalId/active eq ...")
+        raise ValidationFailed(
+            "unsupported SCIM filter syntax; supported: userName/externalId/active eq ..."
+        )
     attr = m.group(1).lower()
     val = m.group(2) if m.group(2) is not None else m.group(3)
     out = []
@@ -520,9 +518,7 @@ def scim_create_user(
         s.flush()
 
         # Assign least-privilege employee role only (never admin/revealer)
-        emp_role = s.scalar(
-            select(Role).where(Role.tenant_id.is_(None), Role.key == "employee")
-        )
+        emp_role = s.scalar(select(Role).where(Role.tenant_id.is_(None), Role.key == "employee"))
         if emp_role is not None:
             s.add(
                 MembershipRole(
@@ -549,7 +545,7 @@ def scim_create_user(
             actor_kind="service",
             action="scim.user.provisioned",
             resource_kind="user",
-            resource_id=str(u.id),
+            resource_id=u.id,
             outcome="ok",
             correlation_id=sp.correlation_id,
             metadata={"external_id": external_id, "active": active},
@@ -612,7 +608,7 @@ def _suspend_or_reactivate_member(
         actor_kind="service",
         action="scim.user.reactivated" if active else "scim.user.suspended",
         resource_kind="user",
-        resource_id=str(u.id),
+        resource_id=u.id,
         outcome="ok",
         correlation_id=correlation_id,
         metadata={"active": active},
@@ -697,7 +693,9 @@ def scim_patch_user(
                     actor_id=sp.actor_id,
                     correlation_id=sp.correlation_id,
                 )
-            if path == "displayname" or (not path and isinstance(val, dict) and "displayName" in val):
+            if path == "displayname" or (
+                not path and isinstance(val, dict) and "displayName" in val
+            ):
                 dn = val["displayName"] if isinstance(val, dict) else val
                 if dn:
                     u.display_name = str(dn).strip()[:200]
@@ -736,9 +734,7 @@ def scim_delete_user(
             correlation_id=sp.correlation_id,
         )
         # Remove from tenant Vault groups on deprovisioning while preserving audit history
-        s.execute(
-            delete(VaultGroupMember).where(VaultGroupMember.membership_id == mem.id)
-        )
+        s.execute(delete(VaultGroupMember).where(VaultGroupMember.membership_id == mem.id))
         s.flush()
 
 
@@ -873,7 +869,7 @@ def scim_create_group(
             actor_kind="service",
             action="scim.group.created",
             resource_kind="vault_group",
-            resource_id=str(g.id),
+            resource_id=g.id,
             outcome="ok",
             correlation_id=sp.correlation_id,
             metadata={"name": g.name},
@@ -982,7 +978,7 @@ def scim_delete_group(
             actor_kind="service",
             action="scim.group.deleted",
             resource_kind="vault_group",
-            resource_id=str(group_id),
+            resource_id=group_id,
             outcome="ok",
             correlation_id=sp.correlation_id,
         )
