@@ -6,15 +6,42 @@ No JavaScript, Python expressions, `eval`, or dynamic code execution is ever per
 
 from __future__ import annotations
 
+import ast
 import re
-from datetime import date
+from datetime import date, datetime, time
 from typing import Any
 
 from trust.shared.errors import ValidationFailed
 
 FIELD_TYPES = frozenset(
-    {"text", "textarea", "number", "date", "boolean", "select", "multiselect", "email", "file"}
+    {
+        "text",
+        "textarea",
+        "number",
+        "date",
+        "time",
+        "datetime",
+        "boolean",
+        "select",
+        "radio",
+        "multiselect",
+        "email",
+        "phone",
+        "url",
+        "address",
+        "rating",
+        "signature",
+        "file",
+        "heading",
+        "divider",
+        "page_break",
+        "formula",
+        "office_use",
+    }
 )
+LAYOUT_ONLY_FIELD_TYPES = frozenset({"heading", "divider", "page_break"})
+_PHONE_RE = re.compile(r"^\+?[0-9\s\-().]{7,20}$")
+_URL_RE = re.compile(r"^https?://[^\s/$.?#].[^\s]*$", re.IGNORECASE)
 CONDITION_OPS = frozenset({"eq", "neq", "in", "not_in", "contains", "is_set", "is_empty"})
 _KEY_RE = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -239,7 +266,7 @@ def _validate_constraints(ftype: str, constraints: Any, key: str) -> dict[str, A
         constraints = {}
     if not isinstance(constraints, dict):
         raise ValidationFailed(f"constraints for '{key}' must be an object")
-    if ftype in ("select", "multiselect"):
+    if ftype in ("select", "multiselect", "radio"):
         opts = constraints.get("options")
         if (
             not isinstance(opts, list)
@@ -253,7 +280,7 @@ def _validate_constraints(ftype: str, constraints: Any, key: str) -> dict[str, A
             raise ValidationFailed(
                 f"field '{key}' ({ftype}) cannot exceed {MAX_FIELD_OPTIONS} options"
             )
-    if ftype in ("text", "textarea"):
+    if ftype in ("text", "textarea", "office_use"):
         if "pattern" in constraints and constraints["pattern"] is not None:
             pat = constraints["pattern"]
             if not isinstance(pat, str):
@@ -284,6 +311,10 @@ def _validate_constraints(ftype: str, constraints: Any, key: str) -> dict[str, A
             raise ValidationFailed(f"max_value for '{key}' must be numeric")
         if min_v is not None and max_v is not None and min_v > max_v:
             raise ValidationFailed(f"min_value cannot exceed max_value for '{key}'")
+    if ftype == "rating":
+        max_r = constraints.get("max_rating", 5)
+        if not isinstance(max_r, int) or isinstance(max_r, bool) or max_r < 2 or max_r > 10:
+            raise ValidationFailed(f"max_rating for '{key}' must be an integer between 2 and 10")
     return dict(constraints)
 
 
@@ -344,17 +375,37 @@ def validate_schema(raw: Any) -> dict[str, Any]:
                 "label": f_label.strip(),
                 "type": f_type,
                 "required": bool(fld.get("required", False)),
+                "sensitive": bool(fld.get("sensitive", False)),
                 "constraints": constraints,
             }
             if fld.get("help_text"):
                 norm_fld["help_text"] = str(fld["help_text"])[:300]
+            if fld.get("placeholder"):
+                norm_fld["placeholder"] = str(fld["placeholder"])[:200]
+            if fld.get("alias"):
+                norm_fld["alias"] = str(fld["alias"])[:80]
+            if "default_value" in fld and fld["default_value"] is not None:
+                norm_fld["default_value"] = fld["default_value"]
+            if fld.get("custom_error"):
+                norm_fld["custom_error"] = str(fld["custom_error"])[:200]
+            if fld.get("formula_expr"):
+                norm_fld["formula_expr"] = str(fld["formula_expr"])[:200]
             if fld.get("visible_when") is not None:
                 norm_fld["visible_when"] = fld["visible_when"]
             if fld.get("required_when") is not None:
                 norm_fld["required_when"] = fld["required_when"]
+            if isinstance(fld.get("quiz"), dict):
+                norm_fld["quiz"] = dict(fld["quiz"])
             norm_fields.append(norm_fld)
 
-        normalized_sections.append({"key": s_key, "title": s_title.strip(), "fields": norm_fields})
+        sec_out: dict[str, Any] = {
+            "key": s_key,
+            "title": s_title.strip(),
+            "fields": norm_fields,
+        }
+        if "page_no" in sec and isinstance(sec["page_no"], int) and sec["page_no"] >= 1:
+            sec_out["page_no"] = sec["page_no"]
+        normalized_sections.append(sec_out)
 
     # Pass 2: validate conditional AST references and detect self-references / cycles.
     deps: dict[str, set[str]] = {}
@@ -374,7 +425,10 @@ def validate_schema(raw: Any) -> dict[str, Any]:
                 deps[f_key] = refs
     _detect_cycles(deps)
 
-    return {"sections": normalized_sections}
+    out_schema: dict[str, Any] = {"sections": normalized_sections}
+    if isinstance(raw.get("page_rules"), list):
+        out_schema["page_rules"] = raw["page_rules"][:50]
+    return out_schema
 
 
 def _is_empty_val(val: Any) -> bool:
@@ -438,7 +492,7 @@ def _validate_field_value(
         if fld["key"] not in attached_fields and _is_empty_val(val):
             return "file attachment is required"
         return None
-    if ftype in ("text", "textarea"):
+    if ftype in ("text", "textarea", "office_use"):
         if not isinstance(val, str):
             return "must be text"
         s = val.strip()
@@ -485,7 +539,44 @@ def _validate_field_value(
         if not isinstance(val, bool):
             return "must be a boolean"
         return None
-    if ftype == "select":
+    if ftype == "phone":
+        if not isinstance(val, str) or not _PHONE_RE.match(val.strip()):
+            return "must be a valid phone number"
+        return None
+    if ftype == "url":
+        if not isinstance(val, str) or len(val.strip()) > 2048 or not _URL_RE.match(val.strip()):
+            return "must be a valid http(s) URL"
+        return None
+    if ftype == "time":
+        if not isinstance(val, str):
+            return "must be a valid ISO time (HH:MM)"
+        try:
+            time.fromisoformat(val)
+        except ValueError:
+            return "must be a valid ISO time (HH:MM)"
+        return None
+    if ftype == "datetime":
+        if not isinstance(val, str):
+            return "must be a valid ISO datetime"
+        try:
+            datetime.fromisoformat(val)
+        except ValueError:
+            return "must be a valid ISO datetime"
+        return None
+    if ftype == "address":
+        if not isinstance(val, dict) or not str(val.get("line1") or "").strip():
+            return "address requires at least line1"
+        return None
+    if ftype == "rating":
+        max_r = int(c.get("max_rating", 5))
+        if not isinstance(val, int) or isinstance(val, bool) or val < 1 or val > max_r:
+            return f"must be an integer between 1 and {max_r}"
+        return None
+    if ftype == "signature":
+        if not isinstance(val, str) or not val.strip():
+            return "signature is required"
+        return None
+    if ftype in ("select", "radio"):
         opts = c.get("options", [])
         if not isinstance(val, str) or val not in opts:
             return f"must be one of: {', '.join(opts)}"
@@ -524,6 +615,14 @@ def validate_submission_answers(
     cleaned: dict[str, Any] = {}
     for fld in ordered_fields:
         key = fld["key"]
+        if fld["type"] in LAYOUT_ONLY_FIELD_TYPES:
+            continue
+        if fld["type"] == "formula":
+            expr = fld.get("formula_expr") or ""
+            computed = _eval_formula(str(expr), answers)
+            if computed is not None:
+                cleaned[key] = computed
+            continue
         vis_rule = fld.get("visible_when")
         visible = True if vis_rule is None else evaluate_condition(vis_rule, answers)
         if not visible:
@@ -542,10 +641,54 @@ def validate_submission_answers(
 
         err = _validate_field_value(fld, val, attached)
         if err is not None:
-            errors.append({"field": key, "message": err})
+            errors.append({"field": key, "message": fld.get("custom_error") or err})
         elif not _is_empty_val(val):
             cleaned[key] = val.strip() if isinstance(val, str) else val
 
     if errors:
         raise ValidationFailed("submission validation failed", errors=errors)
     return cleaned
+
+
+def _eval_formula(expr: str, answers: dict[str, Any]) -> float | None:
+    """Safely evaluate a bounded arithmetic formula (+, -, *, /) over numeric answer keys."""
+    if not expr or not expr.strip():
+        return None
+    try:
+        tree = ast.parse(expr.strip(), mode="eval")
+    except SyntaxError:
+        return None
+
+    def _eval_node(node: ast.AST) -> float:
+        if isinstance(node, ast.Expression):
+            return _eval_node(node.body)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(
+            node.value, bool
+        ):
+            return float(node.value)
+        if isinstance(node, ast.Name):
+            raw = answers.get(node.id, 0)
+            return float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 0.0
+        if isinstance(node, ast.UnaryOp):
+            v = _eval_node(node.operand)
+            if isinstance(node.op, ast.UAdd):
+                return v
+            if isinstance(node.op, ast.USub):
+                return -v
+        if isinstance(node, ast.BinOp):
+            left = _eval_node(node.left)
+            right = _eval_node(node.right)
+            if isinstance(node.op, ast.Add):
+                return left + right
+            if isinstance(node.op, ast.Sub):
+                return left - right
+            if isinstance(node.op, ast.Mult):
+                return left * right
+            if isinstance(node.op, ast.Div):
+                return left / right if right != 0 else 0.0
+        raise ValueError("unsupported formula node")
+
+    try:
+        return round(_eval_node(tree), 4)
+    except ValueError:
+        return None

@@ -33,6 +33,11 @@ from trust.modules.contracts.catalogue import (
     TRANSITIONS,
     default_stages_for_value,
 )
+from trust.modules.contracts.documents import (
+    DOCX_MIME,
+    extract_docx_text,
+    validate_contract_upload,
+)
 from trust.modules.contracts.models import (
     ClauseLibraryItem,
     Contract,
@@ -55,7 +60,7 @@ from trust.platform.identity.mailer import Email
 from trust.platform.tenancy.models import Membership, Tenant
 from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
-from trust.shared.files import SignatureScanner, extract_text, safe_filename, validate_upload
+from trust.shared.files import SignatureScanner, extract_text, safe_filename
 from trust.shared.storage import tenant_key
 
 SCANNER = SignatureScanner()
@@ -693,7 +698,7 @@ def upload_version_document(
     data: bytes,
 ) -> dict[str, Any]:
     check_perm(ctx, p, "contract.edit")
-    content_type = validate_upload(data, ctx.settings.max_upload_bytes, allow_images=False)
+    content_type = validate_contract_upload(data, ctx.settings.max_upload_bytes)
     name = safe_filename(filename)
     sha = hashlib.sha256(data).hexdigest()
     store = ctx.objects
@@ -729,8 +734,8 @@ def upload_version_document(
             emit_event(
                 s,
                 p.tenant_id,
-                "document.invalidated",
                 p.correlation_id,
+                "document.invalidated",
                 {
                     "source_module": "contracts",
                     "source_document_id": str(old_doc_id),
@@ -765,8 +770,8 @@ def upload_version_document(
             emit_event(
                 s,
                 p.tenant_id,
-                "document.invalidated",
                 p.correlation_id,
+                "document.invalidated",
                 {
                     "source_module": "contracts",
                     "source_document_id": str(doc_id),
@@ -780,7 +785,11 @@ def upload_version_document(
         v2.document_status = "released"
         audit_event(s, p, "contract.document_released", "contract_version", v2.id)
 
-        extracted = extract_text(data, content_type)
+        extracted = (
+            extract_docx_text(data)
+            if content_type == DOCX_MIME
+            else extract_text(data, content_type)
+        )
         c2 = s.get(Contract, contract_id)
         assert c2 is not None
         if extracted:
@@ -866,7 +875,12 @@ def list_comments(
 
 
 def add_comment(
-    ctx: PlatformContext, p: Principal, contract_id: uuid.UUID, body: str
+    ctx: PlatformContext,
+    p: Principal,
+    contract_id: uuid.UUID,
+    body: str,
+    *,
+    parent_comment_id: uuid.UUID | None = None,
 ) -> dict[str, Any]:
     check_perm(ctx, p, "contract.read")
     if is_external(p):
@@ -877,12 +891,17 @@ def add_comment(
         c = scope_contract(s, p, contract_id)
         if c.current_version_id is None:
             raise ValidationFailed("contract has no active version")
+        if parent_comment_id is not None:
+            parent = s.get(ContractComment, parent_comment_id)
+            if parent is None or parent.contract_id != c.id:
+                raise NotFound("parent comment not found")
         cm = ContractComment(
             tenant_id=p.tenant_id,
             contract_id=c.id,
             contract_version_id=c.current_version_id,
             author_id=p.user_id,
             body=body.strip(),
+            parent_comment_id=parent_comment_id,
         )
         s.add(cm)
         s.flush()
@@ -914,7 +933,10 @@ def _build_approval_stages(
     c: Contract,
     tenant: Tenant | None,
     custom_stages: list[tuple[str, str]] | None,
+    approval_mode: str = "sequential",
 ) -> list[ContractApproval]:
+    if approval_mode not in ("sequential", "parallel"):
+        raise ValidationFailed("approval_mode must be sequential or parallel")
     if custom_stages:
         for _, role_key in custom_stages:
             if role_key not in ROLES or role_key == "external_vendor":
@@ -951,6 +973,7 @@ def _build_approval_stages(
             stage_no=idx,
             stage_name=stage_name,
             required_role=role_key,
+            approval_mode=approval_mode,
         )
         s.add(row)
         created.append(row)
@@ -965,6 +988,7 @@ def transition(
     *,
     reason: str | None = None,
     stages: list[tuple[str, str]] | None = None,
+    approval_mode: str = "sequential",
 ) -> dict[str, Any]:
     if action not in TRANSITIONS:
         raise NotFound("unknown contract action")
@@ -984,7 +1008,7 @@ def transition(
             )
         if action == "submit-approval":
             tenant = s.get(Tenant, p.tenant_id)
-            _build_approval_stages(s, c, tenant, stages)
+            _build_approval_stages(s, c, tenant, stages, approval_mode=approval_mode)
             emit_event(
                 s,
                 p.tenant_id,
@@ -1031,6 +1055,7 @@ def approve_stage(
     *,
     decision: str,
     comment: str | None = None,
+    stage_no: int | None = None,
 ) -> dict[str, Any]:
     check_perm(ctx, p, "contract.approve")
     if decision not in ("approve", "reject"):
@@ -1058,10 +1083,21 @@ def approve_stage(
         pending = [st for st in stages if st.status == "pending"]
         if not pending:
             raise InvalidTransition("no pending approval stage remains")
-        current_stage = pending[0]
+        if stage_no is not None and any(st.approval_mode == "parallel" for st in pending):
+            matched = [st for st in pending if st.stage_no == stage_no]
+            if not matched:
+                raise NotFound("pending approval stage not found")
+            current_stage = matched[0]
+        else:
+            current_stage = pending[0]
 
         roles = _caller_roles(s, p.membership_id)
-        if current_stage.required_role not in roles and "tenant_admin" not in roles:
+        is_delegate = current_stage.delegated_to_user_id == p.user_id
+        if (
+            not is_delegate
+            and current_stage.required_role not in roles
+            and "tenant_admin" not in roles
+        ):
             raise Forbidden(
                 f"this stage requires role {current_stage.required_role}",
                 required_role=current_stage.required_role,

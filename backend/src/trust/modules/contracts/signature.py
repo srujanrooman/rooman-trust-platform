@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Protocol
 
-from trust.shared.errors import Forbidden, ValidationFailed
+import httpx
+
+from trust.shared.errors import DomainError, Forbidden, ValidationFailed
 
 
 @dataclass(frozen=True)
@@ -172,3 +174,110 @@ class SandboxSignatureAdapter:
                 f"status={s.get('status')} signed_at={s.get('signed_at') or '-'}"
             )
         return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+class SignatureProviderUnavailable(DomainError):
+    status = 503
+    code = "SIGNATURE_PROVIDER_UNAVAILABLE"
+    title = "E-signature provider unavailable"
+
+
+class WebhookHttpSignatureAdapter(SandboxSignatureAdapter):
+    """Production-capable HTTP e-signature provider adapter with TLS, auth, and HMAC webhooks."""
+
+    provider_name = "http_esign"
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str,
+        env: str = "development",
+        timeout_seconds: float = 10.0,
+        ca_cert_path: str | None = None,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        clean = base_url.strip().rstrip("/")
+        if not clean:
+            raise SignatureProviderUnavailable("E-signature API base URL is required")
+        if env == "production" and not clean.startswith("https://"):
+            raise SignatureProviderUnavailable(
+                "E-signature API base URL must use https:// in production"
+            )
+        if not api_key or not api_key.strip():
+            raise SignatureProviderUnavailable("E-signature API key is required")
+        self._base_url = clean
+        self._api_key = api_key.strip()
+        self._timeout = timeout_seconds
+        self._verify: bool | str = (
+            ca_cert_path.strip() if ca_cert_path and ca_cert_path.strip() else True
+        )
+        self._transport = transport
+
+    def create_envelope(
+        self,
+        contract_id: uuid.UUID,
+        version_no: int,
+        title: str,
+        signers: list[dict[str, Any]],
+    ) -> EnvelopeCreated:
+        kwargs: dict[str, Any] = {
+            "timeout": self._timeout,
+            "verify": self._verify,
+            "headers": {"Authorization": f"Bearer {self._api_key}"},
+        }
+        if self._transport is not None:
+            kwargs["transport"] = self._transport
+        try:
+            with httpx.Client(**kwargs) as client:
+                resp = client.post(
+                    f"{self._base_url}/v1/envelopes",
+                    json={
+                        "contract_id": str(contract_id),
+                        "version_no": version_no,
+                        "title": title,
+                        "signers": [
+                            {
+                                "name": s["name"],
+                                "email": s["email"],
+                                "role": s.get("role", "signer"),
+                            }
+                            for s in signers
+                        ],
+                    },
+                )
+        except (httpx.TimeoutException, httpx.ConnectError, httpx.HTTPError) as exc:
+            raise SignatureProviderUnavailable("E-signature provider request failed") from exc
+        if resp.status_code in (401, 403) or resp.status_code >= 500:
+            raise SignatureProviderUnavailable("E-signature provider rejected or failed request")
+        if resp.status_code >= 400:
+            raise ValidationFailed("E-signature provider rejected envelope payload")
+        body = resp.json()
+        env_id = str(body.get("envelope_id") or "").strip()
+        if not env_id:
+            raise SignatureProviderUnavailable("E-signature provider returned invalid envelope_id")
+        return EnvelopeCreated(
+            provider=self.provider_name,
+            provider_envelope_id=env_id,
+            status=str(body.get("status") or "sent"),
+        )
+
+
+class RoomanSignAdapter(SandboxSignatureAdapter):
+    """First-party Rooman Sign adapter behind the Contracts `SignatureProvider` port."""
+
+    provider_name = "rooman_sign"
+
+    def create_envelope(
+        self,
+        contract_id: uuid.UUID,
+        version_no: int,
+        title: str,
+        signers: list[dict[str, Any]],
+    ) -> EnvelopeCreated:
+        envelope_id = f"rsign-{uuid.uuid4().hex[:16]}"
+        return EnvelopeCreated(
+            provider=self.provider_name,
+            provider_envelope_id=envelope_id,
+            status="pending",
+        )

@@ -54,3 +54,9 @@ class ValidationFailed(DomainError):
     status = 422
     code = "VALIDATION_FAILED"
     title = "Validation failed"
+
+
+class RateLimited(DomainError):
+    status = 429
+    code = "RATE_LIMITED"
+    title = "Rate limit exceeded"

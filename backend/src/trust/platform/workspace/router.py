@@ -1,0 +1,40 @@
+"""Workspace dashboard and global search HTTP router."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query, Request
+
+from trust.platform.authorization.policy import Principal
+from trust.platform.context import PlatformContext
+from trust.platform.identity.auth import get_principal
+from trust.platform.workspace import service
+
+router = APIRouter(prefix="/api/v1/workspace", tags=["workspace"])
+
+
+def get_ctx(request: Request) -> PlatformContext:
+    return request.app.state.ctx
+
+
+@router.get("/dashboard")
+def workspace_dashboard(
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return service.get_workspace_dashboard(get_ctx(request), p)
+
+
+@router.get("/search")
+def workspace_search(
+    request: Request,
+    q: str = Query(min_length=2, max_length=120),
+    category: str = Query(default="all", max_length=32),
+    limit: int = Query(default=20, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return service.search_workspace(
+        get_ctx(request), p, query=q, category=category, limit=limit, offset=offset
+    )

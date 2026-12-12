@@ -474,4 +474,21 @@ def issue_recovery_grant(
             },
             tenant_id=tenant_id,
         )
+        from trust.platform.security_audit.service import record_security_event
+
+        record_security_event(
+            s,
+            ctx,
+            tenant_id=tenant_id,
+            actor_id=p.user_id,
+            actor_kind=p.kind,
+            category="vault",
+            action="vault.recovery_grant.issued",
+            severity="critical",
+            resource_kind="vault_grant",
+            resource_id=str(grant.id),
+            outcome="ok",
+            correlation_id=p.correlation_id,
+            metadata={"item_id": str(item_id), "principal_id": str(member.user_id), "ttl_hours": ttl_hours},
+        )
         return _grant_view(grant)

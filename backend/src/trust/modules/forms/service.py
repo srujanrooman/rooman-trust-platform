@@ -40,6 +40,13 @@ def _form_view(f: Form) -> dict[str, Any]:
         "status": f.status,
         "current_version_no": f.current_version_no,
         "current_version_id": str(f.current_version_id) if f.current_version_id else None,
+        "public_enabled": f.public_enabled,
+        "public_slug": f.public_slug,
+        "embed_enabled": f.embed_enabled,
+        "embed_allowed_origins": list(f.embed_allowed_origins or []),
+        "owner_id": str(f.owner_id) if f.owner_id else str(f.created_by),
+        "folder_id": str(f.folder_id) if f.folder_id else None,
+        "settings": dict(f.settings or {}),
         "created_at": f.created_at.isoformat(),
         "updated_at": f.updated_at.isoformat(),
     }
@@ -184,6 +191,7 @@ def update_form(
     description: str | None = None,
     category: str | None = None,
     audience: str | None = None,
+    settings: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     check_perm(ctx, p, "form.build")
     if audience is not None and audience not in FORM_AUDIENCES:
@@ -200,6 +208,12 @@ def update_form(
             f.category = category.strip().lower() or "general"
         if audience is not None:
             f.audience = audience
+        if settings is not None:
+            if not isinstance(settings, dict):
+                raise ValidationFailed("settings must be an object")
+            merged = dict(f.settings or {})
+            merged.update(settings)
+            f.settings = merged
         f.updated_at = now_utc()
         audit_event(s, p, "form.updated", "form", f.id)
         return _form_view(f)

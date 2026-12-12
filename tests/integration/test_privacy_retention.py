@@ -161,6 +161,7 @@ def test_retention_rule_lifecycle_activation_supersession_retirement_and_rls(
         scope_module="forms",
         subject_ref=f"forms:{uuid.uuid4()}",
         retention_rule_id=v1_id,
+        as_of=ts1 + timedelta(seconds=1),
     )
     assert assessment["status"] == "awaiting_owner_consumer"
 
@@ -253,6 +254,7 @@ def test_retention_rule_lifecycle_activation_supersession_retirement_and_rls(
         scope_module="forms",
         subject_ref=f"forms:{uuid.uuid4()}",
         retention_rule_id=v2_id,
+        as_of=ts2 + timedelta(seconds=1),
     )
     retired_v2 = retire_retention_rule(ctx, co_a, rule_id=v2_id)
     assert retired_v2["status"] == "retired"

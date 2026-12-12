@@ -34,7 +34,7 @@ def test_migration_applied_and_runtime_role_is_unprivileged(databases) -> None: 
     with databases.owner.connect() as c:
         assert (
             c.execute(text("SELECT version_num FROM alembic_version")).scalar()
-            == "0008"
+            == "0020"
         )
         role = c.execute(
             text(

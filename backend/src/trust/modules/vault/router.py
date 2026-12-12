@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel, Field, SecretStr
 
-from trust.modules.vault import grants, service
+from trust.modules.vault import credentials, grants, service
 from trust.platform.authorization.policy import Principal
 from trust.platform.identity.auth import get_ctx, get_principal, require_platform_admin
 
@@ -23,6 +23,7 @@ class VaultItemCreateIn(BaseModel):
     description: str | None = Field(default=None, max_length=1000)
     tags: list[str] | None = Field(default=None, max_length=20)
     rotation_due_on: date | None = None
+    policy_id: uuid.UUID | None = None
 
 
 class VaultItemUpdateIn(BaseModel):
@@ -30,6 +31,7 @@ class VaultItemUpdateIn(BaseModel):
     description: str | None = Field(default=None, max_length=1000)
     tags: list[str] | None = Field(default=None, max_length=20)
     rotation_due_on: date | None = None
+    policy_id: uuid.UUID | None = None
 
 
 class VaultItemRotateIn(BaseModel):
@@ -43,6 +45,8 @@ class VaultItemArchiveIn(BaseModel):
 
 class VaultRevealIn(BaseModel):
     justification: str = Field(min_length=5, max_length=500)
+    totp_code: str | None = Field(default=None, max_length=16)
+    password: str | None = Field(default=None, max_length=256)
 
 
 class VaultAccessRequestIn(BaseModel):
@@ -89,6 +93,7 @@ def create_item(
         description=body.description,
         tags=body.tags,
         rotation_due_on=body.rotation_due_on,
+        policy_id=body.policy_id,
     )
 
 
@@ -181,7 +186,14 @@ def reveal_item(
     response: Response,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    out = service.reveal_item_secret(get_ctx(request), p, item_id, justification=body.justification)
+    out = service.reveal_item_secret(
+        get_ctx(request),
+        p,
+        item_id,
+        justification=body.justification,
+        totp_code=body.totp_code,
+        password=body.password,
+    )
     response.headers["Cache-Control"] = "no-store"
     response.headers["Pragma"] = "no-cache"
     return out
@@ -302,3 +314,206 @@ def issue_recovery_grant(
         justification=body.justification,
         ttl_hours=body.ttl_hours,
     )
+
+
+# ------------------------------------------------------------------ Slice 2: generator, policies, health, history, auto-rotate
+
+
+class GeneratePasswordIn(BaseModel):
+    length: int = Field(default=20, ge=8, le=128)
+    include_upper: bool = True
+    include_lower: bool = True
+    include_digits: bool = True
+    include_symbols: bool = True
+    exclude_ambiguous: bool = True
+
+
+class AssessPasswordIn(BaseModel):
+    secret_value: SecretStr
+    allow_external_hibp: bool = False
+
+
+class PasswordPolicyCreateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    is_default: bool = False
+    min_length: int = Field(default=12, ge=6, le=128)
+    max_length: int = Field(default=128, ge=6, le=128)
+    require_upper: bool = True
+    require_lower: bool = True
+    require_digit: bool = True
+    require_symbol: bool = True
+    max_age_days: int | None = Field(default=90, ge=1, le=3650)
+    forbid_reuse: bool = True
+    check_breach: bool = True
+
+
+class AutoRotateIn(BaseModel):
+    adapter: str = Field(default="rooman_api_key", max_length=40)
+    target_ref: str | None = Field(default=None, max_length=255)
+
+
+@router.post("/vault/generate-password")
+def generate_password_endpoint(
+    body: GeneratePasswordIn,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    _ = p
+    return credentials.generate_password(
+        length=body.length,
+        include_upper=body.include_upper,
+        include_lower=body.include_lower,
+        include_digits=body.include_digits,
+        include_symbols=body.include_symbols,
+        exclude_ambiguous=body.exclude_ambiguous,
+    )
+
+
+@router.post("/vault/assess-password")
+def assess_password_endpoint(
+    body: AssessPasswordIn,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    _ = p
+    raw = body.secret_value.get_secret_value()
+    strength = credentials.assess_password_strength(raw)
+    breach = credentials.check_password_breached(
+        raw, allow_external_hibp=body.allow_external_hibp
+    )
+    return {**strength, **breach}
+
+
+@router.post("/vault/policies", status_code=201)
+def create_policy(
+    body: PasswordPolicyCreateIn,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return credentials.create_password_policy(
+        get_ctx(request),
+        p,
+        name=body.name,
+        is_default=body.is_default,
+        min_length=body.min_length,
+        max_length=body.max_length,
+        require_upper=body.require_upper,
+        require_lower=body.require_lower,
+        require_digit=body.require_digit,
+        require_symbol=body.require_symbol,
+        max_age_days=body.max_age_days,
+        forbid_reuse=body.forbid_reuse,
+        check_breach=body.check_breach,
+    )
+
+
+@router.get("/vault/policies")
+def list_policies(
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return {"items": credentials.list_password_policies(get_ctx(request), p)}
+
+
+@router.delete("/vault/policies/{policy_id}")
+def delete_policy(
+    policy_id: uuid.UUID,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return credentials.delete_password_policy(get_ctx(request), p, policy_id)
+
+
+@router.get("/vault/health")
+def vault_health(
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return credentials.get_vault_health(get_ctx(request), p)
+
+
+@router.post("/vault/reminders")
+def vault_reminders(
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return credentials.send_renewal_reminders(get_ctx(request), p)
+
+
+@router.get("/vault/items/{item_id}/versions")
+def list_versions(
+    item_id: uuid.UUID,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return {"items": credentials.list_item_versions(get_ctx(request), p, item_id)}
+
+
+@router.post("/vault/items/{item_id}/versions/{version_no}/restore")
+def restore_version(
+    item_id: uuid.UUID,
+    version_no: int,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return credentials.restore_item_version(
+        get_ctx(request), p, item_id, version_no=version_no
+    )
+
+
+@router.post("/vault/items/{item_id}/auto-rotate")
+def auto_rotate(
+    item_id: uuid.UUID,
+    body: AutoRotateIn,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return credentials.rotate_with_adapter(
+        get_ctx(request),
+        p,
+        item_id,
+        adapter=body.adapter,
+        target_ref=body.target_ref,
+    )
+
+
+class AutofillAuditIn(BaseModel):
+    origin: str = Field(min_length=4, max_length=255)
+    action_type: str = Field(default="autofill", max_length=32)
+
+
+@router.post("/vault/items/{item_id}/autofill-audit")
+def record_autofill_audit(
+    item_id: uuid.UUID,
+    body: AutofillAuditIn,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    from trust.modules.vault._common import check_perm
+    from trust.modules.vault.models import VaultItem
+    from trust.platform.security_audit.service import record_security_event
+    from trust.shared.db import tenant_session
+    from trust.shared.errors import NotFound, ValidationFailed
+
+    check_perm(get_ctx(request), p, "vault.item.read_meta")
+    if body.action_type not in ("autofill", "clipboard_copy"):
+        raise ValidationFailed("action_type must be 'autofill' or 'clipboard_copy'")
+    ctx = get_ctx(request)
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        item = s.get(VaultItem, item_id)
+        if item is None:
+            raise NotFound("vault item not found")
+        record_security_event(
+            s,
+            ctx,
+            tenant_id=p.tenant_id,
+            actor_id=p.user_id,
+            actor_kind=p.kind,
+            category="vault",
+            action=f"vault.extension.{body.action_type}",
+            severity="info",
+            resource_kind="vault_item",
+            resource_id=str(item.id),
+            outcome="ok",
+            correlation_id=p.correlation_id,
+            metadata={"origin": body.origin[:255], "item_name": item.name},
+        )
+    return {"recorded": True}

@@ -348,7 +348,15 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
     assert r_close.status_code == 200, r_close.text
     assert r_close.json()["closed_outcome"] == "fulfilled"
 
-    # Retire retention rule.
+    # Retire retention rule (anchor effective_from strictly in the past to avoid container clock skew).
+    with databases.owner.begin() as c:
+        c.execute(
+            text(
+                "UPDATE retention_rule SET effective_from = clock_timestamp() - interval '5 seconds' "
+                "WHERE id = :rid"
+            ),
+            {"rid": uuid.UUID(rule_id)},
+        )
     assert (
         api.client.post(
             f"/api/v1/privacy/retention-rules/{rule_id}/retire", headers=co_a.auth

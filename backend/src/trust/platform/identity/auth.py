@@ -15,9 +15,10 @@ from fastapi import Depends, Request
 from sqlalchemy import select
 
 from trust.platform.audit.service import record_tenant_event
-from trust.platform.authorization.models import MembershipRole, RolePermission
+from trust.platform.authorization.models import MembershipRole, Role, RolePermission
 from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.context import PlatformContext
+from trust.platform.enterprise_identity.models import VaultGroup, VaultGroupMember
 from trust.platform.identity.models import AppUser, AuthSession
 from trust.platform.tenancy.models import Membership, Tenant
 from trust.shared.db import tenant_session
@@ -33,13 +34,11 @@ def correlation_id_of(request: Request) -> str:
     return str(getattr(request.state, "correlation_id", "unknown"))
 
 
-def get_principal(request: Request) -> Principal:
-    header = request.headers.get("Authorization", "")
-    scheme, _, token = header.partition(" ")
-    if scheme.lower() != "bearer" or not token.strip():
-        raise Unauthenticated("bearer token required")
-    ctx = get_ctx(request)
-    claims = ctx.tokens.verify(token.strip())
+def authenticate_bearer_token(
+    ctx: PlatformContext, raw_token: str, correlation_id: str
+) -> Principal:
+    """Validate a JWT bearer token against active session, user, tenant, and membership."""
+    claims = ctx.tokens.verify(raw_token.strip())
     now = datetime.now(UTC)
 
     with tenant_session(claims.tenant_id, ctx.engine, claims.user_id) as s:
@@ -66,7 +65,7 @@ def get_principal(request: Request) -> Principal:
             raise Forbidden("organization is not active", code="TENANT_INACTIVE")
         if member is None or member.status != "active":
             raise Forbidden("membership is not active", code="MEMBERSHIP_INACTIVE")
-        perms = frozenset(
+        perms = set(
             s.execute(
                 select(RolePermission.permission_key)
                 .join(MembershipRole, MembershipRole.role_id == RolePermission.role_id)
@@ -75,7 +74,27 @@ def get_principal(request: Request) -> Principal:
             .scalars()
             .all()
         )
-        principal = Principal(
+        group_role_keys: set[str] = set()
+        for rkeys in s.execute(
+            select(VaultGroup.role_keys)
+            .join(VaultGroupMember, VaultGroupMember.group_id == VaultGroup.id)
+            .where(VaultGroupMember.membership_id == member.id)
+        ).scalars():
+            if rkeys:
+                group_role_keys.update(rkeys)
+        if group_role_keys:
+            group_perms = set(
+                s.execute(
+                    select(RolePermission.permission_key)
+                    .join(Role, Role.id == RolePermission.role_id)
+                    .where(Role.tenant_id.is_(None), Role.key.in_(group_role_keys))
+                )
+                .scalars()
+                .all()
+            )
+            group_perms.discard("vault.item.reveal")
+            perms.update(group_perms)
+        return Principal(
             user_id=user.id,
             tenant_id=tenant.id,
             session_id=sess.id,
@@ -83,11 +102,18 @@ def get_principal(request: Request) -> Principal:
             kind="human",
             user_kind=member.user_kind,
             vendor_id=member.vendor_id,
-            permissions=perms,
+            permissions=frozenset(perms),
             is_platform_admin=user.is_platform_admin,
-            correlation_id=correlation_id_of(request),
+            correlation_id=correlation_id,
         )
-    return principal
+
+
+def get_principal(request: Request) -> Principal:
+    header = request.headers.get("Authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise Unauthenticated("bearer token required")
+    return authenticate_bearer_token(get_ctx(request), token, correlation_id_of(request))
 
 
 def require_permission(permission: str) -> Callable[..., Principal]:

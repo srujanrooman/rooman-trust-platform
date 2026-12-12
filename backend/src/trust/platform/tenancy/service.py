@@ -6,6 +6,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -567,3 +568,169 @@ def update_tenant_settings(
             "contract_approval_threshold": float(tenant.contract_approval_threshold),
             "ai_routing_policy": tenant.ai_routing_policy,
         }
+
+
+def list_permissions_catalogue() -> list[dict[str, str]]:
+    from trust.platform.authorization.catalogue import PERMISSIONS
+
+    return [{"key": k, "description": d} for k, d in sorted(PERMISSIONS.items())]
+
+
+def _validate_custom_role_permissions(actor: Principal, perm_keys: list[str]) -> list[str]:
+    from trust.platform.authorization.catalogue import _TENANT_ADMIN_EXCLUDED, PERMISSIONS
+
+    clean = sorted({k.strip() for k in perm_keys if k.strip()})
+    if not clean:
+        raise ValidationFailed("at least one permission is required")
+    unknown = [k for k in clean if k not in PERMISSIONS]
+    if unknown:
+        raise ValidationFailed(f"unknown permissions: {', '.join(unknown)}")
+    if not actor.is_platform_admin:
+        disallowed = [k for k in clean if k in _TENANT_ADMIN_EXCLUDED]
+        if disallowed:
+            raise Forbidden(f"cannot grant system-only permissions: {', '.join(disallowed)}")
+    return clean
+
+
+def create_custom_role(
+    ctx: PlatformContext,
+    actor: Principal,
+    *,
+    key: str,
+    name: str,
+    permissions: list[str],
+) -> dict[str, Any]:
+    import re
+
+    from trust.platform.authorization.catalogue import ROLES
+
+    clean_key = key.strip().lower()
+    clean_name = name.strip()
+    if not re.match(r"^[a-z][a-z0-9_]{1,40}$", clean_key):
+        raise ValidationFailed("role key must match ^[a-z][a-z0-9_]{1,40}$")
+    if clean_key in ROLES:
+        raise Conflict("cannot override built-in system role key")
+    if not clean_name or len(clean_name) > 120:
+        raise ValidationFailed("role name must be 1 to 120 characters")
+    clean_perms = _validate_custom_role_permissions(actor, permissions)
+
+    with tenant_session(actor.tenant_id, ctx.engine, actor.user_id) as s:
+        existing = s.execute(
+            select(Role).where(Role.tenant_id == actor.tenant_id, Role.key == clean_key)
+        ).scalar_one_or_none()
+        if existing is not None:
+            raise Conflict("custom role key already exists in this organization")
+        role = Role(tenant_id=actor.tenant_id, key=clean_key, name=clean_name)
+        s.add(role)
+        s.flush()
+        for pk in clean_perms:
+            s.add(RolePermission(role_id=role.id, permission_key=pk))
+        record_tenant_event(
+            s,
+            tenant_id=actor.tenant_id,
+            actor_id=actor.user_id,
+            actor_kind=actor.kind,
+            action="role.created",
+            resource_kind="role",
+            resource_id=role.id,
+            outcome="ok",
+            correlation_id=actor.correlation_id,
+            metadata={"key": clean_key, "permissions": clean_perms},
+        )
+        s.flush()
+        return {
+            "id": str(role.id),
+            "key": role.key,
+            "name": role.name,
+            "is_system": False,
+            "permissions": clean_perms,
+        }
+
+
+def update_custom_role(
+    ctx: PlatformContext,
+    actor: Principal,
+    role_id: uuid.UUID,
+    *,
+    name: str | None = None,
+    permissions: list[str] | None = None,
+) -> dict[str, Any]:
+    from sqlalchemy import delete
+
+    with tenant_session(actor.tenant_id, ctx.engine, actor.user_id) as s:
+        role = s.get(Role, role_id)
+        if role is None:
+            raise NotFound("role not found")
+        if role.tenant_id is None:
+            raise Forbidden("built-in system roles cannot be modified")
+        if name is not None:
+            clean_name = name.strip()
+            if not clean_name or len(clean_name) > 120:
+                raise ValidationFailed("role name must be 1 to 120 characters")
+            role.name = clean_name
+        if permissions is not None:
+            clean_perms = _validate_custom_role_permissions(actor, permissions)
+            s.execute(delete(RolePermission).where(RolePermission.role_id == role.id))
+            for pk in clean_perms:
+                s.add(RolePermission(role_id=role.id, permission_key=pk))
+        else:
+            clean_perms = sorted(
+                s.execute(
+                    select(RolePermission.permission_key).where(RolePermission.role_id == role.id)
+                )
+                .scalars()
+                .all()
+            )
+        record_tenant_event(
+            s,
+            tenant_id=actor.tenant_id,
+            actor_id=actor.user_id,
+            actor_kind=actor.kind,
+            action="role.updated",
+            resource_kind="role",
+            resource_id=role.id,
+            outcome="ok",
+            correlation_id=actor.correlation_id,
+            metadata={"key": role.key, "permissions": clean_perms},
+        )
+        s.flush()
+        return {
+            "id": str(role.id),
+            "key": role.key,
+            "name": role.name,
+            "is_system": False,
+            "permissions": clean_perms,
+        }
+
+
+def delete_custom_role(
+    ctx: PlatformContext,
+    actor: Principal,
+    role_id: uuid.UUID,
+) -> dict[str, Any]:
+    from sqlalchemy import delete
+
+    with tenant_session(actor.tenant_id, ctx.engine, actor.user_id) as s:
+        role = s.get(Role, role_id)
+        if role is None:
+            raise NotFound("role not found")
+        if role.tenant_id is None:
+            raise Forbidden("built-in system roles cannot be deleted")
+        role_key = role.key
+        s.execute(delete(MembershipRole).where(MembershipRole.role_id == role.id))
+        s.execute(delete(RolePermission).where(RolePermission.role_id == role.id))
+        s.delete(role)
+        record_tenant_event(
+            s,
+            tenant_id=actor.tenant_id,
+            actor_id=actor.user_id,
+            actor_kind=actor.kind,
+            action="role.deleted",
+            resource_kind="role",
+            resource_id=role_id,
+            outcome="ok",
+            correlation_id=actor.correlation_id,
+            metadata={"key": role_key},
+        )
+        s.flush()
+        return {"deleted": True, "id": str(role_id)}

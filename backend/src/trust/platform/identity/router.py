@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from trust.platform.authorization.models import MembershipRole, Role, RolePermission
 from trust.platform.authorization.policy import Principal
-from trust.platform.identity import service
+from trust.platform.identity import devices, mfa, service
 from trust.platform.identity.auth import correlation_id_of, get_ctx, get_principal
 from trust.platform.identity.models import AppUser
 from trust.platform.tenancy import service as tenancy
@@ -35,6 +35,8 @@ class LoginIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
     tenant_id: uuid.UUID | None = None
+    totp_code: str | None = Field(default=None, max_length=16)
+    recovery_code: str | None = Field(default=None, max_length=32)
 
 
 class FederatedIn(BaseModel):
@@ -64,6 +66,16 @@ class AcceptIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=200)
     password: str | None = Field(default=None, max_length=256)
     id_token: str | None = Field(default=None, max_length=8192)
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=12, max_length=256)
+    revoke_other_sessions: bool = True
+
+
+class ProfileUpdateIn(BaseModel):
+    display_name: str = Field(min_length=1, max_length=120)
 
 
 def _session_body(issued: service.IssuedSession) -> dict[str, Any]:
@@ -124,7 +136,13 @@ def register(body: RegisterIn, request: Request) -> dict[str, str]:
 @router.post("/api/v1/auth/login")
 def login(body: LoginIn, request: Request, response: Response) -> dict[str, Any]:
     issued = service.login(
-        get_ctx(request), body.email, body.password, body.tenant_id, correlation_id_of(request)
+        get_ctx(request),
+        body.email,
+        body.password,
+        body.tenant_id,
+        correlation_id_of(request),
+        totp_code=body.totp_code,
+        recovery_code=body.recovery_code,
     )
     return session_response(request, response, issued)
 
@@ -206,6 +224,36 @@ def accept_invitation(body: AcceptIn, request: Request, response: Response) -> d
     return session_response(request, response, issued)
 
 
+@router.post("/api/v1/auth/change-password")
+def change_password(
+    body: ChangePasswordIn,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return service.change_password(
+        get_ctx(request),
+        principal,
+        current_password=body.current_password,
+        new_password=body.new_password,
+        revoke_other_sessions=body.revoke_other_sessions,
+        correlation_id=correlation_id_of(request),
+    )
+
+
+@router.patch("/api/v1/auth/me")
+def update_me(
+    body: ProfileUpdateIn,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return service.update_profile(
+        get_ctx(request),
+        principal,
+        display_name=body.display_name,
+        correlation_id=correlation_id_of(request),
+    )
+
+
 @router.get("/api/v1/auth/me")
 def me(request: Request, principal: Principal = Depends(get_principal)) -> dict[str, Any]:
     ctx = get_ctx(request)
@@ -240,3 +288,191 @@ def me(request: Request, principal: Principal = Depends(get_principal)) -> dict[
 @router.get("/.well-known/jwks.json", tags=["identity"])
 def jwks(request: Request) -> dict[str, Any]:
     return get_ctx(request).tokens.jwks()
+
+
+# ------------------------------------------------------------------ Slice 1: MFA, WebAuthn, step-up & sessions
+
+
+class TotpVerifyIn(BaseModel):
+    code: str = Field(min_length=6, max_length=16)
+
+
+class TotpDisableIn(BaseModel):
+    code: str | None = Field(default=None, max_length=16)
+    password: str | None = Field(default=None, max_length=256)
+
+
+class WebauthnRegisterVerifyIn(BaseModel):
+    credential_id: str = Field(min_length=1, max_length=512)
+    client_data_json: str = Field(min_length=1)
+    public_key_pem: str = Field(min_length=1)
+    alg: str = Field(default="ES256", max_length=16)
+    label: str = Field(default="Security Key", max_length=120)
+    transports: list[str] | None = None
+
+
+class WebauthnAssertionIn(BaseModel):
+    credential_id: str = Field(min_length=1, max_length=512)
+    client_data_json: str = Field(min_length=1)
+    authenticator_data: str = Field(min_length=1)
+    signature: str = Field(min_length=1)
+
+
+class StepUpIn(BaseModel):
+    password: str | None = Field(default=None, max_length=256)
+    totp_code: str | None = Field(default=None, max_length=16)
+    recovery_code: str | None = Field(default=None, max_length=32)
+    webauthn_assertion: WebauthnAssertionIn | None = None
+
+
+@router.get("/api/v1/auth/mfa/status")
+def mfa_status(request: Request, p: Principal = Depends(get_principal)) -> dict[str, Any]:
+    return mfa.get_mfa_status(get_ctx(request), p)
+
+
+@router.post("/api/v1/auth/mfa/totp/enroll")
+def totp_enroll(request: Request, p: Principal = Depends(get_principal)) -> dict[str, Any]:
+    return mfa.enroll_totp(get_ctx(request), p)
+
+
+@router.post("/api/v1/auth/mfa/totp/verify")
+def totp_verify(
+    body: TotpVerifyIn, request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    return mfa.verify_and_enable_totp(get_ctx(request), p, body.code)
+
+
+@router.delete("/api/v1/auth/mfa/totp")
+def totp_disable(
+    body: TotpDisableIn, request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    return mfa.disable_totp(get_ctx(request), p, code=body.code, password=body.password)
+
+
+@router.post("/api/v1/auth/webauthn/register/options")
+def webauthn_reg_options(
+    request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    origin = request.headers.get("origin") or str(request.base_url).rstrip("/")
+    rp_id = request.url.hostname or "localhost"
+    return mfa.webauthn_register_options(get_ctx(request), p, rp_id=rp_id, origin=origin)
+
+
+@router.post("/api/v1/auth/webauthn/register/verify", status_code=201)
+def webauthn_reg_verify(
+    body: WebauthnRegisterVerifyIn,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return mfa.webauthn_register_verify(
+        get_ctx(request),
+        p,
+        credential_id=body.credential_id,
+        client_data_json=body.client_data_json,
+        public_key_pem=body.public_key_pem,
+        alg=body.alg,
+        label=body.label,
+        transports=body.transports,
+    )
+
+
+@router.post("/api/v1/auth/webauthn/authenticate/options")
+def webauthn_auth_opts(
+    request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    origin = request.headers.get("origin") or str(request.base_url).rstrip("/")
+    rp_id = request.url.hostname or "localhost"
+    return mfa.webauthn_auth_options(get_ctx(request), p, rp_id=rp_id, origin=origin)
+
+
+@router.post("/api/v1/auth/webauthn/authenticate/verify")
+def webauthn_auth_verify(
+    body: WebauthnAssertionIn,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return mfa.webauthn_auth_verify(
+        get_ctx(request),
+        p,
+        credential_id=body.credential_id,
+        client_data_json=body.client_data_json,
+        authenticator_data=body.authenticator_data,
+        signature=body.signature,
+    )
+
+
+@router.delete("/api/v1/auth/webauthn/credentials/{cred_id}")
+def webauthn_delete(
+    cred_id: uuid.UUID, request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    return mfa.delete_webauthn_credential(get_ctx(request), p, cred_id)
+
+
+@router.post("/api/v1/auth/step-up")
+def step_up(
+    body: StepUpIn, request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    return mfa.perform_step_up(
+        get_ctx(request),
+        p,
+        password=body.password,
+        totp_code=body.totp_code,
+        recovery_code=body.recovery_code,
+        webauthn_assertion=body.webauthn_assertion.model_dump() if body.webauthn_assertion else None,
+    )
+
+
+@router.get("/api/v1/auth/sessions")
+def list_sessions(request: Request, p: Principal = Depends(get_principal)) -> dict[str, Any]:
+    return {"items": mfa.list_user_sessions(get_ctx(request), p)}
+
+
+@router.delete("/api/v1/auth/sessions/{session_id}")
+def revoke_session(
+    session_id: uuid.UUID, request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    return mfa.revoke_user_session(get_ctx(request), p, session_id)
+
+
+@router.post("/api/v1/auth/sessions/revoke-others")
+def revoke_others(request: Request, p: Principal = Depends(get_principal)) -> dict[str, Any]:
+    return mfa.revoke_other_sessions(get_ctx(request), p)
+
+
+class DeviceRegisterIn(BaseModel):
+    device_name: str = Field(min_length=2, max_length=120)
+    platform: str = Field(min_length=2, max_length=24)
+    device_fingerprint: str = Field(min_length=8, max_length=128)
+    app_version: str = Field(default="1.0.0", max_length=40)
+    biometric_enabled: bool = False
+
+
+@router.post("/api/v1/auth/devices/register", status_code=201)
+def register_device(
+    body: DeviceRegisterIn, request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    return devices.register_device(
+        get_ctx(request),
+        p,
+        device_name=body.device_name,
+        platform=body.platform,
+        device_fingerprint=body.device_fingerprint,
+        app_version=body.app_version,
+        biometric_enabled=body.biometric_enabled,
+    )
+
+
+@router.get("/api/v1/auth/devices")
+def list_devices(
+    request: Request,
+    all_tenant: bool = False,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return devices.list_devices(get_ctx(request), p, all_tenant=all_tenant)
+
+
+@router.delete("/api/v1/auth/devices/{device_id}")
+def revoke_device(
+    device_id: uuid.UUID, request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    return devices.revoke_device(get_ctx(request), p, device_id)

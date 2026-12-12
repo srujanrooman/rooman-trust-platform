@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: rooman-vault-sync-controller
+  namespace: rooman-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: rooman-vault-sync-controller
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create", "update", "patch"]
+  - apiGroups: ["vault.rooman.io"]
+    resources: ["roomanvaultsecrets", "roomanvaultsecrets/status"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: rooman-vault-sync-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: rooman-vault-sync-controller
+subjects:
+  - kind: ServiceAccount
+    name: rooman-vault-sync-controller
+    namespace: rooman-system

@@ -95,6 +95,7 @@ def create_item(
     description: str | None = None,
     tags: list[str] | None = None,
     rotation_due_on: date | None = None,
+    policy_id: uuid.UUID | None = None,
     key_provider: VaultKeyProvider | None = None,
 ) -> dict[str, Any]:
     check_perm(ctx, p, "vault.item.create")
@@ -124,6 +125,19 @@ def create_item(
 
     try:
         with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+            from trust.modules.vault.credentials import (
+                enforce_policy_for_secret,
+                record_item_version,
+            )
+
+            pol, secret_hmac, strength, breach = enforce_policy_for_secret(
+                s,
+                ctx.settings,
+                p.tenant_id,
+                secret_value=secret_value,
+                policy_id=policy_id,
+            )
+            now = now_utc()
             item = VaultItem(
                 id=item_id,
                 tenant_id=p.tenant_id,
@@ -137,12 +151,19 @@ def create_item(
                 wrapped_dek=enc.wrapped_dek,
                 key_ref=enc.key_ref,
                 rotation_due_on=rotation_due_on,
-                last_rotated_at=now_utc(),
+                last_rotated_at=now,
+                secret_hmac=secret_hmac,
+                strength_score=strength["score"],
+                is_weak=strength["is_weak"],
+                is_breached=breach["breached"],
+                breach_checked_at=now,
+                policy_id=pol.id if pol else None,
                 status="active",
                 created_by=p.user_id,
             )
             s.add(item)
             s.flush()
+            record_item_version(s, item, actor_id=p.user_id)
             record_vault_audit(
                 s,
                 p,
@@ -261,6 +282,17 @@ def rotate_item_secret(
         if item.status != "active":
             raise InvalidTransition(f"cannot rotate vault item in status '{item.status}'")
 
+        from trust.modules.vault.credentials import enforce_policy_for_secret, record_item_version
+
+        pol, secret_hmac, strength, breach = enforce_policy_for_secret(
+            s,
+            ctx.settings,
+            p.tenant_id,
+            secret_value=secret_value,
+            policy_id=item.policy_id,
+            exclude_item_id=item.id,
+        )
+
         plaintext_buf = bytearray(secret_value.encode("utf-8"))
         try:
             enc = encrypt_secret(
@@ -279,8 +311,16 @@ def rotate_item_secret(
         item.ciphertext = enc.ciphertext
         item.wrapped_dek = enc.wrapped_dek
         item.key_ref = enc.key_ref
+        item.secret_hmac = secret_hmac
+        item.strength_score = strength["score"]
+        item.is_weak = strength["is_weak"]
+        item.is_breached = breach["breached"]
+        item.breach_checked_at = now
+        if pol is not None:
+            item.policy_id = pol.id
         item.last_rotated_at = now
         item.updated_at = now
+        record_item_version(s, item, actor_id=p.user_id)
         if rotation_due_on is not _UNSET:
             item.rotation_due_on = rotation_due_on if isinstance(rotation_due_on, date) else None
         record_vault_audit(
@@ -332,6 +372,23 @@ def archive_item(
             "vault.item.archived",
             {"item_id": str(item.id)},
         )
+        from trust.platform.security_audit.service import record_security_event
+
+        record_security_event(
+            s,
+            ctx,
+            tenant_id=p.tenant_id,
+            actor_id=p.user_id,
+            actor_kind=p.kind,
+            category="vault",
+            action="vault.item.archived",
+            severity="medium",
+            resource_kind="vault_item",
+            resource_id=str(item.id),
+            outcome="ok",
+            correlation_id=p.correlation_id,
+            metadata={"name": item.name},
+        )
         s.flush()
         return item.metadata_dict()
 
@@ -342,6 +399,8 @@ def reveal_item_secret(
     item_id: uuid.UUID,
     *,
     justification: str,
+    totp_code: str | None = None,
+    password: str | None = None,
     key_provider: VaultKeyProvider | None = None,
 ) -> dict[str, Any]:
     """Decrypt and return plaintext secret only for authorized human principals with active grant."""
@@ -382,6 +441,18 @@ def reveal_item_secret(
             or member.user_kind != "internal"
         ):
             raise Forbidden("active internal human membership required to reveal secrets")
+
+        from trust.platform.identity.mfa import require_recent_step_up_in_session
+
+        require_recent_step_up_in_session(
+            s,
+            ctx,
+            p,
+            sess,
+            tenant_requires_step_up=False,
+            totp_code=totp_code,
+            password=password,
+        )
 
         # Consistent lock ordering: VaultItem -> VaultGrant.
         item = _get_item_or_404(s, item_id, for_update=True)
@@ -434,6 +505,23 @@ def reveal_item_secret(
                 audit_action="vault.item.revealed",
                 justification=clean_justification,
                 meta={"grant_id": str(grant.id)},
+            )
+            from trust.platform.security_audit.service import record_security_event
+
+            record_security_event(
+                s,
+                ctx,
+                tenant_id=p.tenant_id,
+                actor_id=p.user_id,
+                actor_kind=p.kind,
+                category="vault",
+                action="vault.item.revealed",
+                severity="info",
+                resource_kind="vault_item",
+                resource_id=str(item.id),
+                outcome="ok",
+                correlation_id=p.correlation_id,
+                metadata={"grant_id": str(grant.id)},
             )
             item_name = item.name
             item_kind = item.kind

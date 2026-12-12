@@ -1,0 +1,23 @@
+# Rooman-owned Alertmanager configuration template using Rooman's internal SMTP relay.
+# Render via infrastructure/monitoring/render_alertmanager.py (or container entrypoint) before starting Alertmanager.
+
+global:
+  resolve_timeout: 5m
+  smtp_smarthost: "${ROOMAN_SMTP_HOST}"
+  smtp_from: "${ROOMAN_ALERT_FROM}"
+  smtp_auth_username: "${ROOMAN_SMTP_USER}"
+  smtp_auth_password: "${ROOMAN_SMTP_PASSWORD}"
+  smtp_require_tls: true
+
+route:
+  group_by: ["alertname", "severity"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+  receiver: rooman-ops-email
+
+receivers:
+  - name: rooman-ops-email
+    email_configs:
+      - to: "${ROOMAN_ALERT_TO}"
+        send_resolved: true
