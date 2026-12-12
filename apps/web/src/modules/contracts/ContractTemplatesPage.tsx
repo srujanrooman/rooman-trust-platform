@@ -69,6 +69,10 @@ export function ContractTemplatesPage() {
       postJson(`/api/v1/contract-templates/${v.id}/${v.action}`, {}),
     onSuccess: refresh,
   })
+  const seedPredefined = useMutation({
+    mutationFn: () => postJson('/api/v1/contract-templates/seed-predefined', {}),
+    onSuccess: refresh,
+  })
 
   const createClause = useMutation({
     mutationFn: () => postJson('/api/v1/clause-library', cForm),
@@ -120,7 +124,19 @@ export function ContractTemplatesPage() {
       {err ? <Alert tone="danger">{errText(err)}</Alert> : null}
 
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold text-[var(--color-ink)]">Contract templates</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-[var(--color-ink)]">Contract templates</h2>
+          {can('contract.edit') ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={seedPredefined.isPending}
+              onClick={() => seedPredefined.mutate()}
+            >
+              Seed Predefined Templates
+            </Button>
+          ) : null}
+        </div>
         {can('contract.edit') ? (
           <Card className="max-w-3xl">
             <form onSubmit={submitTemplate} className="grid grid-cols-1 gap-4 sm:grid-cols-2">

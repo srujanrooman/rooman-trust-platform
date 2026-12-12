@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../services/auth'
+import { SmoothScrollProvider } from '../shared/motion'
 import {
   Badge,
   BrandLogo,
@@ -211,7 +212,8 @@ export function Shell() {
   const isMobileModalOpen = isMobile && drawerOpen
 
   return (
-    <div className="flex min-h-screen bg-[var(--color-surface)] text-[var(--color-ink)]">
+    <SmoothScrollProvider>
+    <div className="flex min-h-screen overflow-x-clip bg-[var(--color-surface)] text-[var(--color-ink)]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[var(--radius-control)] focus:bg-[var(--color-brand)] focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
@@ -336,5 +338,6 @@ export function Shell() {
         </main>
       </div>
     </div>
+    </SmoothScrollProvider>
   )
 }

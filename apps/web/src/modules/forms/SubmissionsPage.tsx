@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../services/api'
@@ -14,7 +14,7 @@ import {
   Th,
   type BadgeTone,
 } from '../../shared/theme'
-import { listSubmissions } from './api'
+import { downloadSubmissionsCsv, listSubmissions, moveSubmissionKanban } from './api'
 import type { SubmissionStatus } from './types'
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
@@ -29,16 +29,28 @@ function submissionTone(status: SubmissionStatus): BadgeTone {
 
 export function SubmissionsPage() {
   const { can } = useAuth()
+  const qc = useQueryClient()
   const hasAccess = can('form.read') || can('form.submit') || can('form.review')
+  const canReview = can('form.review')
+
+  const [viewMode, setViewMode] = useState<'table' | 'kanban'>('table')
+  const [dragSubId, setDragSubId] = useState<string | null>(null)
+  const [kanbanErr, setKanbanErr] = useState<string | null>(null)
 
   const [statusFilter, setStatusFilter] = useState<SubmissionStatus | ''>('')
   const [formIdFilter, setFormIdFilter] = useState('')
   const [vendorIdFilter, setVendorIdFilter] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [sortBy, setSortBy] = useState<'created_at' | 'submitted_at' | 'status'>('created_at')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
 
   const filters = {
     status: statusFilter || undefined,
     form_id: formIdFilter.trim() || undefined,
     vendor_id: vendorIdFilter.trim() || undefined,
+    q: searchQuery.trim() || undefined,
+    sort_by: sortBy,
+    sort_dir: sortDir,
   }
 
   const query = useQuery({
@@ -119,7 +131,78 @@ export function SubmissionsPage() {
             className="mt-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-1.5 text-sm text-[var(--color-ink)]"
           />
         </div>
+        <div>
+          <label
+            htmlFor="sub-filter-q"
+            className="block text-xs font-medium text-[var(--color-ink-muted)]"
+          >
+            Search
+          </label>
+          <input
+            id="sub-filter-q"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search answers or email"
+            className="mt-1 rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-1.5 text-sm text-[var(--color-ink)]"
+          />
+        </div>
+        <div>
+          <label
+            htmlFor="sub-sort-by"
+            className="block text-xs font-medium text-[var(--color-ink-muted)]"
+          >
+            Sort
+          </label>
+          <div className="mt-1 flex gap-1">
+            <select
+              id="sub-sort-by"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as 'created_at' | 'submitted_at' | 'status')}
+              className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-2 py-1.5 text-sm text-[var(--color-ink)]"
+            >
+              <option value="created_at">Created</option>
+              <option value="submitted_at">Submitted</option>
+              <option value="status">Status</option>
+            </select>
+            <select
+              aria-label="Sort direction"
+              value={sortDir}
+              onChange={(e) => setSortDir(e.target.value as 'asc' | 'desc')}
+              className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-2 py-1.5 text-sm text-[var(--color-ink)]"
+            >
+              <option value="desc">Desc</option>
+              <option value="asc">Asc</option>
+            </select>
+          </div>
+        </div>
+        <div className="flex items-end gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setViewMode((m) => (m === 'table' ? 'kanban' : 'table'))}
+          >
+            {viewMode === 'table' ? 'Kanban View' : 'Table View'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              void downloadSubmissionsCsv(filters).then((blob) => {
+                const url = URL.createObjectURL(blob)
+                const a = document.createElement('a')
+                a.href = url
+                a.download = 'form-submissions.csv'
+                a.click()
+                URL.revokeObjectURL(url)
+              })
+            }}
+          >
+            Export CSV
+          </Button>
+        </div>
       </Card>
+
+      {kanbanErr && <Alert tone="danger">{kanbanErr}</Alert>}
 
       {query.isPending ? (
         <p className="text-sm text-[var(--color-ink-muted)]">Loading submissions…</p>
@@ -142,7 +225,56 @@ export function SubmissionsPage() {
         </Card>
       ) : null}
 
-      {query.isSuccess && items.length > 0 ? (
+      {query.isSuccess && items.length > 0 && viewMode === 'kanban' ? (
+        <div className="grid gap-4 md:grid-cols-4">
+          {(['submitted', 'returned_for_changes', 'accepted', 'rejected'] as const).map((col) => {
+            const colItems = items.filter((s) => s.status === col)
+            return (
+              <div
+                key={col}
+                onDragOver={(e) => {
+                  if (canReview) e.preventDefault()
+                }}
+                onDrop={() => {
+                  if (!canReview || !dragSubId) return
+                  setKanbanErr(null)
+                  const reason = col === 'accepted' ? undefined : `Moved via Kanban to ${col}`
+                  void moveSubmissionKanban(dragSubId, col, reason)
+                    .then(() => qc.invalidateQueries({ queryKey: ['form-submissions'] }))
+                    .catch((e) => setKanbanErr(errText(e)))
+                  setDragSubId(null)
+                }}
+                className="space-y-2 rounded-lg border bg-slate-50 p-3"
+              >
+                <div className="flex items-center justify-between text-xs font-semibold uppercase text-slate-700">
+                  <span>{col.replace(/_/g, ' ')}</span>
+                  <span>{colItems.length}</span>
+                </div>
+                {colItems.map((sub) => (
+                  <div
+                    key={sub.id}
+                    draggable={canReview}
+                    onDragStart={() => setDragSubId(sub.id)}
+                    className="rounded border bg-white p-2.5 text-xs shadow-sm"
+                  >
+                    <div className="font-mono text-[11px] text-slate-600">{sub.id.slice(0, 8)}</div>
+                    <div className="mt-1">
+                      <Link
+                        to={`/form-submissions/${sub.id}`}
+                        className="font-medium text-[var(--color-link)] underline"
+                      >
+                        Open
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
+          })}
+        </div>
+      ) : null}
+
+      {query.isSuccess && items.length > 0 && viewMode === 'table' ? (
         <TableContainer>
           <Table>
             <thead>

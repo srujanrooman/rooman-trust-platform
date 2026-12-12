@@ -6,13 +6,16 @@ import { useAuth } from '../../services/auth'
 import {
   approveVaultGrant,
   archiveVaultItem,
+  autoRotateVaultItem,
   createDirectVaultGrant,
   denyVaultGrant,
   expireVaultGrant,
   getVaultItem,
   listVaultAccessLog,
   listVaultGrants,
+  listVaultItemVersions,
   requestVaultAccess,
+  restoreVaultItemVersion,
   revealVaultItem,
   revokeVaultGrant,
   rotateVaultItem,
@@ -50,6 +53,9 @@ export function VaultItemDetailPage() {
   // Ephemeral reveal state: never stored in query cache, URL, or web storage.
   const [showRevealModal, setShowRevealModal] = useState(false)
   const [revealJustification, setRevealJustification] = useState('')
+  const [stepUpRequired, setStepUpRequired] = useState(false)
+  const [stepUpTotp, setStepUpTotp] = useState('')
+  const [stepUpPassword, setStepUpPassword] = useState('')
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null)
   const [revealNotice, setRevealNotice] = useState<string | null>(null)
   const [revealError, setRevealError] = useState<string | null>(null)
@@ -75,6 +81,9 @@ export function VaultItemDetailPage() {
       setRevealedSecret(null)
       setShowRevealModal(false)
       setRevealJustification('')
+      setStepUpRequired(false)
+      setStepUpTotp('')
+      setStepUpPassword('')
       setRevealError(null)
       setRevealNotice(notice)
     },
@@ -119,6 +128,11 @@ export function VaultItemDetailPage() {
     queryFn: () => listVaultAccessLog(id, { limit: LOG_PAGE_SIZE, offset: logOffset }),
     enabled: Boolean(id) && canReadMeta,
   })
+  const versionsQuery = useQuery({
+    queryKey: ['vault-versions', id],
+    queryFn: () => listVaultItemVersions(id),
+    enabled: Boolean(id) && canReadMeta,
+  })
 
   // Metadata editing state
   const [editingMeta, setEditingMeta] = useState(false)
@@ -131,6 +145,8 @@ export function VaultItemDetailPage() {
   const [showRotate, setShowRotate] = useState(false)
   const [rotateSecret, setRotateSecret] = useState('')
   const [rotateDue, setRotateDue] = useState('')
+  const [rotateAdapter, setRotateAdapter] = useState('rooman_api_key')
+  const [rotateTargetRef, setRotateTargetRef] = useState('')
   const [showArchive, setShowArchive] = useState(false)
   const [archiveReason, setArchiveReason] = useState('')
 
@@ -180,6 +196,33 @@ export function VaultItemDetailPage() {
       setRotateDue('')
       setShowRotate(false)
       setActionMsg('Secret rotated with a new encryption key.')
+      qc.invalidateQueries({ queryKey: ['vault-versions', id] })
+      refreshAll()
+    },
+  })
+
+  const autoRotateMut = useMutation({
+    mutationFn: () =>
+      autoRotateVaultItem(id, {
+        adapter: rotateAdapter,
+        target_ref: rotateTargetRef.trim() || undefined,
+      }),
+    onSuccess: (res) => {
+      if (res.status === 'succeeded') {
+        setActionMsg(`Auto-rotation succeeded via ${rotateAdapter}.`)
+        qc.invalidateQueries({ queryKey: ['vault-versions', id] })
+        refreshAll()
+      } else {
+        setActionMsg(`Auto-rotation failed safely: ${res.error ?? 'adapter error'}`)
+      }
+    },
+  })
+
+  const restoreVersionMut = useMutation({
+    mutationFn: (versionNo: number) => restoreVaultItemVersion(id, versionNo),
+    onSuccess: () => {
+      setActionMsg('Restored credential version with a fresh DEK.')
+      qc.invalidateQueries({ queryKey: ['vault-versions', id] })
       refreshAll()
     },
   })
@@ -265,11 +308,17 @@ export function VaultItemDetailPage() {
     setRevealError(null)
     setRevealNotice(null)
     try {
-      const res = await revealVaultItem(id, clean)
+      const res = await revealVaultItem(id, clean, {
+        totp_code: stepUpTotp.trim() || undefined,
+        password: stepUpPassword || undefined,
+      })
       if (!mountedRef.current || !revealOpenRef.current || attemptIdRef.current !== myAttempt) {
         // Discard stale response if closed, navigated away, or remasked.
         return
       }
+      setStepUpRequired(false)
+      setStepUpTotp('')
+      setStepUpPassword('')
       setRevealedSecret(res.secret)
       clearRemaskTimer()
       remaskTimerRef.current = setTimeout(() => {
@@ -282,7 +331,11 @@ export function VaultItemDetailPage() {
       if (!mountedRef.current || !revealOpenRef.current || attemptIdRef.current !== myAttempt) {
         return
       }
-      setRevealError(errText(err))
+      const msg = errText(err)
+      if (err instanceof ApiError && err.code === 'STEP_UP_REQUIRED') {
+        setStepUpRequired(true)
+      }
+      setRevealError(msg)
     } finally {
       if (mountedRef.current && attemptIdRef.current === myAttempt) {
         setIsRevealing(false)
@@ -450,6 +503,29 @@ export function VaultItemDetailPage() {
                   className="mt-1 w-full rounded border bg-white px-2 py-1.5"
                 />
               </label>
+              {stepUpRequired && (
+                <div className="grid gap-2 rounded border border-amber-300 bg-white p-2.5 sm:grid-cols-2">
+                  <label className="block text-xs">
+                    <span className="font-medium">Step-up TOTP Code</span>
+                    <input
+                      value={stepUpTotp}
+                      onChange={(e) => setStepUpTotp(e.target.value)}
+                      placeholder="6-digit TOTP"
+                      className="mt-1 w-full rounded border px-2 py-1 text-sm"
+                    />
+                  </label>
+                  <label className="block text-xs">
+                    <span className="font-medium">Or Account Password</span>
+                    <input
+                      type="password"
+                      value={stepUpPassword}
+                      onChange={(e) => setStepUpPassword(e.target.value)}
+                      placeholder="Current password"
+                      className="mt-1 w-full rounded border px-2 py-1 text-sm"
+                    />
+                  </label>
+                </div>
+              )}
               <div className="flex gap-2">
                 <button
                   type="submit"
@@ -855,6 +931,97 @@ export function VaultItemDetailPage() {
           </table>
         </div>
       </div>
+
+      {canRotate && item?.status === 'active' && (
+        <div className="space-y-3 rounded border border-slate-200 bg-white p-4">
+          <h2 className="text-lg font-medium">Automated Rotation</h2>
+          <p className="text-xs text-slate-600">
+            Execute a tested rotation adapter with safe failure recovery and audit logging.
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="text-sm">
+              <span className="block font-medium">Adapter</span>
+              <select
+                value={rotateAdapter}
+                onChange={(e) => setRotateAdapter(e.target.value)}
+                className="mt-1 rounded border px-2 py-1.5"
+              >
+                <option value="rooman_api_key">rooman_api_key</option>
+                <option value="http_webhook_adapter">http_webhook_adapter</option>
+              </select>
+            </label>
+            <label className="min-w-[240px] flex-1 text-sm">
+              <span className="block font-medium">Target reference (optional / webhook URL)</span>
+              <input
+                value={rotateTargetRef}
+                onChange={(e) => setRotateTargetRef(e.target.value)}
+                placeholder="https://internal.example/rotate"
+                className="mt-1 w-full rounded border px-2 py-1.5"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={autoRotateMut.isPending}
+              onClick={() => autoRotateMut.mutate()}
+              className="rounded bg-slate-900 px-3 py-1.5 text-sm text-white disabled:opacity-50"
+            >
+              {autoRotateMut.isPending ? 'Rotating…' : 'Run Auto-Rotate'}
+            </button>
+          </div>
+          {autoRotateMut.isError && (
+            <p className="text-xs text-red-700">{errText(autoRotateMut.error)}</p>
+          )}
+        </div>
+      )}
+
+      {canReadMeta && (
+        <div className="space-y-3 rounded border border-slate-200 bg-white p-4">
+          <h2 className="text-lg font-medium">Version History</h2>
+          {(versionsQuery.data?.items.length ?? 0) === 0 ? (
+            <p className="text-sm text-slate-600">No historical versions recorded yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b bg-slate-50 text-xs uppercase text-slate-600">
+                  <tr>
+                    <th className="px-2 py-1.5">Version</th>
+                    <th className="px-2 py-1.5">Key Ref</th>
+                    <th className="px-2 py-1.5">Strength</th>
+                    <th className="px-2 py-1.5">Created</th>
+                    {canRotate && item?.status === 'active' && (
+                      <th className="px-2 py-1.5">Action</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {(versionsQuery.data?.items ?? []).map((v) => (
+                    <tr key={v.id}>
+                      <td className="px-2 py-1.5 font-medium">v{v.version_no}</td>
+                      <td className="px-2 py-1.5 font-mono text-xs">{v.key_ref}</td>
+                      <td className="px-2 py-1.5">
+                        {v.strength_score != null ? `${v.strength_score}/4` : '—'}
+                      </td>
+                      <td className="px-2 py-1.5 text-xs">{v.created_at}</td>
+                      {canRotate && item?.status === 'active' && (
+                        <td className="px-2 py-1.5">
+                          <button
+                            type="button"
+                            disabled={restoreVersionMut.isPending}
+                            onClick={() => restoreVersionMut.mutate(v.version_no)}
+                            className="rounded border px-2.5 py-1 text-xs font-medium hover:bg-slate-50"
+                          >
+                            Restore
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
 
       {canReadMeta && (
         <div className="space-y-3 rounded border border-slate-200 bg-white p-4">

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import { LazyGovernanceScene, RevealSection } from '../../shared/motion'
 import { Alert, Badge, Card, IconAi, ProgressGauge, StatCard } from '../../shared/theme'
 import { cancelAiJob, getAiUsage, listAiJobs } from './api'
 import { TrustAiLayout } from './TrustAiLayout'
@@ -64,6 +65,25 @@ export function AiOverviewPage() {
 
   return (
     <TrustAiLayout title="Trust AI">
+      <RevealSection>
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-card)] bg-[#1A1C1E] p-5 text-white shadow-[var(--shadow-card)]">
+          <div className="max-w-xl space-y-1">
+            <p className="text-xs font-semibold tracking-wide text-[#F9D460]">
+              Rooman AI · Private &amp; Human-Reviewed
+            </p>
+            <h2 className="text-lg font-semibold text-white">Advisory Intelligence Workspace</h2>
+            <p className="text-xs text-white/80">
+              Grounded analysis powered by local Ollama inference with strict tenant isolation and
+              mandatory human review.
+            </p>
+          </div>
+          <LazyGovernanceScene
+            variant="ai"
+            className="hidden h-28 w-36 shrink-0 rounded-xl border border-white/10 bg-white/5 sm:block"
+          />
+        </div>
+      </RevealSection>
+
       <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
         <strong>Advisory-only notice:</strong> AI outputs and confidence scores are advisory signals
         only—not calibrated probabilities or final decisions. Eligible suggestions require human

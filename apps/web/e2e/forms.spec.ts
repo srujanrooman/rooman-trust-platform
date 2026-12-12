@@ -5,6 +5,7 @@ interface MockState {
   forms: Record<string, Record<string, unknown>>
   submissions: Record<string, Record<string, unknown>>
   attachments: Record<string, Record<string, unknown>[]>
+  comments?: Record<string, Record<string, unknown>[]>
 }
 
 const USERS = {
@@ -295,6 +296,29 @@ async function installFormsApiMock(page: Page, state: MockState) {
       }
       state.attachments[sid] = [...(state.attachments[sid] ?? []), att]
       return jsonRoute(route, att, 201)
+    }
+
+    const commentsMatch = /^\/api\/v1\/form-submissions\/([^/]+)\/comments$/.exec(path)
+    if (commentsMatch && method === 'GET') {
+      const sid = commentsMatch[1]!
+      if (!state.submissions[sid]) return jsonRoute(route, { title: 'Not found' }, 404)
+      return jsonRoute(route, { items: state.comments?.[sid] ?? [] })
+    }
+    if (commentsMatch && method === 'POST') {
+      const sid = commentsMatch[1]!
+      if (!state.submissions[sid]) return jsonRoute(route, { title: 'Not found' }, 404)
+      const body = JSON.parse(req.postData() ?? '{}') as { body: string; is_internal?: boolean }
+      const comment = {
+        id: `c-${++seq}`,
+        submission_id: sid,
+        author_id: USERS[state.role].user.id,
+        body: body.body,
+        is_internal: body.is_internal ?? true,
+        created_at: '2026-12-06T00:16:00Z',
+      }
+      state.comments ??= {}
+      state.comments[sid] = [...(state.comments[sid] ?? []), comment]
+      return jsonRoute(route, comment, 201)
     }
 
     return jsonRoute(route, { title: 'Not found' }, 404)

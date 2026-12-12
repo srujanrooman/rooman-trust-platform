@@ -32,8 +32,15 @@ interface Invitation {
   expires_at: string
 }
 interface Role {
+  id?: string
   key: string
   name: string
+  is_system?: boolean
+  permissions?: string[]
+}
+interface PermissionItem {
+  key: string
+  description: string
 }
 
 const message = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
@@ -57,6 +64,31 @@ export function MembersPage() {
     queryKey: ['roles'],
     queryFn: () => apiFetch<{ items: Role[] }>('/api/v1/roles'),
     enabled: can('role.read'),
+  })
+  const permissionsQuery = useQuery({
+    queryKey: ['permissions'],
+    queryFn: () => apiFetch<{ items: PermissionItem[] }>('/api/v1/permissions'),
+    enabled: can('role.read'),
+  })
+  const [customRoleKey, setCustomRoleKey] = useState('')
+  const [customRoleName, setCustomRoleName] = useState('')
+  const [customRolePerms, setCustomRolePerms] = useState<string[]>(['vendor.read'])
+  const createCustomRole = useMutation({
+    mutationFn: () =>
+      postJson('/api/v1/roles', {
+        key: customRoleKey,
+        name: customRoleName,
+        permissions: customRolePerms,
+      }),
+    onSuccess: () => {
+      setCustomRoleKey('')
+      setCustomRoleName('')
+      void qc.invalidateQueries({ queryKey: ['roles'] })
+    },
+  })
+  const deleteCustomRole = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/v1/roles/${id}`, { method: 'DELETE' }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['roles'] }),
   })
   const [email, setEmail] = useState('')
   const [role, setRole] = useState('employee')
@@ -345,6 +377,93 @@ export function MembersPage() {
           </tbody>
         </Table>
       </TableContainer>
+
+      {can('role.read') && (
+        <Card className="mt-6">
+          <h2 className="mb-3 text-base font-semibold text-[var(--color-ink)]">
+            Roles &amp; Custom RBAC
+          </h2>
+          {createCustomRole.error && (
+            <Alert tone="danger" className="mb-3">
+              {message(createCustomRole.error)}
+            </Alert>
+          )}
+          <div className="mb-4 space-y-2">
+            {roles.data?.items.map((r) => (
+              <div
+                key={r.key}
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-[var(--color-border)] p-2.5 text-sm"
+              >
+                <div>
+                  <span className="font-medium">{r.name}</span>{' '}
+                  <span className="font-mono text-xs text-[var(--color-ink-muted)]">({r.key})</span>{' '}
+                  <Badge tone={r.is_system === false ? 'info' : 'neutral'}>
+                    {r.is_system === false ? 'Custom' : 'System'}
+                  </Badge>
+                </div>
+                {r.is_system === false && r.id && can('role.assign') && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => deleteCustomRole.mutate(r.id!)}
+                  >
+                    Delete
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {can('role.assign') && (
+            <form
+              className="grid gap-3 border-t border-[var(--color-border)] pt-4 md:grid-cols-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                createCustomRole.mutate()
+              }}
+            >
+              <Input
+                label="Custom Role Key"
+                placeholder="e.g. security_auditor"
+                value={customRoleKey}
+                onChange={(e) => setCustomRoleKey(e.target.value)}
+                required
+              />
+              <Input
+                label="Display Name"
+                placeholder="Security Auditor"
+                value={customRoleName}
+                onChange={(e) => setCustomRoleName(e.target.value)}
+                required
+              />
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+                  Permissions ({customRolePerms.length} selected)
+                </label>
+                <select
+                  multiple
+                  className="h-24 w-full rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface)] p-1 text-xs"
+                  value={customRolePerms}
+                  onChange={(e) =>
+                    setCustomRolePerms(Array.from(e.target.selectedOptions, (o) => o.value))
+                  }
+                >
+                  {permissionsQuery.data?.items.map((pm) => (
+                    <option key={pm.key} value={pm.key}>
+                      {pm.key}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="md:col-span-3">
+                <Button type="submit" disabled={createCustomRole.isPending}>
+                  Create Custom Role
+                </Button>
+              </div>
+            </form>
+          )}
+        </Card>
+      )}
     </section>
   )
 }

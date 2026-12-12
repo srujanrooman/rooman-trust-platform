@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Rooman Trust Vault",
+  "short_name": "Rooman Vault",
+  "version": "1.0.0",
+  "description": "Enterprise credential autofill, password generation, and Vault governance for Rooman Trust.",
+  "permissions": ["activeTab", "storage", "scripting", "alarms"],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'self';"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Rooman Trust Vault",
+    "default_popup": "popup.html"
+  },
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

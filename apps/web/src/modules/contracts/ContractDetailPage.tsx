@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { apiFetch, ApiError, API_BASE_URL, getAccessToken, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
 import { Badge } from '../../shared/theme'
+import { ContractDetailEnterpriseSection } from './ContractDetailEnterpriseSection'
 import type {
   ContractComment,
   ContractDetail,
@@ -715,6 +716,14 @@ export function ContractDetailPage() {
             </form>
           )}
         </div>
+      )}
+
+      {!isVendorSide && (
+        <ContractDetailEnterpriseSection
+          contractId={c.id}
+          status={c.status}
+          versionNo={c.current_version_no}
+        />
       )}
     </section>
   )

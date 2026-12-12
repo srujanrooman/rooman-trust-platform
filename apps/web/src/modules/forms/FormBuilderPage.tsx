@@ -6,6 +6,8 @@ import { useAuth } from '../../services/auth'
 import {
   archiveForm,
   createNewVersion,
+  disablePublicLink,
+  enablePublicLink,
   getForm,
   publishForm,
   saveDraftVersion,
@@ -20,6 +22,7 @@ import type {
   FormField,
   FormSchema,
   FormSection,
+  PublicLinkResult,
 } from './types'
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
@@ -29,11 +32,24 @@ const FIELD_TYPES: FieldType[] = [
   'textarea',
   'number',
   'date',
+  'time',
+  'datetime',
   'boolean',
   'select',
+  'radio',
   'multiselect',
   'email',
+  'phone',
+  'url',
+  'address',
+  'rating',
+  'signature',
   'file',
+  'heading',
+  'divider',
+  'page_break',
+  'formula',
+  'office_use',
 ]
 
 const CONDITION_OPS: ConditionOp[] = ['eq', 'neq', 'in', 'not_in', 'contains', 'is_set', 'is_empty']
@@ -255,6 +271,9 @@ export function FormBuilderPage() {
   const [confirmAction, setConfirmAction] = useState<'publish' | 'archive' | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [dragField, setDragField] = useState<{ sIdx: number; fIdx: number } | null>(null)
+  const [publicLink, setPublicLink] = useState<PublicLinkResult | null>(null)
+  const [notifyEmails, setNotifyEmails] = useState('')
 
   useEffect(() => {
     const f = formQuery.data
@@ -263,6 +282,10 @@ export function FormBuilderPage() {
     setDescription(f.description ?? '')
     setCategory(f.category)
     setAudience(f.audience)
+    const emails = f.settings?.notify_emails
+    if (Array.isArray(emails)) {
+      setNotifyEmails(emails.join(', '))
+    }
     const activeVer = f.versions.find((v) => v.version_no === f.current_version_no) ?? f.versions[0]
     if (activeVer) {
       setSchema(structuredClone(activeVer.schema))
@@ -282,6 +305,12 @@ export function FormBuilderPage() {
         description: description.trim() || null,
         category: category.trim(),
         audience,
+        settings: {
+          notify_emails: notifyEmails
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        },
       }),
     onSuccess: () => {
       setErrorMsg(null)
@@ -400,6 +429,20 @@ export function FormBuilderPage() {
   const removeSection = (sIdx: number) => {
     setSchema((prev) => ({
       sections: prev.sections.filter((_, i) => i !== sIdx),
+    }))
+  }
+
+  const moveField = (sIdx: number, fromIdx: number, toIdx: number) => {
+    setSchema((prev) => ({
+      sections: prev.sections.map((sec, i) => {
+        if (i !== sIdx) return sec
+        if (toIdx < 0 || toIdx >= sec.fields.length || fromIdx === toIdx) return sec
+        const next = [...sec.fields]
+        const [moved] = next.splice(fromIdx, 1)
+        if (!moved) return sec
+        next.splice(toIdx, 0, moved)
+        return { ...sec, fields: next }
+      }),
     }))
   }
 
@@ -685,7 +728,44 @@ export function FormBuilderPage() {
                 const otherFieldKeys = allFieldKeys.filter((k) => k !== fld.key)
                 const c = fld.constraints ?? {}
                 return (
-                  <div key={fIdx} className="space-y-3 rounded border bg-slate-50 p-3">
+                  <div
+                    key={fIdx}
+                    draggable={!readOnly}
+                    onDragStart={() => setDragField({ sIdx, fIdx })}
+                    onDragOver={(e) => {
+                      if (!readOnly) e.preventDefault()
+                    }}
+                    onDrop={() => {
+                      if (dragField && dragField.sIdx === sIdx) {
+                        moveField(sIdx, dragField.fIdx, fIdx)
+                      }
+                      setDragField(null)
+                    }}
+                    className="space-y-3 rounded border bg-slate-50 p-3"
+                  >
+                    {!readOnly && (
+                      <div className="flex items-center justify-between text-xs text-slate-500">
+                        <span className="cursor-grab select-none">⋮⋮ Drag to reorder</span>
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={fIdx === 0}
+                            onClick={() => moveField(sIdx, fIdx, fIdx - 1)}
+                            className="rounded border bg-white px-2 py-0.5 disabled:opacity-40"
+                          >
+                            ↑ Up
+                          </button>
+                          <button
+                            type="button"
+                            disabled={fIdx >= sec.fields.length - 1}
+                            onClick={() => moveField(sIdx, fIdx, fIdx + 1)}
+                            className="rounded border bg-white px-2 py-0.5 disabled:opacity-40"
+                          >
+                            ↓ Down
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <div className="grid gap-3 sm:grid-cols-4">
                       <div>
                         <label className="block text-xs text-slate-600">Field Key</label>
@@ -737,6 +817,17 @@ export function FormBuilderPage() {
                           />
                           Required
                         </label>
+                        <label className="flex items-center gap-1 text-xs">
+                          <input
+                            type="checkbox"
+                            disabled={readOnly}
+                            checked={Boolean(fld.sensitive)}
+                            onChange={(e) =>
+                              updateField(sIdx, fIdx, { sensitive: e.target.checked })
+                            }
+                          />
+                          Sensitive (Vault)
+                        </label>
                         {!readOnly && (
                           <button
                             type="button"
@@ -749,7 +840,7 @@ export function FormBuilderPage() {
                       </div>
                     </div>
 
-                    {(fld.type === 'select' || fld.type === 'multiselect') && (
+                    {(fld.type === 'select' || fld.type === 'multiselect' || fld.type === 'radio') && (
                       <div>
                         <label className="block text-xs text-slate-600">
                           Options (comma-separated)
@@ -880,6 +971,80 @@ export function FormBuilderPage() {
           </div>
         ))}
       </div>
+
+      {canBuild && (
+        <div className="space-y-3 rounded border bg-white p-4">
+          <h2 className="text-lg font-medium">Sharing, QR & Notifications</h2>
+          <div>
+            <label htmlFor="form-notify-emails" className="block text-xs font-medium text-slate-600">
+              Notification Emails (comma-separated, saved with Metadata)
+            </label>
+            <input
+              id="form-notify-emails"
+              disabled={isArchived}
+              value={notifyEmails}
+              onChange={(e) => setNotifyEmails(e.target.value)}
+              placeholder="ops@rooman.net, compliance@rooman.net"
+              className="mt-1 w-full rounded border px-3 py-1.5 text-sm"
+            />
+          </div>
+          {form.status === 'published' && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  enablePublicLink(form.id, true)
+                    .then((res) => {
+                      setPublicLink(res)
+                      setFeedback('Public link & QR code enabled.')
+                    })
+                    .catch((e) => setErrorMsg(errText(e)))
+                }}
+                className="rounded bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white"
+              >
+                Enable Public Link & QR
+              </button>
+              {form.public_enabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    disablePublicLink(form.id)
+                      .then(() => {
+                        setPublicLink(null)
+                        setFeedback('Public link disabled.')
+                        invalidate()
+                      })
+                      .catch((e) => setErrorMsg(errText(e)))
+                  }}
+                  className="rounded border border-red-300 px-3 py-1.5 text-xs text-red-700"
+                >
+                  Disable Public Link
+                </button>
+              )}
+            </div>
+          )}
+          {publicLink && (
+            <div className="grid gap-4 rounded border bg-slate-50 p-3 sm:grid-cols-2">
+              <div className="space-y-2 text-xs">
+                <div>
+                  <strong>Public URL:</strong>{' '}
+                  <code className="break-all font-mono">{publicLink.public_url}</code>
+                </div>
+                <div>
+                  <strong>iFrame Embed:</strong>
+                  <pre className="mt-1 overflow-x-auto rounded bg-white p-2 text-[11px]">
+                    {publicLink.iframe_html}
+                  </pre>
+                </div>
+              </div>
+              <div
+                className="flex items-center justify-center"
+                dangerouslySetInnerHTML={{ __html: publicLink.qr_svg }}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="space-y-3 rounded border bg-white p-4">
         <h2 className="text-lg font-medium">Versions</h2>

@@ -1,0 +1,5 @@
+export type { SceneVariant } from './GovernanceSceneCanvas'
+export { LazyGovernanceScene } from './LazyGovernanceScene'
+export { RevealSection, StaggerGrid } from './ScrollReveal'
+export { SmoothScrollProvider } from './SmoothScrollProvider'
+export { getPrefersReducedMotion, usePrefersReducedMotion } from './usePrefersReducedMotion'

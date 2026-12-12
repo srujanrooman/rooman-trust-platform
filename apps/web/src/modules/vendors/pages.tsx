@@ -186,6 +186,42 @@ export function VendorsPage() {
 
       <Err error={vendors.error ?? create.error} />
 
+      {can('vendor.read') && (
+        <Card className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-[var(--color-ink)]">
+              Directory Tools &amp; Bulk Operations
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const tok = getAccessToken()
+                  void fetch(`${API_BASE_URL}/api/v1/vendors/export`, {
+                    headers: tok ? { Authorization: `Bearer ${tok}` } : {},
+                    credentials: 'include',
+                  })
+                    .then((r) => r.blob())
+                    .then((blob) => {
+                      const url = URL.createObjectURL(blob)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = 'vendors-export.csv'
+                      a.click()
+                      URL.revokeObjectURL(url)
+                    })
+                }}
+              >
+                Export CSV
+              </Button>
+            </div>
+          </div>
+          {can('vendor.manage') && <BulkVendorImport onDone={() => void qc.invalidateQueries({ queryKey: ['vendors'] })} />}
+        </Card>
+      )}
+
       {can('vendor.manage') ? (
         <Card className="max-w-3xl">
           <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -632,6 +668,503 @@ export function VendorDetailPage() {
           </div>
         </Card>
       ) : null}
+
+      {!isVendorSide && can('vendor.read') ? <VendorEnterprisePanels vendorId={v.id} /> : null}
     </section>
+  )
+}
+
+function BulkVendorImport({ onDone }: { onDone: () => void }) {
+  const [csvText, setCsvText] = useState('')
+  const [result, setResult] = useState<string | null>(null)
+  const mut = useMutation({
+    mutationFn: () =>
+      postJson<{ imported: number; skipped_duplicates: number; errors: unknown[] }>(
+        '/api/v1/vendors/import',
+        { csv_text: csvText },
+      ),
+    onSuccess: (res) => {
+      setResult(
+        `Imported ${res.imported}, skipped ${res.skipped_duplicates} duplicates, ${res.errors.length} errors.`,
+      )
+      setCsvText('')
+      onDone()
+    },
+  })
+  return (
+    <form
+      className="space-y-2 border-t border-[var(--color-border)] pt-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        mut.mutate()
+      }}
+    >
+      <label className="block text-xs font-medium text-[var(--color-ink-muted)]">
+        Bulk CSV Import (headers: legal_name,contact_name,contact_email,category,country)
+      </label>
+      <textarea
+        className="w-full rounded-[var(--radius-input)] border border-[var(--color-border)] bg-[var(--color-surface)] p-2 text-xs font-mono"
+        rows={2}
+        value={csvText}
+        onChange={(e) => setCsvText(e.target.value)}
+        placeholder="legal_name,contact_name,contact_email,category,country"
+      />
+      <div className="flex items-center gap-3">
+        <Button type="submit" size="sm" variant="secondary" disabled={!csvText.trim() || mut.isPending}>
+          Import CSV
+        </Button>
+        {result && <span className="text-xs text-[var(--color-success-fg)]">{result}</span>}
+        {mut.error && <span className="text-xs text-[var(--color-danger-fg)]">{errText(mut.error)}</span>}
+      </div>
+    </form>
+  )
+}
+
+function VendorEnterprisePanels({ vendorId }: { vendorId: string }) {
+  const { can } = useAuth()
+  const qc = useQueryClient()
+  const [tab, setTab] = useState<'assessments' | 'risk' | 'contracts' | 'incidents' | 'contacts'>(
+    'assessments',
+  )
+
+  const assessments = useQuery({
+    queryKey: ['vendor-assessments', vendorId],
+    queryFn: () =>
+      apiFetch<{
+        items: {
+          id: string
+          domain: string
+          title: string
+          status: string
+          version_no: number
+          due_on: string | null
+          reviewer_comment: string | null
+        }[]
+      }>(`/api/v1/vendors/${vendorId}/assessments`),
+  })
+  const remediations = useQuery({
+    queryKey: ['vendor-remediations', vendorId],
+    queryFn: () =>
+      apiFetch<{
+        items: { id: string; title: string; severity: string; status: string; due_on: string | null }[]
+      }>(`/api/v1/vendors/${vendorId}/remediations`),
+  })
+  const contracts = useQuery({
+    queryKey: ['vendor-contracts', vendorId],
+    queryFn: () =>
+      apiFetch<{
+        items: { id: string; title: string; status: string; end_on: string | null }[]
+      }>(`/api/v1/vendors/${vendorId}/contracts`),
+  })
+  const incidents = useQuery({
+    queryKey: ['vendor-incidents', vendorId],
+    queryFn: () =>
+      apiFetch<{
+        items: {
+          id: string
+          title: string
+          severity: string
+          status: string
+          sla_breach: boolean
+          reported_on: string
+        }[]
+      }>(`/api/v1/vendors/${vendorId}/incidents`),
+  })
+  const contacts = useQuery({
+    queryKey: ['vendor-contacts', vendorId],
+    queryFn: () =>
+      apiFetch<{
+        items: { id: string; name: string; email: string; phone: string | null; is_primary: boolean }[]
+      }>(`/api/v1/vendors/${vendorId}/contacts`),
+  })
+  const timeline = useQuery({
+    queryKey: ['vendor-timeline', vendorId],
+    queryFn: () =>
+      apiFetch<{ items: { id: string; action: string; outcome: string; occurred_at: string }[] }>(
+        `/api/v1/vendors/${vendorId}/timeline`,
+      ),
+  })
+
+  // Forms / states for enterprise actions
+  const [ddTitle, setDdTitle] = useState('')
+  const [ddDomain, setDdDomain] = useState('security')
+  const assignDd = useMutation({
+    mutationFn: () =>
+      postJson(`/api/v1/vendors/${vendorId}/assessments`, { title: ddTitle, domain: ddDomain }),
+    onSuccess: () => {
+      setDdTitle('')
+      void qc.invalidateQueries({ queryKey: ['vendor-assessments', vendorId] })
+    },
+  })
+  const reviewDd = useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: string }) =>
+      postJson(`/api/v1/vendors/${vendorId}/assessments/${id}/review`, { decision }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['vendor-assessments', vendorId] }),
+  })
+
+  const [likelihood, setLikelihood] = useState(3)
+  const [impact, setImpact] = useState(3)
+  const [entRiskResult, setEntRiskResult] = useState<{
+    id: string
+    inherent_score: number
+    residual_score: number
+    tier: string
+  } | null>(null)
+  const runEntRisk = useMutation({
+    mutationFn: () =>
+      postJson<{ id: string; inherent_score: number; residual_score: number; tier: string }>(
+        `/api/v1/vendors/${vendorId}/enterprise-risk`,
+        { likelihood, impact },
+      ),
+    onSuccess: (res) => {
+      setEntRiskResult(res)
+      void qc.invalidateQueries({ queryKey: ['vendor', vendorId] })
+    },
+  })
+
+  const [remTitle, setRemTitle] = useState('')
+  const addRem = useMutation({
+    mutationFn: () =>
+      postJson(`/api/v1/vendors/${vendorId}/remediations`, { title: remTitle, severity: 'high' }),
+    onSuccess: () => {
+      setRemTitle('')
+      void qc.invalidateQueries({ queryKey: ['vendor-remediations', vendorId] })
+    },
+  })
+  const closeRem = useMutation({
+    mutationFn: (id: string) =>
+      apiFetch(`/api/v1/vendors/${vendorId}/remediations/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'mitigated' }),
+      }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['vendor-remediations', vendorId] }),
+  })
+
+  const [incTitle, setIncTitle] = useState('')
+  const addInc = useMutation({
+    mutationFn: () =>
+      postJson(`/api/v1/vendors/${vendorId}/incidents`, { title: incTitle, severity: 'high' }),
+    onSuccess: () => {
+      setIncTitle('')
+      void qc.invalidateQueries({ queryKey: ['vendor-incidents', vendorId] })
+    },
+  })
+
+  const [cName, setCName] = useState('')
+  const [cEmail, setCEmail] = useState('')
+  const addContact = useMutation({
+    mutationFn: () =>
+      postJson(`/api/v1/vendors/${vendorId}/contacts`, { name: cName, email: cEmail }),
+    onSuccess: () => {
+      setCName('')
+      setCEmail('')
+      void qc.invalidateQueries({ queryKey: ['vendor-contacts', vendorId] })
+    },
+  })
+
+  const [offboardReason, setOffboardReason] = useState('')
+  const offboardMut = useMutation({
+    mutationFn: () =>
+      postJson(`/api/v1/vendors/${vendorId}/offboard`, { reason: offboardReason }),
+    onSuccess: () => {
+      setOffboardReason('')
+      void qc.invalidateQueries({ queryKey: ['vendor', vendorId] })
+      void qc.invalidateQueries({ queryKey: ['vendor-timeline', vendorId] })
+    },
+  })
+
+  return (
+    <Card className="space-y-4">
+      <div className="flex flex-wrap gap-2 border-b border-[var(--color-border)] pb-3">
+        {(
+          [
+            ['assessments', 'Due Diligence'],
+            ['risk', 'Risk Matrix & Remediations'],
+            ['contracts', 'Contracts'],
+            ['incidents', 'Incidents & Timeline'],
+            ['contacts', 'Contacts & Offboarding'],
+          ] as const
+        ).map(([k, label]) => (
+          <Button
+            key={k}
+            type="button"
+            size="sm"
+            variant={tab === k ? 'primary' : 'secondary'}
+            onClick={() => setTab(k)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+
+      {tab === 'assessments' && (
+        <div className="space-y-4">
+          {can('vendor.verify') && (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                assignDd.mutate()
+              }}
+            >
+              <Input
+                label="Assessment Title"
+                value={ddTitle}
+                onChange={(e) => setDdTitle(e.target.value)}
+                required
+              />
+              <Select
+                label="Domain"
+                value={ddDomain}
+                onChange={(e) => setDdDomain(e.target.value)}
+              >
+                <option value="security">security</option>
+                <option value="privacy">privacy</option>
+                <option value="legal">legal</option>
+                <option value="financial">financial</option>
+                <option value="operational">operational</option>
+              </Select>
+              <Button type="submit" size="sm" disabled={assignDd.isPending}>
+                Assign Assessment
+              </Button>
+            </form>
+          )}
+          <div className="divide-y divide-[var(--color-border)] text-sm">
+            {assessments.data?.items.map((a) => (
+              <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <span className="font-medium">{a.title}</span>{' '}
+                  <Badge tone="neutral">{a.domain}</Badge>{' '}
+                  <Badge tone={statusTone(a.status)}>{a.status}</Badge> (v{a.version_no})
+                </div>
+                {can('vendor.verify') && a.status === 'assigned' && (
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => reviewDd.mutate({ id: a.id, decision: 'approved' })}
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      onClick={() => reviewDd.mutate({ id: a.id, decision: 'rejected' })}
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === 'risk' && (
+        <div className="space-y-4">
+          {can('vendor.verify') && (
+            <div className="flex flex-wrap items-end gap-3">
+              <Select
+                label="Likelihood (1-5)"
+                value={String(likelihood)}
+                onChange={(e) => setLikelihood(Number(e.target.value))}
+              >
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                label="Impact (1-5)"
+                value={String(impact)}
+                onChange={(e) => setImpact(Number(e.target.value))}
+              >
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </Select>
+              <Button type="button" size="sm" onClick={() => runEntRisk.mutate()}>
+                Compute Weighted Risk
+              </Button>
+              {entRiskResult && (
+                <span className="text-xs font-medium">
+                  Inherent: {entRiskResult.inherent_score} · Residual: {entRiskResult.residual_score} (
+                  {entRiskResult.tier})
+                </span>
+              )}
+            </div>
+          )}
+
+          {can('vendor.verify') && (
+            <form
+              className="flex flex-wrap items-end gap-2 border-t border-[var(--color-border)] pt-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                addRem.mutate()
+              }}
+            >
+              <Input
+                label="New Remediation Task"
+                value={remTitle}
+                onChange={(e) => setRemTitle(e.target.value)}
+                required
+              />
+              <Button type="submit" size="sm" variant="secondary">
+                Add Remediation
+              </Button>
+            </form>
+          )}
+          <div className="divide-y divide-[var(--color-border)] text-sm">
+            {remediations.data?.items.map((r) => (
+              <div key={r.id} className="flex items-center justify-between py-2">
+                <div>
+                  <span className="font-medium">{r.title}</span>{' '}
+                  <Badge tone="warning">{r.severity}</Badge>{' '}
+                  <Badge tone={r.status === 'mitigated' ? 'success' : 'neutral'}>{r.status}</Badge>
+                </div>
+                {can('vendor.verify') && r.status === 'open' && (
+                  <Button size="sm" variant="secondary" onClick={() => closeRem.mutate(r.id)}>
+                    Mark Mitigated
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {tab === 'contracts' && (
+        <div className="divide-y divide-[var(--color-border)] text-sm">
+          {(contracts.data?.items.length ?? 0) === 0 ? (
+            <p className="text-[var(--color-ink-muted)]">No linked contracts.</p>
+          ) : (
+            contracts.data?.items.map((c) => (
+              <Link
+                key={c.id}
+                to={`/contracts/${c.id}`}
+                className="flex items-center justify-between py-2 hover:underline"
+              >
+                <span className="font-medium">{c.title}</span>
+                <Badge tone="neutral">{c.status}</Badge>
+              </Link>
+            ))
+          )}
+        </div>
+      )}
+
+      {tab === 'incidents' && (
+        <div className="space-y-4">
+          {can('vendor.verify') && (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                addInc.mutate()
+              }}
+            >
+              <Input
+                label="Report Vendor Incident"
+                value={incTitle}
+                onChange={(e) => setIncTitle(e.target.value)}
+                required
+              />
+              <Button type="submit" size="sm" variant="danger">
+                Report Incident
+              </Button>
+            </form>
+          )}
+          <div className="divide-y divide-[var(--color-border)] text-sm">
+            {incidents.data?.items.map((i) => (
+              <div key={i.id} className="flex items-center justify-between py-2">
+                <span>
+                  {i.title} ({i.reported_on})
+                </span>
+                <Badge tone="danger">{i.severity}</Badge>
+              </div>
+            ))}
+          </div>
+          <div className="border-t border-[var(--color-border)] pt-3">
+            <h3 className="mb-2 text-xs font-semibold uppercase text-[var(--color-ink-muted)]">
+              Relationship Timeline
+            </h3>
+            <div className="space-y-1 text-xs">
+              {timeline.data?.items.slice(0, 8).map((ev) => (
+                <div key={ev.id} className="flex justify-between">
+                  <span>{ev.action}</span>
+                  <span className="text-[var(--color-ink-muted)]">
+                    {new Date(ev.occurred_at).toLocaleString()}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'contacts' && (
+        <div className="space-y-4">
+          {can('vendor.profile.update') && (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                addContact.mutate()
+              }}
+            >
+              <Input
+                label="Contact Name"
+                value={cName}
+                onChange={(e) => setCName(e.target.value)}
+                required
+              />
+              <Input
+                label="Contact Email"
+                type="email"
+                value={cEmail}
+                onChange={(e) => setCEmail(e.target.value)}
+                required
+              />
+              <Button type="submit" size="sm" variant="secondary">
+                Add Contact
+              </Button>
+            </form>
+          )}
+          <div className="divide-y divide-[var(--color-border)] text-sm">
+            {contacts.data?.items.map((c) => (
+              <div key={c.id} className="flex items-center justify-between py-2">
+                <span>
+                  {c.name} ({c.email})
+                </span>
+                {c.is_primary && <Badge tone="info">Primary</Badge>}
+              </div>
+            ))}
+          </div>
+          {can('vendor.approve') && (
+            <form
+              className="flex flex-wrap items-end gap-2 border-t border-[var(--color-border)] pt-3"
+              onSubmit={(e) => {
+                e.preventDefault()
+                offboardMut.mutate()
+              }}
+            >
+              <Input
+                label="Offboarding Reason (min 5 chars)"
+                value={offboardReason}
+                onChange={(e) => setOffboardReason(e.target.value)}
+                minLength={5}
+                required
+              />
+              <Button type="submit" size="sm" variant="danger">
+                Offboard Vendor
+              </Button>
+            </form>
+          )}
+        </div>
+      )}
+    </Card>
   )
 }

@@ -12,12 +12,20 @@ import {
   ContractDetailPage,
   ContractsPage,
   ContractTemplatesPage,
+  ExternalSharePage,
 } from '../modules/contracts/pages'
+import { SignPortalPage } from '../modules/contracts/SignPortalPage'
+import { FormAnalyticsPage } from '../modules/forms/FormAnalyticsPage'
 import { FormBuilderPage } from '../modules/forms/FormBuilderPage'
+import { FormPortalIntegrationsPage } from '../modules/forms/FormPortalIntegrationsPage'
 import { FormsPage } from '../modules/forms/FormsPage'
 import { FormSubmitPage } from '../modules/forms/FormSubmitPage'
+import { PublicFormPage } from '../modules/forms/PublicFormPage'
 import { SubmissionDetailPage } from '../modules/forms/SubmissionDetailPage'
 import { SubmissionsPage } from '../modules/forms/SubmissionsPage'
+import { SecuritySettingsPage } from '../modules/vault/SecuritySettingsPage'
+import { SecurityDashboardPage } from '../modules/vault/SecurityDashboardPage'
+import { VaultHealthPage } from '../modules/vault/VaultHealthPage'
 import { VaultItemDetailPage } from '../modules/vault/VaultItemDetailPage'
 import { VaultPage } from '../modules/vault/VaultPage'
 import { AiOverviewPage } from '../modules/trust_ai/AiOverviewPage'
@@ -33,6 +41,7 @@ import { LegalHoldsPage } from '../modules/privacy_compliance/LegalHoldsPage'
 import { RetentionPage } from '../modules/privacy_compliance/RetentionPage'
 import { VendorDetailPage, VendorsPage } from '../modules/vendors/pages'
 import { MembersPage } from '../modules/identity/MembersPage'
+import { EnterpriseIdentityPage } from '../modules/identity/EnterpriseIdentityPage'
 import { DashboardPage, ModulePlaceholder, NotFoundPage } from '../modules/pages'
 import { AuthProvider } from '../services/auth'
 import { ErrorBoundary } from '../shared/ErrorBoundary'
@@ -43,6 +52,9 @@ export const routes: RouteObject[] = [
   { path: '/accept-invitation', element: <AcceptInvitationPage /> },
   { path: '/forgot-password', element: <ForgotPasswordPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/shared-contract/:token', element: <ExternalSharePage /> },
+  { path: '/sign/:token', element: <SignPortalPage /> },
+  { path: '/f/:token', element: <PublicFormPage /> },
   {
     path: '/',
     element: <Shell />,
@@ -55,12 +67,18 @@ export const routes: RouteObject[] = [
       { path: 'contracts/templates', element: <ContractTemplatesPage /> },
       { path: 'contracts/:id', element: <ContractDetailPage /> },
       { path: 'forms', element: <FormsPage /> },
+      { path: 'forms/analytics', element: <FormAnalyticsPage /> },
+      { path: 'forms/portal', element: <FormPortalIntegrationsPage /> },
       { path: 'forms/:id', element: <FormBuilderPage /> },
       { path: 'forms/:id/submit', element: <FormSubmitPage /> },
       { path: 'form-submissions', element: <SubmissionsPage /> },
       { path: 'form-submissions/:id', element: <SubmissionDetailPage /> },
       { path: 'vault', element: <VaultPage /> },
+      { path: 'vault/health', element: <VaultHealthPage /> },
       { path: 'vault/:id', element: <VaultItemDetailPage /> },
+      { path: 'security', element: <SecuritySettingsPage /> },
+      { path: 'security-dashboard', element: <SecurityDashboardPage /> },
+      { path: 'enterprise-identity', element: <EnterpriseIdentityPage /> },
       { path: 'ai-review', element: <AiOverviewPage /> },
       { path: 'ai-review/queue', element: <AiReviewQueuePage /> },
       { path: 'ai-review/results/:resultId', element: <AiResultDetailPage /> },

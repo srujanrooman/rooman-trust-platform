@@ -2,6 +2,15 @@
 
 All notable changes to the Rooman Trust Platform are documented in this file.
 
+## [1.1.0-contracts-enterprise] - 2026-12-06
+
+### Added
+- **Contracts Enterprise Migration (`0009`):** Extended `contract_template`, `contract`, `contract_version`, `contract_comment`, `contract_approval`, `signature_request`, and `contract_obligation`; added RLS-enforced `contract_redline`, `contract_share_link`, `contract_collaborator`, `contract_notification`, and `contract_notification_preference`.
+- **Authoring & Documents:** Predefined templates seeding & preview, safe OOXML `.docx` import/export, multi-page PDF generation, sanitized `rich_html` + draft autosave, and version restore.
+- **Collaboration, External Negotiation & Approvals:** Threaded comments, redlining (`accept`/`reject`), collaborator `fill_fields` role, password-protected expiring external share links (`/shared-contract/:token`), parallel approval mode, approval delegation, and contract activity timeline.
+- **Signatures, Obligations & Automation:** Sequential/parallel signing order enforcement, signer email notifications, signed PDF retrieval, recurring obligation auto-generation, obligation evidence uploads, contract extensions, lifecycle letters, calendar, analytics, CSV/PDF report exports, and idempotent worker sweeps (`run_periodic_contract_sweeps`).
+- **AI Authoring Helpers:** Advisory AI drafting, clause recommendations, and plain-language simplification endpoints + UI.
+
 ## [1.0.0-rc1] - 2026-12-06
 
 ### Added

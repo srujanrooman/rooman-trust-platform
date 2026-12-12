@@ -24,5 +24,5 @@ Recorded as ADR-027 in the SDD package.
 - The compose PostgreSQL superuser (`trust_owner`) is the migration owner; production must use a non-superuser owner.
 - Images use floating tags (`latest`/major); pin by digest in CI (VERSION-POLICY).
 - MinIO is a *reference* only; the community image situation and AGPL licence need review (use the `ObjectStore` port to swap).
-- Implemented migrations span `0001` through `0008` covering platform tenancy/identity/authorization/audit, `vendors`, `contracts`, `forms`, `vault`, `trust_ai` + `documents`, and `privacy_compliance`.
+- Implemented migrations span `0001` through `0009` covering platform tenancy/identity/authorization/audit, `vendors`, `contracts` (incl. `0009` enterprise authoring, redlining, external share links, parallel/delegated approvals, notifications), `forms`, `vault`, `trust_ai` + `documents`, and `privacy_compliance`.
 - `backend/src/trust/platform/integrations` and `backend/src/trust/modules/workflow` remain placeholder packages; `contracts/signature.py` uses a sandbox signature adapter; `apps/web` `/audit` and `/settings` routes render `ModulePlaceholder`.
