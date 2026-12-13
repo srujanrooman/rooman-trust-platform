@@ -26,7 +26,6 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from trust.modules.forms.enterprise import resolve_and_pin_webhook_target
 from trust.modules.vault._common import (
     InvalidTransition,
     check_perm,
@@ -53,6 +52,7 @@ from trust.platform.identity.mailer import Email
 from trust.platform.identity.models import AppUser
 from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, NotFound, ValidationFailed
+from trust.shared.http_security import resolve_and_pin_webhook_target
 from trust.shared.settings import Settings
 
 _UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"

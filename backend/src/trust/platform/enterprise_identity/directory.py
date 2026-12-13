@@ -13,7 +13,6 @@ from typing import Any, Protocol
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from trust.modules.vault.crypto import build_vault_key_provider, decrypt_secret, encrypt_secret
 from trust.platform.audit.service import record_tenant_event
 from trust.platform.authorization.models import MembershipRole, Role, RolePermission
 from trust.platform.authorization.policy import Principal, authorize, can_grant
@@ -30,6 +29,7 @@ from trust.platform.security_audit.service import record_security_event
 from trust.platform.tenancy.models import Membership
 from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
+from trust.shared.vault_crypto import build_vault_key_provider, decrypt_secret, encrypt_secret
 
 log = logging.getLogger("trust.enterprise_identity.directory")
 

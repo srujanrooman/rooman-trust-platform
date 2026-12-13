@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import io
+import json
 import re
 import uuid
 from typing import Any
 
+import httpx
 from pypdf import PdfReader
 
 from trust.modules.forms._common import check_perm
 from trust.modules.forms.schema import validate_schema
 from trust.modules.forms.service import create_form
-from trust.modules.trust_ai.providers import ModelRequest, OllamaProvider
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
 from trust.shared.errors import ValidationFailed
@@ -89,26 +90,38 @@ def generate_form_from_prompt(
     provider_mode = "deterministic"
     proposed_schema: dict[str, Any] | None = None
 
-    if ctx.settings.ai_ollama_base_url or ctx.settings.ai_private_runtime_url:
-        provider = OllamaProvider(ctx.settings)
-        resp = provider.generate(
-            ModelRequest(
-                task_key="form_generation",
-                system_prompt=(
-                    "Return JSON with key 'sections': list of {key, title, fields: [{key, label, type, required}]}. "
-                    "Allowed types: text, textarea, number, date, email, phone, boolean, select, radio."
-                ),
-                user_prompt=prompt.strip()[:2000],
-                model_id=ctx.settings.ai_ollama_model,
-                max_output_tokens=1200,
-                temperature=0.1,
+    base_url = ctx.settings.ai_ollama_base_url or ctx.settings.ai_private_runtime_url
+    if base_url:
+        try:
+            resp = httpx.post(
+                f"{base_url.rstrip('/')}/api/chat",
+                json={
+                    "model": ctx.settings.ai_ollama_model,
+                    "stream": False,
+                    "format": "json",
+                    "options": {"temperature": 0.1, "num_predict": 1200},
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": (
+                                "Return JSON with key 'sections': list of "
+                                "{key, title, fields: [{key, label, type, required}]}. "
+                                "Allowed types: text, textarea, number, date, email, phone, boolean, select, radio."
+                            ),
+                        },
+                        {"role": "user", "content": prompt.strip()[:2000]},
+                    ],
+                },
+                timeout=float(ctx.settings.ai_provider_timeout_seconds),
             )
-        )
-        provider_mode = "ollama"
-        if isinstance(resp.parsed_json, dict) and isinstance(
-            resp.parsed_json.get("sections"), list
-        ):
-            proposed_schema = validate_schema(resp.parsed_json)
+            if resp.status_code == 200:
+                content = str(((resp.json().get("message") or {}).get("content")) or "")
+                parsed = json.loads(content) if content else None
+                provider_mode = "ollama"
+                if isinstance(parsed, dict) and isinstance(parsed.get("sections"), list):
+                    proposed_schema = validate_schema(parsed)
+        except Exception:  # noqa: BLE001
+            provider_mode = "deterministic"
 
     if proposed_schema is None:
         raw_schema, _ = _deterministic_schema_from_text(prompt)

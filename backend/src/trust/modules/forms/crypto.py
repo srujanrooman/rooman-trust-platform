@@ -7,12 +7,12 @@ import json
 import uuid
 from typing import Any
 
-from trust.modules.vault.crypto import (
+from trust.shared.settings import Settings
+from trust.shared.vault_crypto import (
     build_vault_key_provider,
     decrypt_secret,
     encrypt_secret,
 )
-from trust.shared.settings import Settings
 
 
 def sensitive_field_keys(schema: dict[str, Any]) -> set[str]:

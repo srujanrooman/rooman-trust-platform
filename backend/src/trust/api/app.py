@@ -16,6 +16,8 @@ from sqlalchemy.engine import Engine
 from trust import __version__
 from trust.api.ai_wiring import build_ai_gateway
 from trust.api.health import router as health_router
+from trust.api.integrations_router import router as integrations_router
+from trust.api.workspace.router import router as workspace_router
 from trust.modules.contracts.events import (
     sign_subscription as contracts_sign_subscription,
 )
@@ -47,11 +49,9 @@ from trust.platform.enterprise_identity.router import scim_router
 from trust.platform.identity.mailer import Mailer
 from trust.platform.identity.oidc import JwksProvider
 from trust.platform.identity.router import router as identity_router
-from trust.platform.integrations.router import router as integrations_router
 from trust.platform.security_audit.router import router as security_audit_router
 from trust.platform.sign.router import router as sign_router
 from trust.platform.tenancy.router import router as tenancy_router
-from trust.platform.workspace.router import router as workspace_router
 from trust.shared.errors import DomainError
 from trust.shared.logging import configure_logging
 from trust.shared.settings import Settings, get_settings

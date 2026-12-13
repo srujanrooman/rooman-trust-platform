@@ -8,10 +8,8 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
-from trust.modules.contracts.models import Contract
-from trust.modules.forms.models import Form as TrustForm
 from trust.modules.vendors.models import (
     RiskAssessment,
     Vendor,
@@ -330,11 +328,10 @@ def offboard_vendor(
         v = _scope(s, p, vendor_id)
         if v.status == "offboarded":
             raise Conflict("vendor is already offboarded")
-        active_contracts = (
+        active_contracts = int(
             s.scalar(
-                select(func.count())
-                .select_from(Contract)
-                .where(Contract.vendor_id == vendor_id, Contract.status == "active")
+                text("SELECT count(*) FROM contract WHERE vendor_id = :vid AND status = 'active'"),
+                {"vid": vendor_id},
             )
             or 0
         )
@@ -453,8 +450,8 @@ def assign_assessment(
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         _scope(s, p, vendor_id)
         if form_id is not None:
-            frm = s.get(TrustForm, form_id)
-            if frm is None:
+            frm_id = s.scalar(text("SELECT id FROM form WHERE id = :fid"), {"fid": form_id})
+            if frm_id is None:
                 raise NotFound("form template not found")
         a = VendorDueDiligenceAssessment(
             tenant_id=p.tenant_id,
@@ -862,20 +859,26 @@ def list_vendor_contracts(
     _check(ctx, p, "vendor.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         _scope(s, p, vendor_id)
-        rows = s.scalars(
-            select(Contract)
-            .where(Contract.vendor_id == vendor_id)
-            .order_by(Contract.updated_at.desc())
-        ).all()
+        rows = (
+            s.execute(
+                text(
+                    "SELECT id, title, contract_type, status, end_on, renewal_on "
+                    "FROM contract WHERE vendor_id = :vid ORDER BY updated_at DESC"
+                ),
+                {"vid": vendor_id},
+            )
+            .mappings()
+            .all()
+        )
         return {
             "items": [
                 {
-                    "id": str(c.id),
-                    "title": c.title,
-                    "contract_type": c.contract_type,
-                    "status": c.status,
-                    "end_on": c.end_on.isoformat() if c.end_on else None,
-                    "renewal_on": c.renewal_on.isoformat() if c.renewal_on else None,
+                    "id": str(c["id"]),
+                    "title": c["title"],
+                    "contract_type": c["contract_type"],
+                    "status": c["status"],
+                    "end_on": c["end_on"].isoformat() if c["end_on"] else None,
+                    "renewal_on": c["renewal_on"].isoformat() if c["renewal_on"] else None,
                 }
                 for c in rows
             ]

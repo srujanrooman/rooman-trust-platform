@@ -6,10 +6,10 @@ from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Query, Request
 
+from trust.api.workspace import service
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
 from trust.platform.identity.auth import get_principal
-from trust.platform.workspace import service
 
 router = APIRouter(prefix="/api/v1/workspace", tags=["workspace"])
 

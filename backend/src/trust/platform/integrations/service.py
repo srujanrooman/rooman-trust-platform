@@ -15,13 +15,8 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from trust.modules.forms._common import audit_event, check_perm, now_utc
-from trust.modules.forms.enterprise import (
-    _enforce_delivery_policy,
-    _validate_webhook_url,
-    resolve_and_pin_webhook_target,
-)
-from trust.platform.authorization.policy import Principal
+from trust.platform.audit.service import record_tenant_event
+from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.context import PlatformContext
 from trust.platform.integrations.models import (
     PlatformApiKey,
@@ -30,6 +25,47 @@ from trust.platform.integrations.models import (
 )
 from trust.shared.db import tenant_session
 from trust.shared.errors import Forbidden, NotFound, Unauthenticated, ValidationFailed
+from trust.shared.http_security import (
+    enforce_delivery_policy as _enforce_delivery_policy,
+)
+from trust.shared.http_security import (
+    resolve_and_pin_webhook_target,
+)
+from trust.shared.http_security import (
+    validate_webhook_url as _validate_webhook_url,
+)
+
+
+def now_utc() -> datetime:
+    return datetime.now(UTC)
+
+
+def check_perm(ctx: PlatformContext, p: Principal, perm: str) -> None:
+    del ctx
+    authorize(p, perm)
+
+
+def audit_event(
+    session: Session,
+    p: Principal,
+    action: str,
+    resource_kind: str,
+    resource_id: uuid.UUID | None,
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    record_tenant_event(
+        session,
+        tenant_id=p.tenant_id,
+        actor_id=p.user_id,
+        actor_kind=p.kind,
+        action=action,
+        resource_kind=resource_kind,
+        resource_id=resource_id,
+        outcome="ok",
+        correlation_id=p.correlation_id,
+        metadata=metadata,
+    )
+
 
 ALLOWED_API_SCOPES = frozenset(
     {

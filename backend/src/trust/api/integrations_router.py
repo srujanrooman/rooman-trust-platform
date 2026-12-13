@@ -210,12 +210,12 @@ def api_key_workload_sync_secret(
     request: Request,
     x_api_key: str | None = Header(default=None, alias="X-API-Key"),
 ) -> dict[str, Any]:
-    from trust.modules.vault.crypto import build_vault_key_provider, decrypt_secret
     from trust.modules.vault.models import VaultItem
     from trust.platform.audit.service import record_tenant_event
     from trust.platform.security_audit.service import record_security_event
     from trust.shared.db import tenant_session
     from trust.shared.errors import Forbidden, NotFound
+    from trust.shared.vault_crypto import build_vault_key_provider, decrypt_secret
 
     ctx = _ctx(request)
     tenant_id, key_row = int_svc.authenticate_api_key(ctx, x_api_key, "vault.workload_sync")

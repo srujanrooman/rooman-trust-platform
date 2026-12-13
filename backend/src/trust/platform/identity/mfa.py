@@ -23,7 +23,6 @@ from cryptography.hazmat.primitives.twofactor.totp import TOTP
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from trust.modules.forms.enterprise import generate_qr_svg
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
 from trust.platform.identity.models import (
@@ -38,6 +37,7 @@ from trust.platform.identity.models import (
 from trust.platform.identity.passwords import hash_password, verify_password
 from trust.shared.db import user_session
 from trust.shared.errors import Forbidden, NotFound, Unauthenticated, ValidationFailed
+from trust.shared.qr import generate_qr_svg
 
 TOTP_DIGITS = 6
 TOTP_PERIOD = 30

@@ -6,10 +6,9 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
-from trust.modules.vault.models import VaultItem
 from trust.platform.audit.service import record_tenant_event
 from trust.platform.authorization.models import Role, RolePermission
 from trust.platform.authorization.policy import Principal, authorize, can_grant
@@ -69,11 +68,20 @@ def _group_to_dict(s: Session, g: VaultGroup) -> dict[str, Any]:
         .where(VaultGroupMember.group_id == g.id)
         .order_by(AppUser.email.asc())
     ).all()
-    shares = s.execute(
-        select(VaultGroupItemShare, VaultItem)
-        .join(VaultItem, VaultItem.id == VaultGroupItemShare.item_id)
-        .where(VaultGroupItemShare.group_id == g.id)
-    ).all()
+    shares = (
+        s.execute(
+            text(
+                "SELECT vi.id AS item_id, vi.name AS item_name, vi.kind AS item_kind, "
+                "sh.access_level AS access_level "
+                "FROM vault_group_item_share sh "
+                "JOIN vault_item vi ON vi.id = sh.item_id "
+                "WHERE sh.group_id = :gid"
+            ),
+            {"gid": g.id},
+        )
+        .mappings()
+        .all()
+    )
     return {
         "id": str(g.id),
         "name": g.name,
@@ -94,12 +102,12 @@ def _group_to_dict(s: Session, g: VaultGroup) -> dict[str, Any]:
         ],
         "shares": [
             {
-                "item_id": str(it.id),
-                "item_name": it.name,
-                "item_kind": it.kind,
-                "access_level": sh.access_level,
+                "item_id": str(sh["item_id"]),
+                "item_name": sh["item_name"],
+                "item_kind": sh["item_kind"],
+                "access_level": sh["access_level"],
             }
-            for sh, it in shares
+            for sh in shares
         ],
         "created_at": g.created_at.isoformat(),
         "updated_at": g.updated_at.isoformat(),
@@ -317,8 +325,8 @@ def share_item_with_group(
         g = s.get(VaultGroup, group_id)
         if g is None:
             raise NotFound("vault group not found")
-        item = s.get(VaultItem, item_id)
-        if item is None:
+        item_exists = s.scalar(text("SELECT id FROM vault_item WHERE id = :id"), {"id": item_id})
+        if item_exists is None:
             raise NotFound("vault item not found")
         existing = s.scalar(
             select(VaultGroupItemShare).where(

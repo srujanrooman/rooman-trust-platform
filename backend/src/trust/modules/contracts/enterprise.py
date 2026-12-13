@@ -1636,7 +1636,7 @@ def purge_expired_contracts(
     if older_than_days < 1:
         raise ValidationFailed("older_than_days must be >= 1")
 
-    from trust.modules.privacy_compliance.models import LegalHold
+    from trust.shared.legal_holds import list_active_legal_holds
 
     cutoff = now_utc() - timedelta(days=older_than_days)
     matched = 0
@@ -1644,19 +1644,7 @@ def purge_expired_contracts(
     purged = 0
 
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        active_holds = list(
-            s.execute(
-                select(LegalHold).where(
-                    LegalHold.status == "active",
-                    LegalHold.scope_module.in_(("all", "contracts")),
-                )
-            ).scalars()
-        )
-        global_hold = any(
-            h.scope_subject_id is None and h.scope_subject_ref is None for h in active_holds
-        )
-        held_ids = {h.scope_subject_id for h in active_holds if h.scope_subject_id is not None}
-        held_refs = {h.scope_subject_ref for h in active_holds if h.scope_subject_ref}
+        global_hold, held_ids, held_refs = list_active_legal_holds(s, "contracts")
 
         candidates = list(
             s.execute(

@@ -11,11 +11,11 @@ from sqlalchemy import select
 
 from trust.modules.forms._common import audit_event, check_perm, now_utc
 from trust.modules.forms.models import FormAttachment, FormSubmission, FormSubmissionHistory
-from trust.modules.privacy_compliance.models import LegalHold
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
 from trust.shared.db import tenant_session
 from trust.shared.errors import Forbidden, ValidationFailed
+from trust.shared.legal_holds import list_active_legal_holds
 
 log = logging.getLogger("trust.forms.retention")
 
@@ -42,19 +42,7 @@ def assess_and_purge_form_submissions(
     eligible_ids: list[str] = []
 
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        active_holds = list(
-            s.execute(
-                select(LegalHold).where(
-                    LegalHold.status == "active",
-                    LegalHold.scope_module.in_(("all", "forms")),
-                )
-            ).scalars()
-        )
-        global_hold = any(
-            h.scope_subject_id is None and h.scope_subject_ref is None for h in active_holds
-        )
-        held_ids = {h.scope_subject_id for h in active_holds if h.scope_subject_id is not None}
-        held_refs = {h.scope_subject_ref for h in active_holds if h.scope_subject_ref}
+        global_hold, held_ids, held_refs = list_active_legal_holds(s, "forms")
 
         q = select(FormSubmission).where(
             FormSubmission.status.in_(("accepted", "rejected")),

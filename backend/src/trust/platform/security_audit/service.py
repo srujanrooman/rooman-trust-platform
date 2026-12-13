@@ -13,7 +13,6 @@ import httpx
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from trust.modules.vault.models import VaultItem, VaultRotationJob
 from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.context import PlatformContext
 from trust.platform.enterprise_identity.models import DirectoryConnection, DirectorySyncRun
@@ -313,21 +312,14 @@ def get_security_dashboard(ctx: PlatformContext, p: Principal) -> dict[str, Any]
             if "policy" in ev.action and ev.outcome != "ok":
                 policy_violations += 1
 
-        rotation_failures = (
-            s.scalar(
-                select(func.count())
-                .select_from(VaultRotationJob)
-                .where(VaultRotationJob.status == "failed")
-            )
-            or 0
+        rotation_failures = int(
+            s.scalar(text("SELECT count(*) FROM vault_rotation_job WHERE status = 'failed'")) or 0
         )
-        weak_or_breached = (
+        weak_or_breached = int(
             s.scalar(
-                select(func.count())
-                .select_from(VaultItem)
-                .where(
-                    VaultItem.status == "active",
-                    (VaultItem.is_weak.is_(True)) | (VaultItem.is_breached.is_(True)),
+                text(
+                    "SELECT count(*) FROM vault_item "
+                    "WHERE status = 'active' AND (is_weak IS TRUE OR is_breached IS TRUE)"
                 )
             )
             or 0

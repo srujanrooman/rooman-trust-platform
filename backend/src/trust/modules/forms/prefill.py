@@ -11,9 +11,9 @@ import uuid
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from typing import Any
 
-from trust.modules.contracts.models import Contract
+from sqlalchemy import text
+
 from trust.modules.forms._common import check_perm, scope_form
-from trust.modules.vendors.models import Vendor
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
 from trust.platform.identity.models import AppUser
@@ -92,26 +92,43 @@ def resolve_dynamic_prefill(
             }
 
         if vendor_id is not None:
-            vendor = db.get(Vendor, vendor_id)
-            if vendor is None:
+            v_row = (
+                db.execute(
+                    text("SELECT id, legal_name, country, status FROM vendor WHERE id = :id"),
+                    {"id": vendor_id},
+                )
+                .mappings()
+                .first()
+            )
+            if v_row is None:
                 raise NotFound("vendor not found")
             sources["vendor"] = {
-                "id": str(vendor.id),
-                "legal_name": vendor.legal_name,
-                "country": vendor.country,
-                "status": vendor.status,
+                "id": str(v_row["id"]),
+                "legal_name": v_row["legal_name"],
+                "country": v_row["country"],
+                "status": v_row["status"],
             }
 
         if contract_id is not None:
-            contract = db.get(Contract, contract_id)
-            if contract is None:
+            c_row = (
+                db.execute(
+                    text(
+                        "SELECT id, title, status, contract_type, value_currency "
+                        "FROM contract WHERE id = :id"
+                    ),
+                    {"id": contract_id},
+                )
+                .mappings()
+                .first()
+            )
+            if c_row is None:
                 raise NotFound("contract not found")
             sources["contract"] = {
-                "id": str(contract.id),
-                "title": contract.title,
-                "status": contract.status,
-                "contract_type": contract.contract_type,
-                "value_currency": contract.value_currency,
+                "id": str(c_row["id"]),
+                "title": c_row["title"],
+                "status": c_row["status"],
+                "contract_type": c_row["contract_type"],
+                "value_currency": c_row["value_currency"],
             }
 
         prefilled: dict[str, Any] = {}

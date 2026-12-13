@@ -16,7 +16,6 @@ import httpx
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from trust.modules.forms.enterprise import _validate_webhook_url, resolve_and_pin_webhook_target
 from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.context import PlatformContext
 from trust.platform.integrations.service import sign_webhook_payload
@@ -24,6 +23,12 @@ from trust.platform.security_audit.models import SecurityEvent, SiemDelivery, Si
 from trust.platform.security_audit.redaction import redact_dict
 from trust.shared.db import tenant_session
 from trust.shared.errors import NotFound, ValidationFailed
+from trust.shared.http_security import (
+    resolve_and_pin_webhook_target,
+)
+from trust.shared.http_security import (
+    validate_webhook_url as _validate_webhook_url,
+)
 
 log = logging.getLogger("trust.security_audit.siem")
 

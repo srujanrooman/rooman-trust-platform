@@ -6,16 +6,12 @@ import csv
 import hashlib
 import hmac
 import io
-import ipaddress
 import json
 import logging
 import secrets
-import socket
-import ssl
 import uuid
 from datetime import datetime
 from typing import Any
-from urllib.parse import urlparse
 
 import httpx
 from sqlalchemy import func, select
@@ -50,6 +46,16 @@ from trust.platform.context import PlatformContext
 from trust.platform.identity.mailer import Email
 from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, Unauthenticated, ValidationFailed
+from trust.shared.http_security import (
+    enforce_delivery_policy as _enforce_delivery_policy,
+)
+from trust.shared.http_security import (
+    resolve_and_pin_webhook_target,
+)
+from trust.shared.http_security import (
+    validate_webhook_url as _validate_webhook_url,
+)
+from trust.shared.qr import generate_qr_svg
 
 log = logging.getLogger("trust.forms.enterprise")
 
@@ -65,37 +71,6 @@ def _tenant_from_public_token(raw_token: str) -> uuid.UUID:
         return uuid.UUID(raw_token.split(".", 1)[0])
     except ValueError as exc:
         raise Unauthenticated("invalid or expired public form link") from exc
-
-
-def generate_qr_svg(payload: str, size: int = 160) -> str:
-    """Generate a deterministic, self-contained SVG matrix QR badge for sharing a form URL."""
-    digest = hashlib.sha256(payload.encode("utf-8")).digest()
-    grid = 21
-    cell = size // grid
-    rects: list[str] = []
-    for r in range(grid):
-        for c in range(grid):
-            # Finder squares in top-left, top-right, bottom-left
-            in_tl = r < 7 and c < 7
-            in_tr = r < 7 and c >= grid - 7
-            in_bl = r >= grid - 7 and c < 7
-            if in_tl or in_tr or in_bl:
-                lr = r if r < 7 else r - (grid - 7)
-                lc = c if c < 7 else c - (grid - 7)
-                on = lr in (0, 6) or lc in (0, 6) or (2 <= lr <= 4 and 2 <= lc <= 4)
-            else:
-                bit_idx = (r * grid + c) % (len(digest) * 8)
-                on = bool((digest[bit_idx // 8] >> (bit_idx % 8)) & 1)
-            if on:
-                rects.append(
-                    f'<rect x="{c * cell}" y="{r * cell}" width="{cell}" height="{cell}" fill="#0f172a"/>'
-                )
-    dim = grid * cell
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {dim} {dim}" '
-        f'width="{dim}" height="{dim}" role="img" aria-label="QR Code">'
-        f'<rect width="{dim}" height="{dim}" fill="#ffffff"/>' + "".join(rects) + "</svg>"
-    )
 
 
 def enable_public_link(
@@ -687,73 +662,6 @@ def notify_submission_event(
             )
 
 
-def _check_ip_allowed(ip: ipaddress.IPv4Address | ipaddress.IPv6Address, *, env: str) -> None:
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        _check_ip_allowed(ip.ipv4_mapped, env=env)
-        return
-    if ip.is_link_local or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
-        raise ValidationFailed("webhook URL cannot target restricted IP ranges")
-    if env == "production" and (ip.is_private or ip.is_loopback):
-        raise ValidationFailed("webhook URL cannot target private/loopback IPs in production")
-
-
-def _validate_webhook_url(raw_url: str, *, env: str = "production") -> str:
-    clean_url = raw_url.strip()
-    parsed = urlparse(clean_url)
-    if parsed.scheme not in ("https", "http") or not parsed.hostname:
-        raise ValidationFailed("webhook URL must be a valid URL")
-    if env == "production" and parsed.scheme != "https":
-        raise ValidationFailed("webhook URL must use https:// in production")
-    host = parsed.hostname.lower().rstrip(".")
-    if host in {"169.254.169.254", "metadata.google.internal", "metadata"}:
-        raise ValidationFailed("webhook URL cannot target metadata endpoints")
-    try:
-        ip = ipaddress.ip_address(host)
-        _check_ip_allowed(ip, env=env)
-    except ValueError:
-        if env == "production" and host in {"localhost", "localhost.localdomain"}:
-            raise ValidationFailed("webhook URL cannot target localhost in production") from None
-        try:
-            infos = socket.getaddrinfo(
-                host, parsed.port or (443 if parsed.scheme == "https" else 80)
-            )
-            for info in infos:
-                addr = str(info[4][0]).split("%", 1)[0]
-                _check_ip_allowed(ipaddress.ip_address(addr), env=env)
-        except OSError:
-            if env == "production":
-                raise ValidationFailed("webhook hostname could not be resolved safely") from None
-    return clean_url
-
-
-def resolve_and_pin_webhook_target(
-    raw_url: str, *, env: str = "production"
-) -> tuple[str, str, str]:
-    """Validate webhook URL against SSRF, resolve DNS once, and return (pinned_url, host_header, sni_hostname)."""
-    clean_url = _validate_webhook_url(raw_url, env=env)
-    parsed = urlparse(clean_url)
-    hostname = (parsed.hostname or "").lower().rstrip(".")
-    port = parsed.port or (443 if parsed.scheme == "https" else 80)
-    host_header = parsed.netloc
-    try:
-        ipaddress.ip_address(hostname)
-        pinned_ip = hostname
-    except ValueError:
-        infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
-        validated_ips: list[str] = []
-        for info in infos:
-            addr = str(info[4][0]).split("%", 1)[0]
-            _check_ip_allowed(ipaddress.ip_address(addr), env=env)
-            validated_ips.append(addr)
-        if not validated_ips:
-            raise ValidationFailed("webhook hostname resolved to no valid IP addresses") from None
-        pinned_ip = validated_ips[0]
-    ip_host = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
-    pinned_netloc = f"{ip_host}:{port}" if parsed.port else ip_host
-    pinned_url = parsed._replace(netloc=pinned_netloc).geturl()
-    return pinned_url, host_header, hostname
-
-
 def create_webhook(
     ctx: PlatformContext,
     p: Principal,
@@ -839,25 +747,6 @@ def list_webhook_deliveries(
             }
             for d in rows
         ]
-
-
-def _enforce_delivery_policy(
-    *,
-    env: str,
-    transport: httpx.BaseTransport | None,
-    verify: bool | Any,
-) -> None:
-    if env == "production":
-        if transport is not None:
-            raise ValidationFailed("custom HTTP transport is not permitted in production")
-        if verify is False:
-            raise ValidationFailed("TLS verification cannot be disabled in production")
-        if isinstance(verify, ssl.SSLContext) and (
-            verify.verify_mode != ssl.CERT_REQUIRED or not verify.check_hostname
-        ):
-            raise ValidationFailed(
-                "TLS verification and hostname checking are required in production"
-            )
 
 
 def _deliver_one(
