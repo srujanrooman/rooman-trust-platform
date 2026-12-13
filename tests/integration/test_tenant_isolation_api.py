@@ -263,7 +263,7 @@ def test_runtime_role_cannot_modify_audit_or_catalogue(api, databases) -> None: 
         "UPDATE audit_event SET outcome='x'",
         "DELETE FROM audit_event",
         "UPDATE permission SET description='x'",
-        "DELETE FROM role_permission",
+        "DELETE FROM permission",
         "UPDATE platform_audit_event SET outcome='x'",
     ):
         with (
@@ -271,6 +271,11 @@ def test_runtime_role_cannot_modify_audit_or_catalogue(api, databases) -> None: 
             tenant_session(uuid.UUID(a.tenant_id), databases.app) as s,
         ):
             s.execute(text(stmt))
+    # Custom tenant roles may manage their own role_permission rows via 0019 RLS,
+    # but system role_permission rows (tenant_id IS NULL) cannot be deleted.
+    with tenant_session(uuid.UUID(a.tenant_id), databases.app) as s:
+        res = s.execute(text("DELETE FROM role_permission"))
+        assert res.rowcount == 0
 
 
 def test_secrets_are_stored_hashed_only(api, databases) -> None:  # type: ignore[no-untyped-def]

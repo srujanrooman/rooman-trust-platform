@@ -200,7 +200,7 @@ def upgrade() -> None:
     op.execute(
         "ALTER TABLE vendor ADD CONSTRAINT ck_vendor_ck_vendor_status "
         "CHECK (status in ('draft','invited','onboarding','submitted','in_review','under_review',"
-        "'changes_requested','approved','active','rejected','suspended','offboarded','terminated'))"
+        "'changes_requested','approved','active','rejected','suspended','offboarded','terminated','archived'))"
     )
     op.execute("ALTER TABLE vendor DROP CONSTRAINT IF EXISTS ck_vendor_ck_vendor_risk_tier")
     op.execute(
