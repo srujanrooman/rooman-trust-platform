@@ -6,6 +6,7 @@ import uuid
 from dataclasses import dataclass
 
 import pytest
+
 from trust.modules.privacy_compliance.assessments import (
     _validate_assessment_target,
     resolve_retention_rules,
@@ -25,34 +26,22 @@ class _RuleStub:
 def test_resolve_retention_rules_priority_days_and_conflict() -> None:
     assert resolve_retention_rules([]) == (None, [])
 
-    r_low = _RuleStub(
-        id=uuid.uuid4(), priority=50, retention_days=365, action="archive"
-    )
-    r_high = _RuleStub(
-        id=uuid.uuid4(), priority=100, retention_days=90, action="delete"
-    )
+    r_low = _RuleStub(id=uuid.uuid4(), priority=50, retention_days=365, action="archive")
+    r_high = _RuleStub(id=uuid.uuid4(), priority=100, retention_days=90, action="delete")
     winner, conflicts = resolve_retention_rules([r_low, r_high])  # type: ignore[list-item]
     assert winner is r_high
     assert conflicts == []
 
     # Equal priority -> longest retention_days wins.
-    r_short = _RuleStub(
-        id=uuid.uuid4(), priority=100, retention_days=90, action="delete"
-    )
-    r_long = _RuleStub(
-        id=uuid.uuid4(), priority=100, retention_days=365, action="archive"
-    )
+    r_short = _RuleStub(id=uuid.uuid4(), priority=100, retention_days=90, action="delete")
+    r_long = _RuleStub(id=uuid.uuid4(), priority=100, retention_days=365, action="archive")
     winner, conflicts = resolve_retention_rules([r_short, r_long])  # type: ignore[list-item]
     assert winner is r_long
     assert conflicts == []
 
     # Equal priority and equal retention_days with conflicting actions -> manual review.
-    r_del = _RuleStub(
-        id=uuid.uuid4(), priority=100, retention_days=365, action="delete"
-    )
-    r_arch = _RuleStub(
-        id=uuid.uuid4(), priority=100, retention_days=365, action="archive"
-    )
+    r_del = _RuleStub(id=uuid.uuid4(), priority=100, retention_days=365, action="delete")
+    r_arch = _RuleStub(id=uuid.uuid4(), priority=100, retention_days=365, action="archive")
     winner, conflicts = resolve_retention_rules([r_del, r_arch])  # type: ignore[list-item]
     assert winner is None
     assert {c.id for c in conflicts} == {r_del.id, r_arch.id}

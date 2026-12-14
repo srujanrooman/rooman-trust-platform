@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rooman-vault-sync-controller
+  namespace: rooman-system
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rooman-vault-sync-controller
+  template:
+    metadata:
+      labels:
+        app: rooman-vault-sync-controller
+    spec:
+      serviceAccountName: rooman-vault-sync-controller
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: controller
+          image: rooman/trust-k8s-sync:0.1.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          env:
+            - name: ROOMAN_VAULT_URL
+              value: "https://trust-api.rooman-system.svc.cluster.local"
+            - name: ROOMAN_VAULT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: rooman-vault-sync-credentials
+                  key: api_key

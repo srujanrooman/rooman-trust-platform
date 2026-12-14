@@ -7,7 +7,6 @@ from dataclasses import is_dataclass
 from typing import Any
 
 import pytest
-import trust.platform.tenancy.models  # noqa: F401
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -20,6 +19,8 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+
+import trust.platform.tenancy.models  # noqa: F401
 from trust.modules.privacy_compliance.errors import (
     OwnerAdapterNotConfigured,
     RetentionAnchorUnavailable,
@@ -428,9 +429,7 @@ def test_orm_models_match_migration_0008_metadata() -> None:
             expected_has_default,
         ) in col_specs.items():
             col = table.columns[col_name]
-            assert isinstance(col.type, expected_type), (
-                f"{table_name}.{col_name} type mismatch"
-            )
+            assert isinstance(col.type, expected_type), f"{table_name}.{col_name} type mismatch"
             assert col.nullable is expected_nullable, (
                 f"{table_name}.{col_name} nullability mismatch"
             )
@@ -455,19 +454,13 @@ def test_orm_models_match_migration_0008_metadata() -> None:
         assert ck_names == EXPECTED_CHECK_CONSTRAINTS[table_name]
 
         # Tenant FK + composite FKs must all use ON DELETE RESTRICT.
-        tenant_fks = [
-            fk
-            for fk in table.foreign_key_constraints
-            if fk.column_keys == ["tenant_id"]
-        ]
+        tenant_fks = [fk for fk in table.foreign_key_constraints if fk.column_keys == ["tenant_id"]]
         assert len(tenant_fks) == 1
         assert tenant_fks[0].referred_table.name == "tenant"
         assert tenant_fks[0].ondelete == "RESTRICT"
 
         composite_fks = {
-            fk.name: fk
-            for fk in table.foreign_key_constraints
-            if len(fk.column_keys) > 1
+            fk.name: fk for fk in table.foreign_key_constraints if len(fk.column_keys) > 1
         }
         assert set(composite_fks) == set(EXPECTED_COMPOSITE_FKS[table_name])
         for fk_name, (local_cols, ref_table, ref_cols) in EXPECTED_COMPOSITE_FKS[
@@ -492,7 +485,7 @@ def test_orm_models_match_migration_0008_metadata() -> None:
 
 
 def test_privacy_ports_contracts_and_subject_ref_parser() -> None:
-    assert OWNER_MODULES == frozenset({"vendors", "contracts", "forms", "documents"})
+    assert frozenset({"vendors", "contracts", "forms", "documents"}) == OWNER_MODULES
     assert "vault" not in OWNER_MODULES
     assert "completed" not in DELETION_ASSESSMENT_STATUSES
     assert "awaiting_owner_consumer" in DELETION_ASSESSMENT_STATUSES
@@ -544,9 +537,7 @@ def test_event_allowlist_schemas_and_pii_rejection() -> None:
     }
 
     uid = uuid.uuid4()
-    assert request_received_payload(
-        request_id=uid, kind="erasure", status="received"
-    ) == {
+    assert request_received_payload(request_id=uid, kind="erasure", status="received") == {
         "request_id": str(uid),
         "kind": "erasure",
         "status": "received",
@@ -560,9 +551,11 @@ def test_event_allowlist_schemas_and_pii_rejection() -> None:
     assert request_rejected_payload(
         request_id=uid, kind="erasure", reason_code="LEGAL_HOLD_ACTIVE"
     ) == {"request_id": str(uid), "kind": "erasure", "reason_code": "LEGAL_HOLD_ACTIVE"}
-    assert legal_hold_placed_payload(
-        hold_id=uid, scope_module="all", reason_code="LITIGATION"
-    ) == {"hold_id": str(uid), "scope_module": "all", "reason_code": "LITIGATION"}
+    assert legal_hold_placed_payload(hold_id=uid, scope_module="all", reason_code="LITIGATION") == {
+        "hold_id": str(uid),
+        "scope_module": "all",
+        "reason_code": "LITIGATION",
+    }
     assert legal_hold_released_payload(hold_id=uid, scope_module="vendors") == {
         "hold_id": str(uid),
         "scope_module": "vendors",
@@ -656,9 +649,7 @@ def test_emit_privacy_event_writes_audit_and_outbox_atomically() -> None:
         correlation_id="corr-1",
         audit_metadata={"kind": "erasure", "status": "received"},
         outbox_type=PRIVACY_REQUEST_RECEIVED,
-        outbox_payload=request_received_payload(
-            request_id=rid, kind="erasure", status="received"
-        ),
+        outbox_payload=request_received_payload(request_id=rid, kind="erasure", status="received"),
     )
 
     assert session.committed is False

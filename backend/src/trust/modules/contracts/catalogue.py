@@ -8,7 +8,7 @@ CONTRACT_TYPES = frozenset(
     {"msa", "nda", "sow", "dpa", "supplier_agreement", "service_agreement", "other"}
 )
 
-RELATIONSHIP_KINDS = frozenset({"original", "amendment", "renewal"})
+RELATIONSHIP_KINDS = frozenset({"original", "amendment", "renewal", "extension"})
 
 EDITABLE_STATUSES = frozenset({"draft", "in_review", "changes_requested"})
 
@@ -38,6 +38,7 @@ TRANSITIONS: dict[str, tuple[frozenset[str], str]] = {
     "submit-approval": (frozenset({"in_review"}), "pending_approval"),
     "renew": (frozenset({"executed"}), "renewing"),
     "complete-renewal": (frozenset({"renewing"}), "executed"),
+    "extend": (frozenset({"executed", "renewing"}), "executed"),
     "terminate": (frozenset({"executed", "renewing"}), "terminated"),
     "expire": (frozenset({"executed", "renewing"}), "expired"),
     "void": (frozenset({"approved", "out_for_signature", "partially_signed"}), "voided"),
@@ -53,6 +54,7 @@ ACTION_PERMISSION: dict[str, str] = {
     "submit-approval": "contract.submit",
     "renew": "contract.edit",
     "complete-renewal": "contract.approve",
+    "extend": "contract.edit",
     "terminate": "contract.terminate",
     "expire": "contract.terminate",
     "void": "contract.send_for_signature",

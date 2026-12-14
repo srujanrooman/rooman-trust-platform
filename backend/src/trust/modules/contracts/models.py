@@ -67,6 +67,8 @@ class ContractTemplate(Base):
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     approved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_system: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    variables_schema: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
 
@@ -111,6 +113,13 @@ class Contract(Base):
     current_version_no: Mapped[int] = mapped_column(Integer, server_default="1")
     vendor_status_flag: Mapped[str] = mapped_column(String(20), server_default="active")
     status_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    custom_fields: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    auto_renew: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    auto_renew_term_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    extension_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    estimated_value_delta: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    actual_value_delta: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = _ts()
     updated_at: Mapped[datetime] = _ts()
@@ -125,6 +134,11 @@ class ContractVersion(Base):
     version_no: Mapped[int] = mapped_column(Integer)
     body_text: Mapped[str] = mapped_column(Text)
     summary: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    rich_html: Mapped[str | None] = mapped_column(Text, nullable=True)
+    restored_from_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    is_autosave: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     document_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     document_filename: Mapped[str | None] = mapped_column(String(150), nullable=True)
     document_content_type: Mapped[str | None] = mapped_column(String(60), nullable=True)
@@ -178,6 +192,9 @@ class ContractComment(Base):
     contract_version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     body: Mapped[str] = mapped_column(String(2000))
+    parent_comment_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    is_external: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    external_author_label: Mapped[str | None] = mapped_column(String(200), nullable=True)
     resolved: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     resolved_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -194,8 +211,19 @@ class ContractApproval(Base):
     stage_no: Mapped[int] = mapped_column(Integer)
     stage_name: Mapped[str] = mapped_column(String(100))
     required_role: Mapped[str] = mapped_column(String(80))
+    approval_mode: Mapped[str] = mapped_column(String(20), server_default="sequential")
     status: Mapped[str] = mapped_column(String(20), server_default="pending")
     approver_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    delegated_to_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    delegated_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), nullable=True
+    )
+    delegated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reminder_sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     comment: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = _ts()
@@ -210,10 +238,12 @@ class SignatureRequest(Base):
     contract_version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     provider: Mapped[str] = mapped_column(String(40))
     provider_envelope_id: Mapped[str] = mapped_column(String(120))
+    signing_order: Mapped[str] = mapped_column(String(20), server_default="parallel")
     status: Mapped[str] = mapped_column(String(30), server_default="pending")
     signers: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
     evidence_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     evidence_storage_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    signed_document_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
     last_callback_nonce: Mapped[str | None] = mapped_column(String(128), nullable=True)
     initiated_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     initiated_at: Mapped[datetime] = _ts()
@@ -233,6 +263,10 @@ class ContractObligation(Base):
     recurrence: Mapped[str] = mapped_column(String(20), server_default="once")
     status: Mapped[str] = mapped_column(String(20), server_default="open")
     evidence_note: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    evidence_storage_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    evidence_filename: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    evidence_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    next_occurrence_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     completed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reminder_sent_at: Mapped[datetime | None] = mapped_column(
@@ -260,3 +294,85 @@ class ContractAiSuggestion(Base):
     reviewed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = _ts()
+
+
+class ContractRedline(Base):
+    __tablename__ = "contract_redline"
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    contract_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    contract_version_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    author_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    is_external: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    external_author_label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    section_label: Mapped[str] = mapped_column(String(120), server_default="Body")
+    original_text: Mapped[str] = mapped_column(Text)
+    proposed_text: Mapped[str] = mapped_column(Text)
+    rationale: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), server_default="pending")
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = _ts()
+
+
+class ContractShareLink(Base):
+    __tablename__ = "contract_share_link"
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    contract_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    token_hash: Mapped[str] = mapped_column(String(64))
+    recipient_email: Mapped[str] = mapped_column(String(320))
+    recipient_name: Mapped[str] = mapped_column(String(200))
+    permission: Mapped[str] = mapped_column(String(20), server_default="comment")
+    password_hash: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    last_accessed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    access_count: Mapped[int] = mapped_column(Integer, server_default="0")
+    created_at: Mapped[datetime] = _ts()
+
+
+class ContractCollaborator(Base):
+    __tablename__ = "contract_collaborator"
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    contract_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    role: Mapped[str] = mapped_column(String(20), server_default="reviewer")
+    assigned_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = _ts()
+
+
+class ContractNotification(Base):
+    __tablename__ = "contract_notification"
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    contract_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    kind: Mapped[str] = mapped_column(String(50))
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(String(2000))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(160))
+    created_at: Mapped[datetime] = _ts()
+
+
+class ContractNotificationPreference(Base):
+    __tablename__ = "contract_notification_preference"
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    email_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    in_app_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    renewal_days_before: Mapped[int] = mapped_column(Integer, server_default="30")
+    obligation_days_before: Mapped[int] = mapped_column(Integer, server_default="7")
+    approval_reminders: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    updated_at: Mapped[datetime] = _ts()

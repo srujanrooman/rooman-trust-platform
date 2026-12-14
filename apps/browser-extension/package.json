@@ -1,0 +1,11 @@
+{
+  "name": "rooman-trust-extension",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "node ../web/node_modules/typescript/bin/tsc -p tsconfig.json --noEmit",
+    "build": "node scripts/build.mjs",
+    "test": "node ../web/node_modules/vitest/vitest.mjs run"
+  }
+}

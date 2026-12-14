@@ -184,4 +184,19 @@ describe('contract pages', () => {
     expect(screen.queryByText(/Review comments/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Obligation register/)).not.toBeInTheDocument()
   })
+
+  it('renders WYSIWYG editor toolbar, metadata editor, and repository view tabs for internal editors', async () => {
+    stub(['contract.read', 'contract.edit'], {
+      '/api/v1/contracts/c1': () => json({ ...CONTRACT, status: 'draft' }),
+      '/api/v1/contracts/c1/redlines': () => json({ items: [] }),
+      '/api/v1/contracts/c1/share-links': () => json({ items: [] }),
+      '/api/v1/contracts/c1/activity': () => json({ items: [] }),
+    })
+    renderAt('/contracts/c1')
+    expect(
+      await screen.findByRole('toolbar', { name: 'Document formatting toolbar' }),
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Autosave Draft' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Update Metadata' })).toBeVisible()
+  })
 })

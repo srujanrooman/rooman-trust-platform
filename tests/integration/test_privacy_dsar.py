@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import InternalError, ProgrammingError
+
 from trust.modules.privacy_compliance.dsar import (
     close_privacy_request,
     complete_privacy_request,
@@ -86,9 +87,7 @@ def _manual_scope(module: str = "vendors") -> dict[str, Any]:
     }
 
 
-def test_dsar_lifecycle_human_only_holds_evidence_rls_and_events(
-    api, databases
-) -> None:  # type: ignore[no-untyped-def]
+def test_dsar_lifecycle_human_only_holds_evidence_rls_and_events(api, databases) -> None:  # type: ignore[no-untyped-def]
     ctx: PlatformContext = api.client.app.state.ctx
     tenant_a = _seed_tenant(databases.owner)
     tenant_b = _seed_tenant(databases.owner)
@@ -96,9 +95,7 @@ def test_dsar_lifecycle_human_only_holds_evidence_rls_and_events(
     co_a = _make_principal(
         tenant_id=tenant_a,
         user_id=uuid.uuid4(),
-        permissions=frozenset(
-            {"privacy.read", "privacy.request.manage", "privacy.hold.manage"}
-        ),
+        permissions=frozenset({"privacy.read", "privacy.request.manage", "privacy.hold.manage"}),
     )
     tenant_admin_a = _make_principal(
         tenant_id=tenant_a,
@@ -166,9 +163,7 @@ def test_dsar_lifecycle_human_only_holds_evidence_rls_and_events(
 
     # AI cannot verify identity (HUMAN_ONLY).
     with pytest.raises(Forbidden):
-        verify_request_identity(
-            ctx, ai_a, request_id=access_id, verification_method="gov_id"
-        )
+        verify_request_identity(ctx, ai_a, request_id=access_id, verification_method="gov_id")
 
     # Human tenant_admin (holds privacy.request.manage) verifies identity.
     verified = verify_request_identity(
@@ -350,9 +345,7 @@ def test_dsar_lifecycle_human_only_holds_evidence_rls_and_events(
         ).scalar_one()
         with pytest.raises((ProgrammingError, InternalError)):
             s.execute(
-                text(
-                    "UPDATE privacy_request_event SET reason = 'tamper' WHERE id = :id"
-                ),
+                text("UPDATE privacy_request_event SET reason = 'tamper' WHERE id = :id"),
                 {"id": ev_id},
             )
             s.flush()
@@ -468,9 +461,7 @@ def test_dsar_duplicates_reject_close_rollback_integrity_and_concurrency(
 
     monkeypatch.setattr(dsar_mod, "emit_privacy_event", _boom_emit)
     with pytest.raises(RuntimeError, match="outbox_write_failed"):
-        verify_request_identity(
-            ctx, co_a, request_id=r_rb_id, verification_method="gov_id"
-        )
+        verify_request_identity(ctx, co_a, request_id=r_rb_id, verification_method="gov_id")
     monkeypatch.setattr(dsar_mod, "emit_privacy_event", orig_emit)
 
     rb_after = get_privacy_request(ctx, co_a, request_id=r_rb_id)
@@ -550,9 +541,7 @@ def test_dsar_duplicates_reject_close_rollback_integrity_and_concurrency(
     def _do_verify() -> None:
         verify_barrier.wait(timeout=5)
         try:
-            verify_request_identity(
-                ctx, co_a, request_id=r_conc_id, verification_method="gov_id"
-            )
+            verify_request_identity(ctx, co_a, request_id=r_conc_id, verification_method="gov_id")
             verify_outcomes.append("ok")
         except Conflict:
             verify_outcomes.append("conflict")
@@ -577,9 +566,7 @@ def test_dsar_duplicates_reject_close_rollback_integrity_and_concurrency(
         subject_ref=f"vendors:{held_vendor}",
     )
     r_hold_conc_id = uuid.UUID(r_hold_conc["id"])
-    verify_request_identity(
-        ctx, co_a, request_id=r_hold_conc_id, verification_method="kba"
-    )
+    verify_request_identity(ctx, co_a, request_id=r_hold_conc_id, verification_method="kba")
     start_privacy_request(ctx, co_a, request_id=r_hold_conc_id)
     hold_ev = register_evidence(
         ctx,

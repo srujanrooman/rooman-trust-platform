@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
+import { LazyGovernanceScene } from '../../shared/motion'
 import { Alert, BrandLogo, Button, Card as ThemeCard, Input } from '../../shared/theme'
 
 function AuthCard({
@@ -40,6 +41,10 @@ function AuthCard({
         </div>
 
         <div className="relative z-10 space-y-3">
+          <LazyGovernanceScene
+            variant="auth"
+            className="h-36 w-full rounded-[var(--radius-card)] border border-white/10 bg-white/5"
+          />
           <div className="rounded-[var(--radius-card)] border border-white/15 bg-white/5 p-4">
             <p className="text-xs font-semibold text-[#4EBF5B]">Zero-Trust Isolation</p>
             <p className="mt-1 text-xs text-white/80">
@@ -138,17 +143,39 @@ export function LoginPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const { error, busy, submit } = useSubmit(async () => {
-    await login(email, password)
-    void navigate('/')
-  })
+  const [mfaStep, setMfaStep] = useState(false)
+  const [totpCode, setTotpCode] = useState('')
+  const [recoveryCode, setRecoveryCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   if (state.status === 'authenticated') return <Navigate to="/" replace />
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setBusy(true)
+    try {
+      await login(email, password, {
+        totp_code: totpCode.trim() || undefined,
+        recovery_code: recoveryCode.trim() || undefined,
+      })
+      void navigate('/')
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'MFA_REQUIRED') {
+        setMfaStep(true)
+        setError('Multi-factor authentication required. Enter your authenticator or recovery code.')
+      } else {
+        setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <AuthCard
       title="Sign in to Rooman Trust"
       subtitle="Enterprise vendor governance, compliance, and AI review."
     >
-      <form onSubmit={(e) => void submit(e)}>
+      <form onSubmit={(e) => void handleSubmit(e)}>
         <Field
           label="Email"
           type="email"
@@ -163,8 +190,25 @@ export function LoginPage() {
           onChange={setPassword}
           autoComplete="current-password"
         />
+        {mfaStep ? (
+          <div className="mb-4 space-y-3 rounded-[var(--radius-card)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
+            <Input
+              label="Authenticator Code (6 digits)"
+              value={totpCode}
+              onChange={(e) => setTotpCode(e.target.value)}
+              placeholder="123456"
+              autoComplete="one-time-code"
+            />
+            <Input
+              label="Or Recovery Code"
+              value={recoveryCode}
+              onChange={(e) => setRecoveryCode(e.target.value)}
+              placeholder="Backup recovery code"
+            />
+          </div>
+        ) : null}
         <ErrorText error={error} />
-        <Submit busy={busy}>Sign in</Submit>
+        <Submit busy={busy}>{mfaStep ? 'Verify & Sign in' : 'Sign in'}</Submit>
       </form>
       <p className="mt-5 text-sm text-[var(--color-ink-muted)]">
         <Link className="text-[var(--color-link)] underline" to="/forgot-password">

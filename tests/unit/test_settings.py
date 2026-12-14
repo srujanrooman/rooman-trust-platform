@@ -1,5 +1,6 @@
 import pytest
 from pydantic import ValidationError
+
 from trust.shared.settings import Settings
 
 GOOD_PROD = {
@@ -41,9 +42,7 @@ def test_production_rejects_placeholder_credentials() -> None:
 
 def test_production_rejects_http_cors_origin() -> None:
     with pytest.raises(ValidationError):
-        Settings(
-            _env_file=None, **{**GOOD_PROD, "cors_origins": "http://trust.example.com"}
-        )
+        Settings(_env_file=None, **{**GOOD_PROD, "cors_origins": "http://trust.example.com"})
 
 
 def test_wildcard_cors_rejected_outside_development() -> None:
@@ -73,9 +72,7 @@ def test_production_identity_guards(override: dict[str, object]) -> None:
 
 def test_production_rejects_placeholder_pepper() -> None:
     with pytest.raises(ValidationError):
-        Settings(
-            _env_file=None, **{**GOOD_PROD, "hash_pepper": "change-me-local-pepper"}
-        )
+        Settings(_env_file=None, **{**GOOD_PROD, "hash_pepper": "change-me-local-pepper"})
 
 
 def test_production_rejects_placeholder_signature_secret() -> None:

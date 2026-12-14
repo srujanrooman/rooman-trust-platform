@@ -59,6 +59,8 @@ def build_context(
             else None,
             smtp_from_address=settings.smtp_from_address,
             smtp_use_tls=settings.smtp_use_tls,
+            smtp_use_ssl=settings.smtp_use_ssl,
+            smtp_max_retries=settings.smtp_max_retries,
         ),
         tokens=TokenService(settings),
         jwks_provider=jwks_provider or HttpJwksProvider(),

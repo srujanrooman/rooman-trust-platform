@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
+import logging
 import math
 import time
 from collections.abc import Coroutine
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
+from urllib.parse import urlparse
 
 import httpx
 
 from trust.shared.errors import DomainError
 from trust.shared.settings import Settings
+
+log = logging.getLogger("trust.ai.providers")
 
 
 class PrivateRuntimeUnavailableError(DomainError):
@@ -245,6 +250,171 @@ class PrivateRuntimeProvider:
             input_tokens=int(usage.get("prompt_tokens") or 0),
             output_tokens=int(usage.get("completion_tokens") or 0),
             latency_ms=max(1, int((time.monotonic() - t0) * 1000)),
+        )
+
+
+def _is_internal_ollama_url(raw_url: str) -> bool:
+    """Ensure Ollama base URL targets loopback, private RFC1918/ULA, or internal service hostnames."""
+    parsed = urlparse(raw_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    if host in {"localhost", "ollama", "host.docker.internal"} or host.endswith(
+        (".local", ".internal", ".lan", ".corp")
+    ):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+        return ip.is_private or ip.is_loopback or ip.is_link_local
+    except ValueError:
+        # Single-label internal Docker/K8s service names (no dots) are allowed; public FQDNs are blocked.
+        return "." not in host
+
+
+async def _ollama_get_tags(
+    url: str,
+    timeout_seconds: float,
+    transport: httpx.AsyncBaseTransport | None,
+) -> dict[str, Any]:
+    timeout = httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5.0))
+    async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
+        resp = await client.get(f"{url}/api/tags")
+        resp.raise_for_status()
+        data = resp.json()
+    if not isinstance(data, dict):
+        raise PrivateRuntimeUnavailableError("Ollama /api/tags returned invalid payload")
+    return data
+
+
+async def _ollama_post_chat(
+    *,
+    url: str,
+    body: dict[str, Any],
+    timeout_seconds: float,
+    transport: httpx.AsyncBaseTransport | None,
+) -> dict[str, Any]:
+    timeout = httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5.0))
+    try:
+        async with httpx.AsyncClient(timeout=timeout, transport=transport) as client:
+            resp = await client.post(f"{url}/api/chat", json=body)
+            resp.raise_for_status()
+            data = resp.json()
+    except (TimeoutError, httpx.HTTPError) as exc:
+        raise PrivateRuntimeUnavailableError("Ollama inference request failed") from exc
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError) as exc:
+        raise PrivateRuntimeUnavailableError("Ollama returned invalid JSON") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("message"), dict):
+        raise PrivateRuntimeUnavailableError("Ollama returned malformed payload")
+    return data
+
+
+class OllamaProvider:
+    """First-class Rooman-owned local Ollama inference provider."""
+
+    def __init__(
+        self,
+        settings: Settings,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._env = settings.env
+        self._url = (settings.ai_ollama_base_url or settings.ai_private_runtime_url or "").rstrip(
+            "/"
+        )
+        self._model = settings.ai_ollama_model
+        self._num_ctx = settings.ai_ollama_num_ctx
+        self._timeout = settings.ai_provider_timeout_seconds
+        self._transport = transport
+
+    def capabilities(self) -> ProviderCapabilities:
+        return ProviderCapabilities(
+            provider_id="ollama",
+            hosting_tier="private",
+            supports_json_mode=True,
+            max_context_tokens=self._num_ctx,
+            zdr_approved=True,
+        )
+
+    def _validate_url(self) -> str | None:
+        if not self._url:
+            return "TRUST_AI_OLLAMA_BASE_URL not configured"
+        if self._env == "production" and not _is_internal_ollama_url(self._url):
+            return "Ollama URL must be loopback or private/internal network in production"
+        return None
+
+    def health(self) -> ProviderHealth:
+        err = self._validate_url()
+        if err:
+            return ProviderHealth(healthy=False, detail=err)
+        try:
+            data = _run_sync(
+                _ollama_get_tags(
+                    self._url,
+                    timeout_seconds=min(self._timeout, 5.0),
+                    transport=self._transport,
+                )
+            )
+            models = [m.get("name") for m in (data.get("models") or []) if isinstance(m, dict)]
+            return ProviderHealth(
+                healthy=True,
+                detail=f"ollama reachable ({len(models)} models)",
+            )
+        except (TimeoutError, httpx.HTTPError, PrivateRuntimeUnavailableError) as exc:
+            return ProviderHealth(healthy=False, detail=f"ollama unreachable: {type(exc).__name__}")
+
+    def generate(self, request: ModelRequest) -> ModelResponse:
+        err = self._validate_url()
+        if err:
+            raise PrivateRuntimeUnavailableError(err)
+        effective_timeout = _effective_timeout(self._timeout, request.timeout_seconds)
+        target_model = request.model_id or self._model
+        t0 = time.monotonic()
+        body = {
+            "model": target_model,
+            "stream": False,
+            "format": "json",
+            "options": {
+                "num_ctx": self._num_ctx,
+                "num_predict": request.max_output_tokens,
+                "temperature": request.temperature,
+            },
+            "messages": [
+                {"role": "system", "content": request.system_prompt},
+                {"role": "user", "content": request.user_prompt},
+            ],
+        }
+        data = _run_sync(
+            _ollama_post_chat(
+                url=self._url,
+                body=body,
+                timeout_seconds=effective_timeout,
+                transport=self._transport,
+            )
+        )
+        raw_text = str((data.get("message") or {}).get("content") or "")
+        try:
+            parsed = json.loads(raw_text)
+        except json.JSONDecodeError:
+            parsed = None
+        input_tokens = int(data.get("prompt_eval_count") or 0)
+        output_tokens = int(data.get("eval_count") or 0)
+        latency_ms = max(1, int((time.monotonic() - t0) * 1000))
+        log.info(
+            "ollama inference complete task=%s model=%s latency_ms=%d in_tokens=%d out_tokens=%d",
+            request.task_key,
+            str(data.get("model") or target_model),
+            latency_ms,
+            input_tokens,
+            output_tokens,
+        )
+        return ModelResponse(
+            provider_id="ollama",
+            model_id=str(data.get("model") or target_model),
+            model_version="ollama-local",
+            raw_text=raw_text,
+            parsed_json=parsed if isinstance(parsed, dict) else None,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            latency_ms=latency_ms,
         )
 
 

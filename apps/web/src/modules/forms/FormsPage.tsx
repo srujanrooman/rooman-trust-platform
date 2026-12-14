@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
 import { Button, IconForms, PageHeader, StatCard } from '../../shared/theme'
-import { cloneFromTemplate, createForm, listForms } from './api'
+import { aiExtractDocument, aiGenerateForm, cloneFromTemplate, createForm, listForms } from './api'
 import type { FormAudience, FormStatus, FormSummary } from './types'
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
@@ -53,6 +53,9 @@ export function FormsPage() {
   const [cloneKey, setCloneKey] = useState('')
   const [cloneTitle, setCloneTitle] = useState('')
   const [cloneAudience, setCloneAudience] = useState<FormAudience>('internal')
+  const [showAiPanel, setShowAiPanel] = useState(false)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiBusy, setAiBusy] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
 
   const filters = {
@@ -152,14 +155,91 @@ export function FormsPage() {
                 Submissions Inbox
               </Link>
             )}
+            {canRead && (
+              <Link
+                to="/forms/analytics"
+                className="rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-subtle)]"
+              >
+                Analytics & Reports
+              </Link>
+            )}
             {canBuild && (
-              <Button type="button" onClick={() => setShowCreate((v) => !v)}>
-                {showCreate ? 'Close Create Form' : 'New Form'}
-              </Button>
+              <Link
+                to="/forms/portal"
+                className="rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-4 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-subtle)]"
+              >
+                Portal & API Keys
+              </Link>
+            )}
+            {canBuild && (
+              <>
+                <Button type="button" variant="secondary" onClick={() => setShowAiPanel((v) => !v)}>
+                  {showAiPanel ? 'Close AI Generator' : 'AI Form Generator'}
+                </Button>
+                <Button type="button" onClick={() => setShowCreate((v) => !v)}>
+                  {showCreate ? 'Close Create Form' : 'New Form'}
+                </Button>
+              </>
             )}
           </>
         }
       />
+
+      {showAiPanel && canBuild && (
+        <div className="space-y-3 rounded border bg-white p-4">
+          <h2 className="text-base font-semibold">AI Form Generator & Document-to-Form</h2>
+          <p className="text-xs text-[var(--color-ink-muted)]">
+            Creates a draft form for human review before publishing (never auto-published).
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <input
+              value={aiPrompt}
+              onChange={(e) => setAiPrompt(e.target.value)}
+              placeholder="Describe fields (e.g. Vendor Name, Email, Phone, Tax ID, Consent)"
+              className="flex-1 rounded border px-3 py-1.5 text-sm"
+            />
+            <Button
+              type="button"
+              size="sm"
+              disabled={aiBusy || !aiPrompt.trim()}
+              onClick={() => {
+                setAiBusy(true)
+                void aiGenerateForm({ prompt: aiPrompt.trim(), create_draft: true })
+                  .then((res) => {
+                    setFeedback(`Draft form "${res.title}" created (${res.provider_mode}).`)
+                    setAiPrompt('')
+                    void qc.invalidateQueries({ queryKey: ['forms'] })
+                    if (res.draft_form?.id) navigate(`/forms/${res.draft_form.id}`)
+                  })
+                  .catch((e) => setFeedback(errText(e)))
+                  .finally(() => setAiBusy(false))
+              }}
+            >
+              Generate Draft Form
+            </Button>
+          </div>
+          <div className="flex items-center gap-2 text-xs">
+            <span>Or upload PDF/text to extract a draft form:</span>
+            <input
+              type="file"
+              accept=".pdf,.txt"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                if (!file) return
+                setAiBusy(true)
+                void aiExtractDocument(file, true)
+                  .then((res) => {
+                    setFeedback(`Extracted draft form "${res.title}".`)
+                    void qc.invalidateQueries({ queryKey: ['forms'] })
+                    if (res.draft_form?.id) navigate(`/forms/${res.draft_form.id}`)
+                  })
+                  .catch((err) => setFeedback(errText(err)))
+                  .finally(() => setAiBusy(false))
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <StatCard
@@ -293,6 +373,62 @@ export function FormsPage() {
               {errText(cloneMut.error)}
             </p>
           )}
+          {showAiPanel && canBuild && (
+            <div className="space-y-3 rounded border bg-white p-4">
+              <h2 className="text-base font-semibold">AI Form Generator & Document-to-Form</h2>
+              <p className="text-xs text-[var(--color-ink-muted)]">
+                Creates a draft form for human review before publishing (never auto-published).
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder="Describe fields (e.g. Vendor Name, Email, Phone, Tax ID, Consent)"
+                  className="flex-1 rounded border px-3 py-1.5 text-sm"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={aiBusy || !aiPrompt.trim()}
+                  onClick={() => {
+                    setAiBusy(true)
+                    void aiGenerateForm({ prompt: aiPrompt.trim(), create_draft: true })
+                      .then((res) => {
+                        setFeedback(`Draft form "${res.title}" created (${res.provider_mode}).`)
+                        setAiPrompt('')
+                        void qc.invalidateQueries({ queryKey: ['forms'] })
+                        if (res.draft_form?.id) navigate(`/forms/${res.draft_form.id}`)
+                      })
+                      .catch((e) => setFeedback(errText(e)))
+                      .finally(() => setAiBusy(false))
+                  }}
+                >
+                  Generate Draft Form
+                </Button>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <span>Or upload PDF/text to extract a draft form:</span>
+                <input
+                  type="file"
+                  accept=".pdf,.txt"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    setAiBusy(true)
+                    void aiExtractDocument(file, true)
+                      .then((res) => {
+                        setFeedback(`Extracted draft form "${res.title}".`)
+                        void qc.invalidateQueries({ queryKey: ['forms'] })
+                        if (res.draft_form?.id) navigate(`/forms/${res.draft_form.id}`)
+                      })
+                      .catch((err) => setFeedback(errText(err)))
+                      .finally(() => setAiBusy(false))
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
               <label htmlFor="clone-key" className="block text-sm font-medium">

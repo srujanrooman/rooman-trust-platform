@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+
 from trust.modules.contracts._common import render_template
 from trust.modules.contracts.analysis import RuleBasedContractAnalyzer
 from trust.modules.contracts.catalogue import (
@@ -96,6 +97,7 @@ def test_contracts_routes_registered_and_webhook_rejects_bad_hmac() -> None:
     import time
 
     from fastapi.testclient import TestClient
+
     from trust.api.app import create_app
     from trust.shared.settings import Settings
 

@@ -6,6 +6,7 @@ import json
 import logging
 import signal
 import sys
+import time
 import uuid
 from datetime import UTC, datetime
 from types import FrameType
@@ -250,12 +251,58 @@ def run() -> None:
     ch.basic_consume(CONTRACTS_QUEUE, on_contracts)
     ch.basic_consume(FORMS_QUEUE, on_forms)
     log.info("worker started", extra={"ctx": {"queues": [QUEUE, CONTRACTS_QUEUE, FORMS_QUEUE]}})
+    last_sweep = 0.0
     try:
         while running:
             publish_pending_outbox(engine, ch)
+            now_mono = time.monotonic()
+            if now_mono - last_sweep >= 60.0:
+                last_sweep = now_mono
+                try:
+                    run_periodic_contract_sweeps(engine)
+                except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
+                    log.exception("periodic contract sweep error")
+                try:
+                    run_periodic_security_sweeps(engine)
+                except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
+                    log.exception("periodic security sweep error")
             conn.process_data_events(time_limit=1.0)
     finally:
         conn.close()
+
+
+def run_periodic_contract_sweeps(engine: Engine) -> dict[str, int]:
+    """Run idempotent contract renewal/expiration/obligation sweeps across active tenants."""
+    from trust.modules.contracts.enterprise import run_scheduled_contract_sweeps
+    from trust.platform.context import build_context
+
+    ctx = build_context(get_settings(), engine)
+    totals = {"auto_renewed": 0, "expired": 0, "renewal_alerts": 0, "obligation_alerts": 0}
+    with unscoped_session(engine) as s:
+        tenant_ids = list(s.execute(select(Tenant.id).where(Tenant.status == "active")).scalars())
+    for tid in tenant_ids:
+        res = run_scheduled_contract_sweeps(ctx, tid)
+        for k, v in res.items():
+            totals[k] = totals.get(k, 0) + v
+    return totals
+
+
+def run_periodic_security_sweeps(engine: Engine) -> dict[str, int]:
+    """Run scheduled security audit exports and due alert notification retries across active tenants."""
+    from trust.platform.context import build_context
+    from trust.platform.security_audit.alerts import retry_due_notifications_for_tenant
+    from trust.platform.security_audit.exports import run_scheduled_exports_for_tenant
+
+    ctx = build_context(get_settings(), engine)
+    totals = {"exports_executed": 0, "alerts_retried": 0, "alerts_succeeded": 0}
+    with unscoped_session(engine) as s:
+        tenant_ids = list(s.execute(select(Tenant.id).where(Tenant.status == "active")).scalars())
+    for tid in tenant_ids:
+        totals["exports_executed"] += run_scheduled_exports_for_tenant(ctx, tid)
+        retry_res = retry_due_notifications_for_tenant(ctx, tid, respect_schedule=True)
+        totals["alerts_retried"] += retry_res["retried"]
+        totals["alerts_succeeded"] += retry_res["succeeded"]
+    return totals
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select, text
+
 from trust.modules.privacy_compliance.assessments import (
     create_deletion_assessment,
     get_deletion_assessment,
@@ -161,6 +162,7 @@ def test_retention_rule_lifecycle_activation_supersession_retirement_and_rls(
         scope_module="forms",
         subject_ref=f"forms:{uuid.uuid4()}",
         retention_rule_id=v1_id,
+        as_of=ts1 + timedelta(seconds=1),
     )
     assert assessment["status"] == "awaiting_owner_consumer"
 
@@ -195,10 +197,7 @@ def test_retention_rule_lifecycle_activation_supersession_retirement_and_rls(
                 RetentionRule.tenant_id == tenant_a,
                 RetentionRule.rule_key == "FORMS-PII-RET",
                 RetentionRule.effective_from <= ts2,
-                (
-                    RetentionRule.effective_to.is_(None)
-                    | (ts2 < RetentionRule.effective_to)
-                ),
+                (RetentionRule.effective_to.is_(None) | (ts2 < RetentionRule.effective_to)),
             )
         ).scalars()
         assert list(at_ts2) == [v2_id]
@@ -209,18 +208,13 @@ def test_retention_rule_lifecycle_activation_supersession_retirement_and_rls(
                 RetentionRule.tenant_id == tenant_a,
                 RetentionRule.rule_key == "FORMS-PII-RET",
                 RetentionRule.effective_from <= before_ts2,
-                (
-                    RetentionRule.effective_to.is_(None)
-                    | (before_ts2 < RetentionRule.effective_to)
-                ),
+                (RetentionRule.effective_to.is_(None) | (before_ts2 < RetentionRule.effective_to)),
             )
         ).scalars()
         assert list(at_before) == [v1_id]
 
     # Assessment referencing superseded v1 is now stale.
-    stale_a = get_deletion_assessment(
-        ctx, reader_a, assessment_id=uuid.UUID(assessment["id"])
-    )
+    stale_a = get_deletion_assessment(ctx, reader_a, assessment_id=uuid.UUID(assessment["id"]))
     assert stale_a["status"] == "stale"
     assert stale_a["stale_reevaluation_required"] is True
 
@@ -253,14 +247,13 @@ def test_retention_rule_lifecycle_activation_supersession_retirement_and_rls(
         scope_module="forms",
         subject_ref=f"forms:{uuid.uuid4()}",
         retention_rule_id=v2_id,
+        as_of=ts2 + timedelta(seconds=1),
     )
     retired_v2 = retire_retention_rule(ctx, co_a, rule_id=v2_id)
     assert retired_v2["status"] == "retired"
     assert retired_v2["effective_to"] is not None
     assert (
-        get_deletion_assessment(ctx, reader_a, assessment_id=uuid.UUID(a2["id"]))[
-            "status"
-        ]
+        get_deletion_assessment(ctx, reader_a, assessment_id=uuid.UUID(a2["id"]))["status"]
         == "stale"
     )
 

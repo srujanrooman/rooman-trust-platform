@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     smtp_password: SecretStr | None = None
     smtp_from_address: str = "no-reply@rooman-trust.local"
     smtp_use_tls: bool = True
+    smtp_use_ssl: bool = False
+    smtp_max_retries: int = Field(default=2, ge=0, le=5)
     app_base_url: str = "http://localhost:5173"
 
     # --- Vendor onboarding (Step 14) ---
@@ -80,6 +82,7 @@ class Settings(BaseSettings):
     hash_pepper: SecretStr = Field(default=SecretStr("change-me-local-pepper"))
 
     # --- Contracts & signature webhooks (Step 15) ---
+    signature_provider: Literal["rooman_sign", "sandbox", "http_esign"] = "sandbox"
     # Shared HMAC secret for verifying inbound signature-provider webhooks (SEC-20).
     signature_webhook_secret: SecretStr = Field(
         default=SecretStr("change-me-local-signature-secret")
@@ -100,8 +103,12 @@ class Settings(BaseSettings):
     vault_transit_timeout_seconds: float = Field(default=5.0, gt=0.0, le=60.0)
     vault_transit_ca_cert: str | None = None
 
-    # --- Trust AI (Step 18) ---
+    # --- Trust AI (Step 18 + Rooman AI Ollama) ---
     ai_allow_cloud_providers: bool = False
+    ai_private_provider: Literal["ollama", "openai_compat"] = "ollama"
+    ai_ollama_base_url: str | None = None
+    ai_ollama_model: str = "llama3.2:3b"
+    ai_ollama_num_ctx: int = Field(default=4096, ge=512, le=65536)
     ai_private_runtime_url: str | None = None
     ai_private_runtime_model: str = "private-default"
     ai_cloud_provider: Literal["none", "openai", "anthropic"] = "none"

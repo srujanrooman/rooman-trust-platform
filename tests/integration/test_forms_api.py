@@ -5,10 +5,10 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from tests.integration.conftest import PASSWORD, Account, Api
+
 from trust.modules.forms import attachments as forms_attachments
 from trust.shared.files import EICAR, ScanVerdict
-
-from tests.integration.conftest import PASSWORD, Account, Api
 
 pytestmark = pytest.mark.integration
 
@@ -388,7 +388,9 @@ def test_forms_api_pagination_boundaries_and_isolation(api: Api) -> None:
         )
         assert cr.status_code == 201, cr.text
         fid = cr.json()["id"]
-        assert api.client.post(f"/api/v1/forms/{fid}/publish", headers=admin_a.auth).status_code == 200
+        assert (
+            api.client.post(f"/api/v1/forms/{fid}/publish", headers=admin_a.auth).status_code == 200
+        )
         form_ids.append(fid)
 
     # Create 5 submissions on the first form and 5 attachments on the first submission.
@@ -427,7 +429,9 @@ def test_forms_api_pagination_boundaries_and_isolation(api: Api) -> None:
         assert p3.status_code == 200 and len(p3.json()["items"]) == 1
 
         collected = [
-            item["id"] for page in (p1.json()["items"], p2.json()["items"], p3.json()["items"]) for item in page
+            item["id"]
+            for page in (p1.json()["items"], p2.json()["items"], p3.json()["items"])
+            for item in page
         ]
         assert len(collected) == 5
         assert set(collected) == expected_ids
@@ -441,13 +445,17 @@ def test_forms_api_pagination_boundaries_and_isolation(api: Api) -> None:
         # Invalid limit/offset values return 422.
         for bad_qs in ("limit=0", "limit=201", "offset=-1"):
             bad = api.client.get(f"{path}?{bad_qs}", headers=admin_a.auth)
-            assert bad.status_code == 422, f"expected 422 for {path}?{bad_qs}, got {bad.status_code}"
+            assert bad.status_code == 422, (
+                f"expected 422 for {path}?{bad_qs}, got {bad.status_code}"
+            )
 
     # Tenant B sees empty pages for Tenant A's resources.
-    assert api.client.get("/api/v1/forms?limit=100&offset=0", headers=admin_b.auth).json() == {"items": []}
-    assert api.client.get("/api/v1/form-submissions?limit=100&offset=0", headers=admin_b.auth).json() == {
+    assert api.client.get("/api/v1/forms?limit=100&offset=0", headers=admin_b.auth).json() == {
         "items": []
     }
+    assert api.client.get(
+        "/api/v1/form-submissions?limit=100&offset=0", headers=admin_b.auth
+    ).json() == {"items": []}
     assert (
         api.client.get(
             f"/api/v1/form-submissions/{sub_ids[0]}/attachments?limit=100&offset=0",
@@ -463,10 +471,17 @@ def test_forms_api_quarantined_operational_endpoint(
     admin = api.signup("Forms Q Ops Org")
     emp = api.invite_and_accept(admin, ["employee"])
 
-    assert api.client.get("/api/v1/form-attachments/quarantined", headers=admin.auth).status_code == 200
-    assert api.client.get("/api/v1/form-attachments/quarantined", headers=emp.auth).status_code == 403
     assert (
-        api.client.get("/api/v1/form-attachments/quarantined?limit=101", headers=admin.auth).status_code
+        api.client.get("/api/v1/form-attachments/quarantined", headers=admin.auth).status_code
+        == 200
+    )
+    assert (
+        api.client.get("/api/v1/form-attachments/quarantined", headers=emp.auth).status_code == 403
+    )
+    assert (
+        api.client.get(
+            "/api/v1/form-attachments/quarantined?limit=101", headers=admin.auth
+        ).status_code
         == 422
     )
     assert (

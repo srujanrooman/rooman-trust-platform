@@ -4,7 +4,16 @@ import { Link, useParams } from 'react-router-dom'
 import { ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
 import { AttachmentPanel } from './AttachmentPanel'
-import { getForm, getSubmission, listAttachments, reviewSubmission } from './api'
+import {
+  addSubmissionComment,
+  assignSubmission,
+  downloadSubmissionPdf,
+  getForm,
+  getSubmission,
+  listAttachments,
+  listSubmissionComments,
+  reviewSubmission,
+} from './api'
 import type { ReviewDecision } from './types'
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
@@ -40,6 +49,14 @@ export function SubmissionDetailPage() {
   const [reason, setReason] = useState('')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [assigneeInput, setAssigneeInput] = useState('')
+  const [commentBody, setCommentBody] = useState('')
+
+  const commentsQuery = useQuery({
+    queryKey: ['form-submission-comments', id],
+    queryFn: () => listSubmissionComments(id!),
+    enabled: Boolean(id),
+  })
 
   const reviewMut = useMutation({
     mutationFn: (decision: ReviewDecision) => reviewSubmission(id!, decision, reason),
@@ -229,6 +246,107 @@ export function SubmissionDetailPage() {
           </div>
         </div>
       )}
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            void downloadSubmissionPdf(sub.id).then((blob) => {
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = `submission-${sub.id}.pdf`
+              a.click()
+              URL.revokeObjectURL(url)
+            })
+          }}
+          className="rounded border bg-white px-3 py-1.5 text-xs font-medium"
+        >
+          Download PDF
+        </button>
+        {canReview && (
+          <div className="flex items-center gap-2">
+            <input
+              value={assigneeInput}
+              onChange={(e) => setAssigneeInput(e.target.value)}
+              placeholder="Assignee User UUID"
+              className="rounded border px-2 py-1 text-xs"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (!assigneeInput.trim()) return
+                void assignSubmission(sub.id, assigneeInput.trim())
+                  .then(() => {
+                    setFeedback('Submission assigned.')
+                    void qc.invalidateQueries({ queryKey: ['form-submission', id] })
+                  })
+                  .catch((e) => setErrorMsg(errText(e)))
+              }}
+              className="rounded border bg-white px-2.5 py-1 text-xs font-medium"
+            >
+              Assign
+            </button>
+          </div>
+        )}
+      </div>
+
+      {sub.approval_stages && sub.approval_stages.length > 0 && (
+        <div className="space-y-2 rounded border bg-white p-4">
+          <h2 className="text-lg font-medium">Approval Stages</h2>
+          <div className="space-y-2">
+            {sub.approval_stages.map((st) => (
+              <div
+                key={st.id}
+                className="flex items-center justify-between rounded border px-3 py-2 text-xs"
+              >
+                <span>
+                  <strong>
+                    Stage {st.stage_no}: {st.stage_name}
+                  </strong>{' '}
+                  ({st.required_role})
+                </span>
+                <span className="rounded bg-slate-100 px-2 py-0.5 font-medium">{st.status}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="space-y-3 rounded border bg-white p-4">
+        <h2 className="text-lg font-medium">Comments</h2>
+        <div className="space-y-2">
+          {(commentsQuery.data?.items ?? []).map((cm) => (
+            <div key={cm.id} className="rounded border px-3 py-2 text-xs">
+              <p className="text-slate-800">{cm.body}</p>
+              <span className="text-slate-500">{cm.created_at}</span>
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <input
+            value={commentBody}
+            onChange={(e) => setCommentBody(e.target.value)}
+            placeholder="Add a comment..."
+            className="flex-1 rounded border px-3 py-1.5 text-sm"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              if (!commentBody.trim()) return
+              void addSubmissionComment(sub.id, commentBody.trim())
+                .then(() => {
+                  setCommentBody('')
+                  void qc.invalidateQueries({ queryKey: ['form-submission-comments', id] })
+                })
+                .catch((e) => setErrorMsg(errText(e)))
+            }}
+            className="rounded bg-slate-900 px-3 py-1.5 text-xs font-medium text-white"
+          >
+            Post Comment
+          </button>
+        </div>
+      </div>
 
       <div className="space-y-3 rounded border bg-white p-4">
         <h2 className="text-lg font-medium">Lifecycle History</h2>

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
 import { Button, IconVault, PageHeader, StatCard } from '../../shared/theme'
-import { createVaultItem, listVaultItems } from './api'
+import { createVaultItem, generateVaultPassword, listVaultItems } from './api'
 import type { VaultItemKind, VaultItemStatus } from './types'
 
 const PAGE_SIZE = 20
@@ -120,21 +120,47 @@ export function VaultPage() {
         title="Vault"
         description="Envelope-encrypted credentials and secrets. Metadata only; reveals require permission, an active grant, and justification."
         actions={
-          canCreate ? (
-            <Button
-              type="button"
-              onClick={() => {
-                setFeedback(null)
-                if (showCreate) {
-                  clearCreateForm()
-                } else {
-                  setShowCreate(true)
-                }
-              }}
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to="/vault/health"
+              className="rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-surface-subtle)]"
             >
-              {showCreate ? 'Cancel' : 'New Vault Item'}
-            </Button>
-          ) : undefined
+              Health &amp; Policies
+            </Link>
+            <Link
+              to="/security-dashboard"
+              className="rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-surface-subtle)]"
+            >
+              Security &amp; SIEM
+            </Link>
+            <Link
+              to="/enterprise-identity"
+              className="rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-surface-subtle)]"
+            >
+              Enterprise IAM
+            </Link>
+            <Link
+              to="/security"
+              className="rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-surface-subtle)]"
+            >
+              Security & MFA
+            </Link>
+            {canCreate && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setFeedback(null)
+                  if (showCreate) {
+                    clearCreateForm()
+                  } else {
+                    setShowCreate(true)
+                  }
+                }}
+              >
+                {showCreate ? 'Cancel' : 'New Vault Item'}
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -207,9 +233,35 @@ export function VaultPage() {
                 className="mt-1 w-full rounded border px-2 py-1.5"
               />
             </label>
-            <label className="block text-sm md:col-span-2">
-              <span className="font-medium">Secret value</span>
+            <div className="block text-sm md:col-span-2">
+              <div className="flex items-center justify-between">
+                <label htmlFor="vault-secret-value" className="font-medium">
+                  Secret value
+                </label>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const res = await generateVaultPassword({
+                        length: 20,
+                        include_upper: true,
+                        include_lower: true,
+                        include_digits: true,
+                        include_symbols: true,
+                        exclude_ambiguous: true,
+                      })
+                      setSecretValue(res.password)
+                    } catch {
+                      // ignore generator error
+                    }
+                  }}
+                  className="text-xs font-medium text-[var(--color-accent)] hover:underline"
+                >
+                  Generate Strong Password
+                </button>
+              </div>
               <input
+                id="vault-secret-value"
                 required
                 type="password"
                 autoComplete="off"
@@ -217,7 +269,7 @@ export function VaultPage() {
                 onChange={(e) => setSecretValue(e.target.value)}
                 className="mt-1 w-full rounded border px-2 py-1.5 font-mono"
               />
-            </label>
+            </div>
             <label className="block text-sm md:col-span-2">
               <span className="font-medium">Description (non-secret)</span>
               <input

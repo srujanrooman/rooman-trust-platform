@@ -8,6 +8,7 @@ import uuid
 
 import httpx
 import pytest
+
 from trust.modules.vault.crypto import (
     DEK_BYTES,
     KmsVaultKeyProvider,
@@ -30,9 +31,7 @@ class _MockTransitVault:
     def __init__(self) -> None:
         self.version = 1
         self.last_headers: dict[str, str] = {}
-        self.store: dict[
-            str, tuple[str, bytes, str]
-        ] = {}  # ciphertext -> (key_id, dek, ctx)
+        self.store: dict[str, tuple[str, bytes, str]] = {}  # ciphertext -> (key_id, dek, ctx)
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.last_headers = dict(request.headers)
@@ -54,14 +53,10 @@ class _MockTransitVault:
             ctx = body["context"]
             entry = self.store.get(ct)
             if entry is None or entry[0] != key_id or entry[2] != ctx:
-                return httpx.Response(
-                    400, json={"errors": ["invalid ciphertext or context"]}
-                )
+                return httpx.Response(400, json={"errors": ["invalid ciphertext or context"]})
             return httpx.Response(
                 200,
-                json={
-                    "data": {"plaintext": base64.b64encode(entry[1]).decode("ascii")}
-                },
+                json={"data": {"plaintext": base64.b64encode(entry[1]).decode("ascii")}},
             )
 
         if path.endswith("/rotate"):
@@ -149,9 +144,7 @@ def test_transit_wrap_unwrap_and_key_rotation() -> None:
 
 def test_transit_rejects_http_in_production_and_invalid_key_id() -> None:
     with pytest.raises(VaultKeyProviderUnavailable, match="https://"):
-        HashiCorpTransitKmsClient(
-            addr="http://vault.internal:8200", token="t", env="production"
-        )
+        HashiCorpTransitKmsClient(addr="http://vault.internal:8200", token="t", env="production")
 
     client = HashiCorpTransitKmsClient(
         addr="https://vault.internal:8200",
@@ -160,9 +153,7 @@ def test_transit_rejects_http_in_production_and_invalid_key_id() -> None:
         transport=httpx.MockTransport(lambda _: httpx.Response(200)),
     )
     with pytest.raises(VaultCryptoError, match="invalid KMS key"):
-        client.wrap(
-            key_id="../evil/path", plaintext_dek=b"a" * DEK_BYTES, context={"t": "1"}
-        )
+        client.wrap(key_id="../evil/path", plaintext_dek=b"a" * DEK_BYTES, context={"t": "1"})
 
 
 @pytest.mark.parametrize("status_code", [401, 403, 503])

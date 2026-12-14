@@ -12,6 +12,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
+
 from trust.platform.authorization.catalogue import PERMISSIONS, ROLES
 from trust.shared.settings import get_settings
 
@@ -148,7 +149,7 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0020"
             assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
             assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
             assert (
@@ -292,7 +293,12 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
             assert all(row.tableowner != "trust_app" for row in owners)
 
             tid = uuid.uuid4()
-            fid, vid, sid, actor = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+            fid, vid, sid, actor = (
+                uuid.uuid4(),
+                uuid.uuid4(),
+                uuid.uuid4(),
+                uuid.uuid4(),
+            )
             with owner_engine.begin() as c:
                 c.execute(
                     text("INSERT INTO tenant (id, slug, name) VALUES (:i, 't-own', 'Own')"),
@@ -328,11 +334,17 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
                 )
 
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid)},
+                )
                 c.execute(text("UPDATE form_submission_history SET to_status = 'accepted'"))
 
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid)},
+                )
                 c.execute(text("DELETE FROM form_submission_history"))
 
             with pytest.raises(DBAPIError), app_engine.begin() as c:
@@ -405,11 +417,15 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
 
             # RLS isolation across tenants on vault_item.
             with app_engine.connect() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 assert c.execute(text("SELECT count(*) FROM vault_item")).scalar() == 1
                 assert (
                     c.execute(
-                        text("SELECT count(*) FROM vault_item WHERE id = :ib"), {"ib": item_b}
+                        text("SELECT count(*) FROM vault_item WHERE id = :ib"),
+                        {"ib": item_b},
                     ).scalar()
                     == 0
                 )
@@ -447,7 +463,10 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
                 "archived",
             )
             with app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 for act in valid_actions:
                     c.execute(
                         text(
@@ -457,7 +476,10 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
                         {"t": tid_a, "i": item_a, "u": actor, "a": act},
                     )
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO vault_access_log (tenant_id, item_id, actor_id, action) "
@@ -468,10 +490,16 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
 
             # Append-only vault_access_log: trust_app cannot UPDATE, DELETE, or disable triggers.
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(text("UPDATE vault_access_log SET action = 'reveal'"))
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(text("DELETE FROM vault_access_log"))
             with pytest.raises(DBAPIError), app_engine.begin() as c:
                 c.execute(
@@ -644,7 +672,9 @@ def test_0008_permission_seeding_fails_fast_on_preexisting_keys() -> None:
             command.upgrade(cfg, "0008")
         with engine.connect() as c:
             assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
-            assert "privacy.read" not in set(c.execute(text("SELECT key FROM permission")).scalars())
+            assert "privacy.read" not in set(
+                c.execute(text("SELECT key FROM permission")).scalars()
+            )
         assert "privacy.request.manage" in _role_perms(engine, "tenant_admin")
 
 
@@ -668,14 +698,15 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                 {"id": tid_b},
             )
 
-        app_engine = create_engine(
-            engine.url.set(username="trust_app", password="disposable-pw")
-        )
+        app_engine = create_engine(engine.url.set(username="trust_app", password="disposable-pw"))
         try:
             # 1. Retention rule anchor_event, partial unique active index, and RLS
             rule_1, rule_2 = uuid.uuid4(), uuid.uuid4()
             with app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO retention_rule "
@@ -688,7 +719,10 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                 )
             # Duplicate active rule_key for same tenant fails partial unique index
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO retention_rule "
@@ -701,17 +735,26 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                 )
             # Tenant B cannot see Tenant A's rule
             with app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_b)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_b)},
+                )
                 assert c.execute(text("SELECT count(*) FROM retention_rule")).scalar() == 0
             # trust_app cannot DELETE from mutable tables
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(text("DELETE FROM retention_rule WHERE id = :id"), {"id": rule_1})
 
             # 2. legal_hold 3-state scope: 3 positive + 3 negative
             hold_1 = uuid.uuid4()
             with app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO legal_hold "
@@ -744,7 +787,8 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
             ):
                 with pytest.raises(DBAPIError), app_engine.begin() as c:
                     c.execute(
-                        text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)}
+                        text("SELECT set_config('app.tenant_id', :t, true)"),
+                        {"t": str(tid_a)},
                     )
                     c.execute(
                         text(
@@ -759,7 +803,10 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
             # 3. Append-only triggers (legal_hold_event & privacy_request_event) + ON DELETE RESTRICT
             ev_hold = uuid.uuid4()
             with app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO legal_hold_event "
@@ -796,7 +843,10 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
             )
             # Negative: LEGAL_HOLD_ACTIVE in received
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO privacy_request "
@@ -807,7 +857,10 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                 )
             # Negative: legal_hold_blocked=TRUE on non-erasure
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO privacy_request "
@@ -816,11 +869,19 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                         "VALUES (:id, :t, 'DSAR-BAD-2', 'access', 'vendor:1', 'rejected', true, :bh, "
                         "'LEGAL_HOLD_ACTIVE', 'Blocked', :u, now(), now())"
                     ),
-                    {"id": uuid.uuid4(), "t": tid_a, "bh": json.dumps([str(hold_1)]), "u": actor},
+                    {
+                        "id": uuid.uuid4(),
+                        "t": tid_a,
+                        "bh": json.dumps([str(hold_1)]),
+                        "u": actor,
+                    },
                 )
             # Negative: blocking_hold_ids mismatch with fulfilment_scope_json
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO privacy_request "
@@ -841,7 +902,10 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                 )
             # Positive closed fulfilled + deletion_assessment dry_run=TRUE + evidence_item scan gate
             with app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO privacy_request "
@@ -872,7 +936,10 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                 )
             # Negative: deletion_assessment dry_run = false rejected
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO deletion_assessment "
@@ -885,7 +952,10 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                 )
             # Negative: cross-tenant composite FK on evidence_item rejected
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_b)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_b)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO evidence_item "
@@ -900,7 +970,10 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
             ev_req = uuid.uuid4()
             ctrl_id = uuid.uuid4()
             with app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO privacy_request_event "
@@ -938,7 +1011,13 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                         "VALUES (:id, :t, :rid, :rr, 'forms', 'forms:11111111-1111-4111-8111-111111111111', "
                         "true, '[]'::jsonb, '[]'::jsonb, 'awaiting_owner_consumer', '{}'::jsonb, now(), :u, now())"
                     ),
-                    {"id": uuid.uuid4(), "t": tid_a, "rid": req_id, "rr": rule_1, "u": actor},
+                    {
+                        "id": uuid.uuid4(),
+                        "t": tid_a,
+                        "rid": req_id,
+                        "rr": rule_1,
+                        "u": actor,
+                    },
                 )
 
             with pytest.raises(DBAPIError), engine.begin() as c:
@@ -949,7 +1028,10 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                     {"id": ev_req},
                 )
             with pytest.raises(DBAPIError), engine.begin() as c:
-                c.execute(text("DELETE FROM privacy_request_event WHERE id = :id"), {"id": ev_req})
+                c.execute(
+                    text("DELETE FROM privacy_request_event WHERE id = :id"),
+                    {"id": ev_req},
+                )
 
             # 6. All remaining closed_outcome negative & positive cases
             partial_scope = json.dumps(
@@ -969,7 +1051,10 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                 }
             )
             with app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_a)},
+                )
                 c.execute(
                     text(
                         "INSERT INTO privacy_request "
@@ -1074,12 +1159,18 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
             ]
             for sql, extra in bad_closed_sqls:
                 with pytest.raises(DBAPIError), app_engine.begin() as c:
-                    c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_a)})
+                    c.execute(
+                        text("SELECT set_config('app.tenant_id', :t, true)"),
+                        {"t": str(tid_a)},
+                    )
                     c.execute(text(sql), {"id": uuid.uuid4(), "t": tid_a, "u": actor, **extra})
 
             # 7. RLS isolation across ALL 9 Privacy & Compliance tables for Tenant B
             with app_engine.begin() as c:
-                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tid_b)})
+                c.execute(
+                    text("SELECT set_config('app.tenant_id', :t, true)"),
+                    {"t": str(tid_b)},
+                )
                 for tbl in (
                     "retention_rule",
                     "processing_record",

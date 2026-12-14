@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rooman-vault-cli"
+version = "0.1.0"
+description = "Rooman Trust Vault CLI (rooman-vault)"
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.27"]
+
+[project.scripts]
+rooman-vault = "rooman_vault_cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["."]

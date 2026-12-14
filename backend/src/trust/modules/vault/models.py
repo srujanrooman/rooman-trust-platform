@@ -7,11 +7,13 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Integer,
     LargeBinary,
     SmallInteger,
     String,
@@ -89,6 +91,19 @@ class VaultItem(Base):
     key_ref: Mapped[str] = mapped_column(String(120))
     rotation_due_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     last_rotated_at: Mapped[datetime] = _ts()
+    secret_hmac: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    strength_score: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    is_weak: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    is_breached: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    breach_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    policy_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    rotation_adapter: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    rotation_target_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    last_reminder_sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     status: Mapped[str] = mapped_column(String(20), server_default="active")
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     created_at: Mapped[datetime] = _ts()
@@ -109,6 +124,14 @@ class VaultItem(Base):
             "enc_version": self.enc_version,
             "rotation_due_on": self.rotation_due_on.isoformat() if self.rotation_due_on else None,
             "last_rotated_at": self.last_rotated_at.isoformat(),
+            "strength_score": self.strength_score,
+            "is_weak": self.is_weak,
+            "is_breached": self.is_breached,
+            "breach_checked_at": (
+                self.breach_checked_at.isoformat() if self.breach_checked_at else None
+            ),
+            "policy_id": str(self.policy_id) if self.policy_id else None,
+            "rotation_adapter": self.rotation_adapter,
             "status": self.status,
             "created_by": str(self.created_by),
             "created_at": self.created_at.isoformat(),
@@ -182,3 +205,55 @@ class VaultAccessLog(Base):
     occurred_at: Mapped[datetime] = _ts()
 
     item: Mapped[VaultItem] = relationship(back_populates="access_logs", viewonly=True)
+
+
+class VaultPasswordPolicy(Base):
+    __tablename__ = "vault_password_policy"
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    name: Mapped[str] = mapped_column(String(120))
+    is_default: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    min_length: Mapped[int] = mapped_column(SmallInteger, server_default="12")
+    max_length: Mapped[int] = mapped_column(SmallInteger, server_default="128")
+    require_upper: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    require_lower: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    require_digit: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    require_symbol: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    max_age_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    forbid_reuse: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    check_breach: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()
+
+
+class VaultItemVersion(Base):
+    __tablename__ = "vault_item_version"
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    version_no: Mapped[int] = mapped_column(Integer)
+    enc_version: Mapped[int] = mapped_column(SmallInteger, server_default="1")
+    nonce: Mapped[bytes] = mapped_column(LargeBinary)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
+    wrapped_dek: Mapped[bytes] = mapped_column(LargeBinary)
+    key_ref: Mapped[str] = mapped_column(String(120))
+    strength_score: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = _ts()
+
+
+class VaultRotationJob(Base):
+    __tablename__ = "vault_rotation_job"
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    adapter: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(24), server_default="pending")
+    error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    triggered_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = _ts()
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

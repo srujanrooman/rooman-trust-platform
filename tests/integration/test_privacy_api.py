@@ -6,7 +6,6 @@ import uuid
 
 import pytest
 from sqlalchemy import text
-
 from tests.integration.conftest import PASSWORD, Account
 
 pytestmark = pytest.mark.integration
@@ -43,10 +42,7 @@ def _invite_external_vendor(api, admin: Account, email: str) -> Account:  # type
     )
     assert vr.status_code == 201, vr.text
     vid = vr.json()["id"]
-    assert (
-        api.client.post(f"/api/v1/vendors/{vid}/invite", headers=admin.auth).status_code
-        == 200
-    )
+    assert api.client.post(f"/api/v1/vendors/{vid}/invite", headers=admin.auth).status_code == 200
     vc = api.new_client()
     vacc = vc.post(
         "/api/v1/invitations/accept",
@@ -73,9 +69,7 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
     co_a = api.invite_and_accept(admin_a, ["auditor"])
     _grant_compliance_officer(databases, co_a)
     auditor_a = api.invite_and_accept(admin_a, ["auditor"])
-    ext_a = _invite_external_vendor(
-        api, admin_a, f"ext-{uuid.uuid4().hex[:8]}@example.com"
-    )
+    ext_a = _invite_external_vendor(api, admin_a, f"ext-{uuid.uuid4().hex[:8]}@example.com")
 
     # Tenant B: separate tenant for RLS isolation checks.
     admin_b = api.signup(org="Privacy Org B")
@@ -92,15 +86,10 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
         ("GET", "/api/v1/privacy/deletion-assessments"),
     ):
         r = api.client.request(method, path, headers=ext_a.auth)
-        assert r.status_code == 403, (
-            f"expected 403 for external on {path}, got {r.status_code}"
-        )
+        assert r.status_code == 403, f"expected 403 for external on {path}, got {r.status_code}"
 
     # 2. Auditor can read, denied writes.
-    assert (
-        api.client.get("/api/v1/privacy/controls", headers=auditor_a.auth).status_code
-        == 200
-    )
+    assert api.client.get("/api/v1/privacy/controls", headers=auditor_a.auth).status_code == 200
     assert (
         api.client.post(
             "/api/v1/privacy/controls",
@@ -303,9 +292,9 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
         == "identity_verified"
     )
     assert (
-        api.client.post(
-            f"/api/v1/privacy/requests/{dsar_id}/start", headers=admin_a.auth
-        ).json()["status"]
+        api.client.post(f"/api/v1/privacy/requests/{dsar_id}/start", headers=admin_a.auth).json()[
+            "status"
+        ]
         == "in_progress"
     )
 
@@ -342,13 +331,19 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
     assert r_comp.status_code == 200, r_comp.text
     assert r_comp.json()["status"] == "fulfilled"
 
-    r_close = api.client.post(
-        f"/api/v1/privacy/requests/{dsar_id}/close", headers=admin_a.auth
-    )
+    r_close = api.client.post(f"/api/v1/privacy/requests/{dsar_id}/close", headers=admin_a.auth)
     assert r_close.status_code == 200, r_close.text
     assert r_close.json()["closed_outcome"] == "fulfilled"
 
-    # Retire retention rule.
+    # Retire retention rule (anchor effective_from strictly in the past to avoid container clock skew).
+    with databases.owner.begin() as c:
+        c.execute(
+            text(
+                "UPDATE retention_rule SET effective_from = clock_timestamp() - interval '5 seconds' "
+                "WHERE id = :rid"
+            ),
+            {"rid": uuid.UUID(rule_id)},
+        )
     assert (
         api.client.post(
             f"/api/v1/privacy/retention-rules/{rule_id}/retire", headers=co_a.auth
@@ -358,21 +353,12 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
 
     # 10. Cross-tenant isolation: Tenant B gets 404 on Tenant A resources and empty lists.
     assert (
-        api.client.get(
-            f"/api/v1/privacy/requests/{dsar_id}", headers=co_b.auth
-        ).status_code
-        == 404
+        api.client.get(f"/api/v1/privacy/requests/{dsar_id}", headers=co_b.auth).status_code == 404
     )
     assert (
-        api.client.get(
-            f"/api/v1/privacy/controls/{ctrl_id}", headers=co_b.auth
-        ).status_code
-        == 404
+        api.client.get(f"/api/v1/privacy/controls/{ctrl_id}", headers=co_b.auth).status_code == 404
     )
-    assert (
-        api.client.get("/api/v1/privacy/requests", headers=co_b.auth).json()["items"]
-        == []
-    )
+    assert api.client.get("/api/v1/privacy/requests", headers=co_b.auth).json()["items"] == []
 
     # 11. Remaining GET-by-id, list, and PATCH endpoints.
     assert (
@@ -382,31 +368,27 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
         == ropa_id
     )
     assert (
-        api.client.get(
-            f"/api/v1/privacy/retention-rules/{rule_id}", headers=auditor_a.auth
-        ).json()["id"]
+        api.client.get(f"/api/v1/privacy/retention-rules/{rule_id}", headers=auditor_a.auth).json()[
+            "id"
+        ]
         == rule_id
     )
     assert (
         len(
-            api.client.get(
-                "/api/v1/privacy/retention-rules", headers=auditor_a.auth
-            ).json()["items"]
+            api.client.get("/api/v1/privacy/retention-rules", headers=auditor_a.auth).json()[
+                "items"
+            ]
         )
         >= 1
     )
     assert (
-        api.client.get(
-            f"/api/v1/privacy/legal-holds/{hold_id}", headers=auditor_a.auth
-        ).json()["id"]
+        api.client.get(f"/api/v1/privacy/legal-holds/{hold_id}", headers=auditor_a.auth).json()[
+            "id"
+        ]
         == hold_id
     )
     assert (
-        len(
-            api.client.get(
-                "/api/v1/privacy/legal-holds", headers=auditor_a.auth
-            ).json()["items"]
-        )
+        len(api.client.get("/api/v1/privacy/legal-holds", headers=auditor_a.auth).json()["items"])
         >= 1
     )
     assert (
@@ -417,9 +399,9 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
     )
     assert (
         len(
-            api.client.get(
-                "/api/v1/privacy/deletion-assessments", headers=auditor_a.auth
-            ).json()["items"]
+            api.client.get("/api/v1/privacy/deletion-assessments", headers=auditor_a.auth).json()[
+                "items"
+            ]
         )
         >= 1
     )
@@ -439,9 +421,7 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
         == 1
     )
     assert (
-        api.client.get(
-            f"/api/v1/privacy/evidence/{ev_id}", headers=auditor_a.auth
-        ).json()["id"]
+        api.client.get(f"/api/v1/privacy/evidence/{ev_id}", headers=auditor_a.auth).json()["id"]
         == ev_id
     )
     assert (
@@ -615,14 +595,10 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
 
     # 16. Pagination bounds -> 422.
     assert (
-        api.client.get(
-            "/api/v1/privacy/controls?limit=0", headers=auditor_a.auth
-        ).status_code
+        api.client.get("/api/v1/privacy/controls?limit=0", headers=auditor_a.auth).status_code
         == 422
     )
     assert (
-        api.client.get(
-            "/api/v1/privacy/controls?limit=201", headers=auditor_a.auth
-        ).status_code
+        api.client.get("/api/v1/privacy/controls?limit=201", headers=auditor_a.auth).status_code
         == 422
     )

@@ -20,9 +20,16 @@ import {
   type BadgeTone,
 } from '../../shared/theme'
 import type { ContractDashboard, ContractSummary, ContractTemplate, EligibleVendor } from './types'
+import {
+  AiDraftAssistantPanel,
+  ContractsAnalyticsPanel,
+  ContractsCalendarPanel,
+  ContractsNotificationsPanel,
+} from './ContractsEnterprisePanels'
 
 export { ContractDetailPage } from './ContractDetailPage'
 export { ContractTemplatesPage } from './ContractTemplatesPage'
+export { ExternalSharePage } from './ExternalSharePage'
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
 
@@ -44,6 +51,9 @@ export function ContractsPage() {
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [tab, setTab] = useState<'repository' | 'analytics' | 'calendar' | 'notifications'>(
+    'repository',
+  )
 
   const contracts = useQuery({
     queryKey: ['contracts', search, statusFilter],
@@ -152,7 +162,35 @@ export function ContractsPage() {
         }
       />
 
-      {dash.data ? (
+      {!isVendorSide && (
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Contracts views">
+          {(
+            [
+              ['repository', 'Repository'],
+              ['analytics', 'Analytics & Reports'],
+              ['calendar', 'Calendar'],
+              ['notifications', 'Notifications'],
+            ] as const
+          ).map(([key, label]) => (
+            <Button
+              key={key}
+              size="sm"
+              variant={tab === key ? 'primary' : 'secondary'}
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {tab === 'analytics' && !isVendorSide ? <ContractsAnalyticsPanel /> : null}
+      {tab === 'calendar' && !isVendorSide ? <ContractsCalendarPanel /> : null}
+      {tab === 'notifications' && !isVendorSide ? <ContractsNotificationsPanel /> : null}
+
+      {tab === 'repository' && dash.data ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-live="polite">
           <StatCard
             label="Awaiting approval"
@@ -186,11 +224,11 @@ export function ContractsPage() {
         </div>
       ) : null}
 
-      {(contracts.error ?? create.error) ? (
+      {tab === 'repository' && (contracts.error ?? create.error) ? (
         <Alert tone="danger">{errText(contracts.error ?? create.error)}</Alert>
       ) : null}
 
-      {can('contract.create') ? (
+      {tab === 'repository' && can('contract.create') ? (
         <Card className="max-w-4xl">
           <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <h2 className="text-base font-semibold text-[var(--color-ink)] sm:col-span-2">
@@ -278,83 +316,95 @@ export function ContractsPage() {
         </Card>
       ) : null}
 
-      <div className="flex flex-wrap gap-3 text-sm">
-        <input
-          aria-label="Search contracts"
-          placeholder="Search by title…"
-          className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <select
-          aria-label="Filter by status"
-          className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-        >
-          <option value="">All statuses</option>
-          {[
-            'draft',
-            'in_review',
-            'changes_requested',
-            'pending_approval',
-            'approved',
-            'out_for_signature',
-            'partially_signed',
-            'executed',
-            'declined',
-            'renewing',
-            'terminated',
-            'expired',
-            'voided',
-            'archived',
-          ].map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-      </div>
+      {tab === 'repository' ? (
+        <>
+          <div className="flex flex-wrap gap-3 text-sm">
+            <input
+              aria-label="Search contracts"
+              placeholder="Search by title…"
+              className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <select
+              aria-label="Filter by status"
+              className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">All statuses</option>
+              {[
+                'draft',
+                'in_review',
+                'changes_requested',
+                'pending_approval',
+                'approved',
+                'out_for_signature',
+                'partially_signed',
+                'executed',
+                'declined',
+                'renewing',
+                'terminated',
+                'expired',
+                'voided',
+                'archived',
+              ].map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
 
-      <TableContainer>
-        <Table>
-          <thead>
-            <tr>
-              <Th>Title</Th>
-              <Th>Type</Th>
-              <Th>Status</Th>
-              <Th>Version</Th>
-              <Th>Value</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {(contracts.data?.items ?? []).map((c) => (
-              <tr key={c.id} className="hover:bg-[var(--color-surface)]">
-                <Td className="font-medium">
-                  <Link className="text-[var(--color-link)] underline" to={`/contracts/${c.id}`}>
-                    {c.title}
-                  </Link>
-                </Td>
-                <Td>{c.contract_type}</Td>
-                <Td>
-                  <Badge tone={contractStatusTone(c.status)}>{c.status}</Badge>
-                </Td>
-                <Td className="tabular-nums">v{c.current_version_no}</Td>
-                <Td className="tabular-nums">
-                  {c.value_amount ? `${c.value_currency ?? ''} ${c.value_amount}` : '—'}
-                </Td>
-              </tr>
-            ))}
-            {contracts.data?.items.length === 0 ? (
-              <tr>
-                <Td className="py-6 text-center text-[var(--color-ink-muted)]" colSpan={5}>
-                  No contracts yet.
-                </Td>
-              </tr>
-            ) : null}
-          </tbody>
-        </Table>
-      </TableContainer>
+          <TableContainer>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Title</Th>
+                  <Th>Type</Th>
+                  <Th>Status</Th>
+                  <Th>Version</Th>
+                  <Th>Value</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {(contracts.data?.items ?? []).map((c) => (
+                  <tr key={c.id} className="hover:bg-[var(--color-surface)]">
+                    <Td className="font-medium">
+                      <Link
+                        className="text-[var(--color-link)] underline"
+                        to={`/contracts/${c.id}`}
+                      >
+                        {c.title}
+                      </Link>
+                    </Td>
+                    <Td>{c.contract_type}</Td>
+                    <Td>
+                      <Badge tone={contractStatusTone(c.status)}>{c.status}</Badge>
+                    </Td>
+                    <Td className="tabular-nums">v{c.current_version_no}</Td>
+                    <Td className="tabular-nums">
+                      {c.value_amount ? `${c.value_currency ?? ''} ${c.value_amount}` : '—'}
+                    </Td>
+                  </tr>
+                ))}
+                {contracts.data?.items.length === 0 ? (
+                  <tr>
+                    <Td className="py-6 text-center text-[var(--color-ink-muted)]" colSpan={5}>
+                      No contracts yet.
+                    </Td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </Table>
+          </TableContainer>
+          {can('contract.create') && !isVendorSide ? (
+            <AiDraftAssistantPanel
+              onUseDraft={(text) => setForm((f) => ({ ...f, body_text: text }))}
+            />
+          ) : null}
+        </>
+      ) : null}
     </section>
   )
 }

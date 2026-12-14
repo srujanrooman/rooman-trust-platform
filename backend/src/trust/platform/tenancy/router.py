@@ -28,6 +28,17 @@ class RolesIn(BaseModel):
     role_keys: list[str] = Field(min_length=1, max_length=10)
 
 
+class CustomRoleCreateIn(BaseModel):
+    key: str = Field(min_length=2, max_length=41)
+    name: str = Field(min_length=1, max_length=120)
+    permissions: list[str] = Field(min_length=1)
+
+
+class CustomRoleUpdateIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    permissions: list[str] | None = None
+
+
 class StatusIn(BaseModel):
     status: str
 
@@ -165,5 +176,53 @@ def list_roles(
                 .scalars()
                 .all()
             )
-            out.append({"key": r.key, "name": r.name, "permissions": list(perms)})
+            out.append(
+                {
+                    "id": str(r.id),
+                    "key": r.key,
+                    "name": r.name,
+                    "is_system": r.tenant_id is None,
+                    "permissions": list(perms),
+                }
+            )
         return {"items": out}
+
+
+@router.get("/permissions")
+def list_permissions(
+    p: Principal = Depends(require_permission("role.read")),
+) -> dict[str, Any]:
+    _ = p
+    return {"items": service.list_permissions_catalogue()}
+
+
+@router.post("/roles", status_code=201)
+def create_role(
+    body: CustomRoleCreateIn,
+    request: Request,
+    p: Principal = Depends(require_permission("role.assign")),
+) -> dict[str, Any]:
+    return service.create_custom_role(
+        get_ctx(request), p, key=body.key, name=body.name, permissions=body.permissions
+    )
+
+
+@router.put("/roles/{role_id}")
+def update_role(
+    role_id: uuid.UUID,
+    body: CustomRoleUpdateIn,
+    request: Request,
+    p: Principal = Depends(require_permission("role.assign")),
+) -> dict[str, Any]:
+    return service.update_custom_role(
+        get_ctx(request), p, role_id, name=body.name, permissions=body.permissions
+    )
+
+
+@router.delete("/roles/{role_id}")
+def delete_role(
+    role_id: uuid.UUID,
+    request: Request,
+    p: Principal = Depends(require_permission("role.assign")),
+) -> dict[str, Any]:
+    return service.delete_custom_role(get_ctx(request), p, role_id)

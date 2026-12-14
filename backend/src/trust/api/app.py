@@ -16,7 +16,14 @@ from sqlalchemy.engine import Engine
 from trust import __version__
 from trust.api.ai_wiring import build_ai_gateway
 from trust.api.health import router as health_router
-from trust.modules.contracts.events import subscription as contracts_subscription
+from trust.api.integrations_router import router as integrations_router
+from trust.api.workspace.router import router as workspace_router
+from trust.modules.contracts.events import (
+    sign_subscription as contracts_sign_subscription,
+)
+from trust.modules.contracts.events import (
+    subscription as contracts_subscription,
+)
 from trust.modules.contracts.router import router as contracts_router
 from trust.modules.documents.events import (
     invalidation_subscription as docs_invalidation_subscription,
@@ -35,9 +42,15 @@ from trust.modules.vendors.router import router as vendors_router
 from trust.platform.administration.router import router as admin_router
 from trust.platform.audit.router import router as audit_router
 from trust.platform.context import PlatformContext, build_context
+from trust.platform.enterprise_identity.router import (
+    admin_router as enterprise_identity_admin_router,
+)
+from trust.platform.enterprise_identity.router import scim_router
 from trust.platform.identity.mailer import Mailer
 from trust.platform.identity.oidc import JwksProvider
 from trust.platform.identity.router import router as identity_router
+from trust.platform.security_audit.router import router as security_audit_router
+from trust.platform.sign.router import router as sign_router
 from trust.platform.tenancy.router import router as tenancy_router
 from trust.shared.errors import DomainError
 from trust.shared.logging import configure_logging
@@ -67,6 +80,7 @@ def create_app(
         objects=objects,
         event_subscriptions=[
             contracts_subscription(),
+            contracts_sign_subscription(),
             forms_vendor_subscription(),
             forms_lifecycle_subscription(),
             docs_invalidation_subscription(),
@@ -179,4 +193,10 @@ def create_app(
     app.include_router(vault_router)
     app.include_router(trust_ai_router)
     app.include_router(privacy_router)
+    app.include_router(sign_router)
+    app.include_router(integrations_router)
+    app.include_router(scim_router)
+    app.include_router(enterprise_identity_admin_router)
+    app.include_router(security_audit_router)
+    app.include_router(workspace_router)
     return app

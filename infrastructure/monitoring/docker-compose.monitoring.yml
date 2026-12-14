@@ -1,0 +1,72 @@
+# Internal-only self-hosted monitoring stack (Prometheus, Alertmanager, Grafana, Postgres Exporter).
+# Usage: docker compose -f docker-compose.yml -f infrastructure/monitoring/docker-compose.monitoring.yml up -d
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=30d"
+    volumes:
+      - ./infrastructure/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infrastructure/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [backend]
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    environment:
+      ROOMAN_SMTP_HOST: ${ROOMAN_SMTP_HOST:-smtp.internal.rooman:587}
+      ROOMAN_ALERT_FROM: ${ROOMAN_ALERT_FROM:-alerts@rooman-trust.local}
+      ROOMAN_ALERT_TO: ${ROOMAN_ALERT_TO:-ops@rooman-trust.local}
+      ROOMAN_SMTP_USER: ${ROOMAN_SMTP_USER:-}
+      ROOMAN_SMTP_PASSWORD: ${ROOMAN_SMTP_PASSWORD:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        if [ -z "$${ROOMAN_SMTP_HOST:-}" ] || [ -z "$${ROOMAN_ALERT_FROM:-}" ] || [ -z "$${ROOMAN_ALERT_TO:-}" ]; then
+          echo "missing required ROOMAN_SMTP_HOST / ROOMAN_ALERT_FROM / ROOMAN_ALERT_TO" >&2
+          exit 1
+        fi
+        sed -e "s|\$${ROOMAN_SMTP_HOST}|$${ROOMAN_SMTP_HOST}|g" \
+            -e "s|\$${ROOMAN_ALERT_FROM}|$${ROOMAN_ALERT_FROM}|g" \
+            -e "s|\$${ROOMAN_ALERT_TO}|$${ROOMAN_ALERT_TO}|g" \
+            -e "s|\$${ROOMAN_SMTP_USER}|$${ROOMAN_SMTP_USER:-}|g" \
+            -e "s|\$${ROOMAN_SMTP_PASSWORD}|$${ROOMAN_SMTP_PASSWORD:-}|g" \
+            /etc/alertmanager/alertmanager.yml.tmpl > /tmp/alertmanager.yml
+        /bin/amtool check-config /tmp/alertmanager.yml >/dev/null
+        exec /bin/alertmanager --config.file=/tmp/alertmanager.yml --storage.path=/alertmanager
+    volumes:
+      - ./infrastructure/monitoring/alertmanager.yml.tmpl:/etc/alertmanager/alertmanager.yml.tmpl:ro
+    ports:
+      - "127.0.0.1:9093:9093"
+    networks: [backend]
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-grafana}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [backend]
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.16.0
+    environment:
+      DATA_SOURCE_URI: "postgres:5432/${POSTGRES_DB:-rooman_trust}?sslmode=disable"
+      DATA_SOURCE_USER: ${POSTGRES_USER:-postgres}
+      DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:-postgres}
+    networks: [backend]
+
+volumes:
+  prometheus_data:
+  grafana_data:

@@ -10,6 +10,8 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
+from tests.integration.conftest import Api
+
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.forms.ai_adapter import compute_submission_state_hash
 from trust.modules.trust_ai.models import AiJob, AiResult
@@ -19,8 +21,6 @@ from trust.platform.context import build_context
 from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.errors import Conflict
 from trust.shared.settings import Settings
-
-from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 
@@ -58,9 +58,7 @@ def _insert_job_and_result(
                 requested_by=user_id,
                 request_fingerprint=uuid.uuid4().hex + uuid.uuid4().hex,
                 routing_policy="private_only",
-                status="needs_review"
-                if human_review_status == "pending"
-                else "succeeded",
+                status="needs_review" if human_review_status == "pending" else "succeeded",
                 idempotency_key=f"rq-{job_id}",
                 created_at=ts,
                 completed_at=ts,
@@ -234,12 +232,8 @@ def test_unified_review_queue_cross_module_filters_pagination_ordering_and_exclu
     )
 
     # Pagination
-    p1 = api.client.get(
-        "/api/v1/ai/review-queue?limit=2&offset=0", headers=admin_a.auth
-    ).json()
-    p2 = api.client.get(
-        "/api/v1/ai/review-queue?limit=2&offset=2", headers=admin_a.auth
-    ).json()
+    p1 = api.client.get("/api/v1/ai/review-queue?limit=2&offset=0", headers=admin_a.auth).json()
+    p2 = api.client.get("/api/v1/ai/review-queue?limit=2&offset=2", headers=admin_a.auth).json()
     assert p1["total"] == 3 and len(p1["items"]) == 2
     assert p2["total"] == 3 and len(p2["items"]) == 1
     assert p1["items"][0]["result_id"] == str(r_f)
@@ -322,10 +316,7 @@ def test_review_queue_detail_authz_staleness_provenance_and_concurrency(
         },
     ).json()
     ext_headers = {"Authorization": f"Bearer {acc['access_token']}"}
-    assert (
-        api.client.get("/api/v1/ai/review-queue", headers=ext_headers).status_code
-        == 403
-    )
+    assert api.client.get("/api/v1/ai/review-queue", headers=ext_headers).status_code == 403
 
     # Create a real vendor + quarantined document -> live doc check marks detail as stale
     up = api.client.post(

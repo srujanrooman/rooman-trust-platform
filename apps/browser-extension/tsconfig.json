@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "baseUrl": ".",
+    "paths": {
+      "react": ["../web/node_modules/@types/react/index.d.ts"],
+      "react/*": ["../web/node_modules/@types/react/*"],
+      "react-dom": ["../web/node_modules/@types/react-dom/index.d.ts"],
+      "react-dom/*": ["../web/node_modules/@types/react-dom/*"],
+      "*": ["../web/node_modules/*", "../web/node_modules/@types/*"]
+    },
+    "typeRoots": ["../web/node_modules/@types"],
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "noEmit": true
+  },
+  "include": ["src", "tests"]
+}

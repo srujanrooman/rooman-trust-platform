@@ -11,6 +11,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from trust.modules.contracts.ai_adapter import apply_contract_ai_result
 from trust.modules.contracts.analysis import RuleBasedContractAnalyzer
 from trust.modules.contracts.doc_access import (
@@ -45,15 +46,11 @@ def _actor(
 
 
 def _resp(payload: dict[str, Any]) -> ModelResponse:
-    return ModelResponse(
-        "mock", "m1", "1", json.dumps(payload), payload, 10, 10, 5, Decimal(0)
-    )
+    return ModelResponse("mock", "m1", "1", json.dumps(payload), payload, 10, 10, 5, Decimal(0))
 
 
 class _FakeSession:
-    def __init__(
-        self, objects: dict[tuple[type[Any], uuid.UUID], Any] | None = None
-    ) -> None:
+    def __init__(self, objects: dict[tuple[type[Any], uuid.UUID], Any] | None = None) -> None:
         self._objects: dict[tuple[type[Any], uuid.UUID], Any] = dict(objects or {})
         self.added: list[Any] = []
         self.flushed = False
@@ -114,9 +111,7 @@ def test_contracts_ai_tasks_registered_with_expected_policies() -> None:
             ("task_key", "summary", "findings", "citations", "confidence"),
         ),
     }
-    contract_tasks = {
-        k for k, v in TASK_REGISTRY.items() if v.subject_module == "contracts"
-    }
+    contract_tasks = {k for k, v in TASK_REGISTRY.items() if v.subject_module == "contracts"}
     assert contract_tasks == set(expected)
     assert "contract_compliance_check" not in TASK_REGISTRY
     assert "contract_compliance_check" not in TASK_FINDING_MODELS
@@ -411,9 +406,7 @@ def test_apply_contract_ai_result_guards_and_accepted_semantics() -> None:
 
     # Non-editable contract status rejected
     contract.status = "approved"
-    sess = _FakeSession(
-        {(Contract, contract_id): contract, (ContractVersion, version_id): version}
-    )
+    sess = _FakeSession({(Contract, contract_id): contract, (ContractVersion, version_id): version})
     with pytest.raises(Conflict):
         apply_contract_ai_result(
             sess,
@@ -645,12 +638,8 @@ def test_gateway_review_result_finding_selection_and_edited_payload() -> None:
     assert meta["selected_finding_index"] == 1
 
     # Edited decision requires explicit clause_type, title, body
-    with pytest.raises(
-        ValidationFailed, match="requires non-empty clause_type, title, and body"
-    ):
-        _run_review(
-            [finding_0], decision="edited", edited_output={"clause_type": "nda"}
-        )
+    with pytest.raises(ValidationFailed, match="requires non-empty clause_type, title, and body"):
+        _run_review([finding_0], decision="edited", edited_output={"clause_type": "nda"})
 
     out, calls, _ = _run_review(
         [finding_0],

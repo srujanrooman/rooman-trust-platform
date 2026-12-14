@@ -8,14 +8,14 @@ import uuid
 
 import pytest
 from sqlalchemy import text
+from tests.integration.conftest import PASSWORD, Account
+
 from trust.modules.contracts.events import CONSUMER_NAME, handle_vendor_event
 from trust.modules.contracts.signature import sign_webhook_payload
 from trust.platform.authorization.policy import Principal
 from trust.shared.db import tenant_session
 from trust.shared.outbox import EventEnvelope, consume_idempotent
 from trust.shared.settings import get_settings
-
-from tests.integration.conftest import PASSWORD, Account
 
 pytestmark = pytest.mark.integration
 

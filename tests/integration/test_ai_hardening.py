@@ -13,6 +13,9 @@ from typing import Any
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import text
+from tests.integration.conftest import Api
+from tests.integration.test_contracts_ai import _onboard_active_vendor
+
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.trust_ai.gateway import QuotaExceededError
 from trust.modules.trust_ai.prompts import create_draft_template, publish_template
@@ -28,16 +31,11 @@ from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.errors import Conflict
 from trust.shared.settings import Settings
 
-from tests.integration.conftest import Api
-from tests.integration.test_contracts_ai import _onboard_active_vendor
-
 pytestmark = pytest.mark.integration
 
 
 class _SpyProvider:
-    def __init__(
-        self, tier: str, *, delay_event: threading.Event | None = None
-    ) -> None:
+    def __init__(self, tier: str, *, delay_event: threading.Event | None = None) -> None:
         self.tier = tier
         self.calls: list[ModelRequest] = []
         self._delay_event = delay_event
@@ -75,9 +73,7 @@ class _SpyProvider:
 def _seed_prompt(owner_engine: Any, task_key: str) -> None:
     with unscoped_session(owner_engine) as s:
         existing = s.execute(
-            text(
-                "SELECT id FROM prompt_template WHERE task_key = :k AND status = 'active'"
-            ),
+            text("SELECT id FROM prompt_template WHERE task_key = :k AND status = 'active'"),
             {"k": task_key},
         ).scalar_one_or_none()
         if existing is None:
@@ -181,15 +177,10 @@ def test_sec_routing_integrity_restricted_never_upgrades_and_missing_context_fai
         idempotency_key="rest-1",
         data_classification="restricted",
     )
-    ex_rest = gw.execute_job(
-        ctx, tid, uuid.UUID(j_rest["id"]), data_classification="internal"
-    )
+    ex_rest = gw.execute_job(ctx, tid, uuid.UUID(j_rest["id"]), data_classification="internal")
     assert ex_rest["status"] == "needs_review"
     assert len(priv.calls) == 1 and len(cloud.calls) == 0
-    assert (
-        ex_rest["result"]["provenance"]["routing_decision"]
-        == "restricted_data_classification"
-    )
+    assert ex_rest["result"]["provenance"]["routing_decision"] == "restricted_data_classification"
 
     # 2. Internal job submitted under cloud_allowed -> if tenant switches to private_only before exec,
     #    live policy change is respected (routes PRIVATE)
@@ -575,9 +566,7 @@ def test_sec_cloud_redaction_subject_context_and_first_use_quota_concurrency_and
     assert "docsecret1234567890abcdef" not in sent_prompt
     assert ex_red["result"]["provenance"]["redactions"]["BEARER_OR_KEY"] == 2
     assert (
-        api.client.get(f"/api/v1/contracts/{cr['id']}", headers=admin.auth).json()[
-            "title"
-        ]
+        api.client.get(f"/api/v1/contracts/{cr['id']}", headers=admin.auth).json()["title"]
         == "MSA with secret sk-contractsecret1234567890"
     )
 
@@ -617,21 +606,14 @@ def test_sec_cloud_redaction_subject_context_and_first_use_quota_concurrency_and
     assert outcomes.count("ok") == 3
     assert outcomes.count("quota") == 2
     with tenant_session(tid_q, databases.app, uuid.UUID(admin_q.user_id)) as s:
-        assert (
-            s.execute(text("SELECT count(*) FROM ai_quota_counter")).scalar_one() == 1
-        )
-        assert (
-            s.execute(text("SELECT jobs_reserved FROM ai_quota_counter")).scalar_one()
-            == 3
-        )
+        assert s.execute(text("SELECT count(*) FROM ai_quota_counter")).scalar_one() == 1
+        assert s.execute(text("SELECT jobs_reserved FROM ai_quota_counter")).scalar_one() == 3
 
     # 3. Invalid & not_required results: readable via GET /results/{id}, excluded from queue, rejected on review
     class _InvalidProvider(_SpyProvider):
         def generate(self, request: ModelRequest) -> ModelResponse:
             bad = {"task_key": "wrong_task"}
-            return ModelResponse(
-                "mock", "m1", "1", json.dumps(bad), bad, 10, 5, 1, Decimal(0)
-            )
+            return ModelResponse("mock", "m1", "1", json.dumps(bad), bad, 10, 5, 1, Decimal(0))
 
     gw._cloud_provider = _InvalidProvider("cloud")
     j_inv = gw.submit_job(

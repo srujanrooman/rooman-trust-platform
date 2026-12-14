@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from trust.modules.trust_ai.gateway import (
     SUPPORTED_REVIEW_MODULES,
     AIGateway,
@@ -50,7 +51,7 @@ def test_apply_supported_single_source_of_truth() -> None:
     for key in TASK_REGISTRY:
         assert is_apply_supported(key) is (key in apply_tasks)
     assert is_apply_supported("unknown_task") is False
-    assert SUPPORTED_REVIEW_MODULES == frozenset({"vendors", "contracts", "forms"})
+    assert frozenset({"vendors", "contracts", "forms"}) == SUPPORTED_REVIEW_MODULES
 
 
 def test_safe_provenance_strips_sensitive_or_unknown_keys() -> None:

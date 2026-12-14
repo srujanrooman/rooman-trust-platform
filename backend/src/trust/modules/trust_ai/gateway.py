@@ -29,6 +29,7 @@ from trust.modules.trust_ai.providers import (
     ModelProvider,
     ModelRequest,
     ModelResponse,
+    OllamaProvider,
     PrivateRuntimeProvider,
 )
 from trust.modules.trust_ai.routing import (
@@ -403,10 +404,16 @@ class AIGateway:
     def _get_private(self, ctx: PlatformContext) -> ModelProvider:
         if self._private_provider is not None:
             return self._private_provider
+        if ctx.settings.ai_private_provider == "ollama" and (
+            ctx.settings.ai_ollama_base_url or ctx.settings.ai_private_runtime_url
+        ):
+            return OllamaProvider(ctx.settings)
         if ctx.settings.ai_private_runtime_url:
             return PrivateRuntimeProvider(ctx.settings)
         if ctx.settings.env != "production":
             return DeterministicRuleProvider()
+        if ctx.settings.ai_private_provider == "ollama":
+            return OllamaProvider(ctx.settings)
         return PrivateRuntimeProvider(ctx.settings)
 
     def _get_cloud(self, ctx: PlatformContext) -> ModelProvider:
@@ -919,11 +926,12 @@ class AIGateway:
             untrusted_documents=doc_text,
         )
         provider = self._get_cloud(ctx) if decision.tier == "cloud" else self._get_private(ctx)
-        model_id = (
-            ctx.settings.ai_cloud_model
-            if decision.tier == "cloud"
-            else ctx.settings.ai_private_runtime_model
-        )
+        if decision.tier == "cloud":
+            model_id = ctx.settings.ai_cloud_model
+        elif isinstance(provider, OllamaProvider):
+            model_id = ctx.settings.ai_ollama_model
+        else:
+            model_id = ctx.settings.ai_private_runtime_model
         renewed_exp = self._renew_lease_at(ctx, tenant_id, job_id, lease_token)
         if renewed_exp is None:
             raise Conflict("worker lost or expired job lease before provider execution")

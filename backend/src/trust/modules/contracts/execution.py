@@ -6,7 +6,7 @@ import hashlib
 import json
 import time
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -20,6 +20,7 @@ from trust.modules.contracts._common import (
     now_utc,
     scope_contract,
 )
+from trust.modules.contracts.documents import build_pdf_bytes
 from trust.modules.contracts.models import (
     Contract,
     ContractObligation,
@@ -53,8 +54,12 @@ def send_for_signature(
     p: Principal,
     contract_id: uuid.UUID,
     signers: list[dict[str, str]] | None = None,
+    *,
+    signing_order: str = "parallel",
 ) -> dict[str, Any]:
     check_perm(ctx, p, "contract.send_for_signature")
+    if signing_order not in ("parallel", "sequential"):
+        raise ValidationFailed("signing_order must be parallel or sequential")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         c = scope_contract(s, p, contract_id)
         if c.status != "approved":
@@ -96,13 +101,37 @@ def send_for_signature(
         if not resolved_signers:
             raise ValidationFailed("at least one signer with an email address is required")
 
-        env = SIGNATURE_PROVIDER.create_envelope(c.id, ver.version_no, c.title, resolved_signers)
+        if ctx.settings.signature_provider == "rooman_sign" and isinstance(
+            SIGNATURE_PROVIDER, SandboxSignatureAdapter
+        ):
+            from trust.platform.sign import service as sign_svc
+
+            rs_env = sign_svc.create_envelope(
+                ctx,
+                p,
+                title=f"{c.title} (v{ver.version_no})",
+                signers=resolved_signers,
+                source_module="contracts",
+                source_entity_id=c.id,
+                signing_order=signing_order,
+                document_bytes=(ver.body_text or c.title).encode("utf-8"),
+                session=s,
+            )
+            env_provider = "rooman_sign"
+            env_id = str(rs_env["id"])
+        else:
+            env = SIGNATURE_PROVIDER.create_envelope(
+                c.id, ver.version_no, c.title, resolved_signers
+            )
+            env_provider = env.provider
+            env_id = env.provider_envelope_id
         req = SignatureRequest(
             tenant_id=p.tenant_id,
             contract_id=c.id,
             contract_version_id=ver.id,
-            provider=env.provider,
-            provider_envelope_id=env.provider_envelope_id,
+            provider=env_provider,
+            provider_envelope_id=env_id,
+            signing_order=signing_order,
             status="pending",
             signers=resolved_signers,
             initiated_by=p.user_id,
@@ -118,7 +147,7 @@ def send_for_signature(
             "contract.signature_requested",
             "contract",
             c.id,
-            {"provider": env.provider, "envelope_id": env.provider_envelope_id},
+            {"provider": env_provider, "envelope_id": env_id},
         )
         emit_event(
             s,
@@ -128,14 +157,37 @@ def send_for_signature(
             {
                 "contract_id": str(c.id),
                 "version_no": ver.version_no,
-                "provider_ref": env.provider_envelope_id,
+                "provider_ref": env_id,
             },
         )
+        import logging
+
+        from trust.platform.identity.mailer import Email
+
+        _log = logging.getLogger("trust.contracts")
+        if env_provider != "rooman_sign":
+            for sg in resolved_signers:
+                if sg.get("email"):
+                    try:
+                        ctx.mailer.send(
+                            Email(
+                                to=sg["email"],
+                                subject=f"Signature requested: {c.title}",
+                                body=(
+                                    f"Hello {sg['name']},\n\n"
+                                    f"You have been requested to sign '{c.title}' (v{ver.version_no}).\n"
+                                    f"Envelope ID: {env_id}\n"
+                                ),
+                            )
+                        )
+                    except Exception:  # noqa: BLE001 - mailer failure should not abort signature creation
+                        _log.warning("signature notification email failed", exc_info=True)
         return {
             "id": str(req.id),
             "contract_id": str(c.id),
             "provider": req.provider,
             "provider_envelope_id": req.provider_envelope_id,
+            "signing_order": req.signing_order,
             "status": req.status,
             "signers": req.signers,
             "contract_status": c.status,
@@ -205,6 +257,16 @@ def process_signature_webhook(
         now = now_utc()
         signers = [dict(item) for item in req.signers]
         if wh.event_type == "signer.signed":
+            if req.signing_order == "sequential" and wh.signer_email:
+                target = wh.signer_email.lower()
+                for item in signers:
+                    if item["email"].lower() == target:
+                        break
+                    if item.get("status") != "signed":
+                        raise InvalidTransition(
+                            "signers must sign in sequential order",
+                            code="SIGNER_ORDER_VIOLATION",
+                        )
             matched = False
             for item in signers:
                 if wh.signer_email and item.get("email") == wh.signer_email:
@@ -265,6 +327,20 @@ def process_signature_webhook(
             ctx.objects.put(ctx.objects.released, key, evidence_bytes)
             req.evidence_storage_key = key
             req.evidence_sha256 = hashlib.sha256(evidence_bytes).hexdigest()
+
+            signed_pdf = build_pdf_bytes(
+                f"Executed Contract - {c.title}",
+                [
+                    f"Envelope: {req.provider_envelope_id}",
+                    f"Completed: {now.isoformat()}",
+                    f"Evidence SHA-256: {req.evidence_sha256}",
+                    "",
+                    *ver.body_text.splitlines(),
+                ],
+            )
+            pdf_key = tenant_key(tenant_id, f"sig-pdf-{req.id}")
+            ctx.objects.put(ctx.objects.released, pdf_key, signed_pdf)
+            req.signed_document_key = pdf_key
 
             c.status = "executed"
             c.updated_at = now
@@ -488,6 +564,24 @@ def update_obligation(
         ob.evidence_note = evidence_note.strip()
         ob.completed_by = p.user_id
         ob.completed_at = now_utc()
+        if (
+            status == "completed"
+            and ob.recurrence in ("monthly", "quarterly", "annual")
+            and ob.next_occurrence_id is None
+        ):
+            delta_days = {"monthly": 30, "quarterly": 91, "annual": 365}[ob.recurrence]
+            nxt = ContractObligation(
+                tenant_id=ob.tenant_id,
+                contract_id=ob.contract_id,
+                title=ob.title,
+                description=ob.description,
+                owner_id=ob.owner_id,
+                due_on=ob.due_on + timedelta(days=delta_days),
+                recurrence=ob.recurrence,
+            )
+            s.add(nxt)
+            s.flush()
+            ob.next_occurrence_id = nxt.id
         ob.updated_at = now_utc()
         audit_event(s, p, f"contract.obligation_{status}", "contract_obligation", ob.id)
         return _obligation_view(ob)

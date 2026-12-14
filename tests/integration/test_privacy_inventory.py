@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select, text
+
 from trust.modules.privacy_compliance.inventory import (
     create_processing_record,
     get_processing_record,
@@ -56,9 +57,7 @@ def _seed_tenant(owner_engine: Any) -> uuid.UUID:
     return tid
 
 
-def test_processing_inventory_lifecycle_permissions_rls_filters_and_audit(
-    api, databases
-) -> None:  # type: ignore[no-untyped-def]
+def test_processing_inventory_lifecycle_permissions_rls_filters_and_audit(api, databases) -> None:  # type: ignore[no-untyped-def]
     ctx: PlatformContext = api.client.app.state.ctx
     tenant_a = _seed_tenant(databases.owner)
     tenant_b = _seed_tenant(databases.owner)
@@ -206,9 +205,7 @@ def test_processing_inventory_lifecycle_permissions_rls_filters_and_audit(
     assert len(list_processing_records(ctx, reader_a)) == 2
     active_list = list_processing_records(ctx, reader_a, status="active")
     assert [x["record_key"] for x in active_list] == ["ROPA-002"]
-    conf_list = list_processing_records(
-        ctx, reader_a, data_classification="confidential"
-    )
+    conf_list = list_processing_records(ctx, reader_a, data_classification="confidential")
     assert [x["record_key"] for x in conf_list] == ["ROPA-001"]
     assert len(list_processing_records(ctx, reader_a, limit=1, offset=1)) == 1
     with pytest.raises(ValidationFailed):
@@ -245,9 +242,7 @@ def test_processing_inventory_lifecycle_permissions_rls_filters_and_audit(
     with pytest.raises(NotFound):
         get_processing_record(ctx, co_b, record_id=r1_id)
     with pytest.raises(NotFound):
-        update_processing_record(
-            ctx, co_b, record_id=uuid.UUID(r2["id"]), name="Cross-tenant"
-        )
+        update_processing_record(ctx, co_b, record_id=uuid.UUID(r2["id"]), name="Cross-tenant")
 
     # Verify PII-free AuditEvents and DB row integrity.
     with tenant_session(tenant_a, databases.app, co_a.user_id) as s:

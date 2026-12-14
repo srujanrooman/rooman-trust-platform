@@ -1,0 +1,59 @@
+groups:
+  - name: rooman-trust-platform
+    rules:
+      - alert: RoomanTrustApiDown
+        expr: up{job="rooman-trust-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Rooman Trust API is unreachable"
+          description: "Prometheus cannot scrape rooman-trust-api for >1m."
+
+      - alert: RoomanTrustApiHigh5xxRate
+        expr: rate(trust_http_requests_5xx_total[5m]) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated 5xx error rate on Rooman Trust API"
+
+      - alert: PostgresDown
+        expr: up{job="postgres"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL exporter is down"
+
+      - alert: RabbitmqDown
+        expr: up{job="rabbitmq"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "RabbitMQ metrics endpoint is down"
+
+      - alert: MinioDown
+        expr: up{job="minio"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "MinIO object storage is unreachable"
+
+      - alert: VaultDown
+        expr: up{job="vault"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HashiCorp Vault Transit is unreachable"
+
+      - alert: OllamaDown
+        expr: up{job="ollama"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Local Ollama inference service is unreachable"

@@ -6,13 +6,15 @@ import uuid
 
 import pytest
 from sqlalchemy import text
-from trust.shared.db import tenant_session
-
 from tests.integration.conftest import PASSWORD, Account
+
+from trust.shared.db import tenant_session
 
 pytestmark = pytest.mark.integration
 
-BUSINESS = b"Certificate of Incorporation\nLegal name: Globex Supplies Pvt Ltd\nRegistrar of Companies\n"
+BUSINESS = (
+    b"Certificate of Incorporation\nLegal name: Globex Supplies Pvt Ltd\nRegistrar of Companies\n"
+)
 TAX = (
     b"Tax Registration Certificate\nGSTIN: 29ABCDE1234F1Z5\n"
     b"Legal name: Globex Supplies Pvt Ltd\nValid until: 2099-12-31\n"
@@ -57,9 +59,7 @@ def vendor_user(api, admin: Account, vendor: dict) -> Account:  # type: ignore[n
     return Account(email, PASSWORD, tok, acc.json()["tenant_id"], me["user"]["id"])
 
 
-def upload(
-    api, acct: Account, vid: str, doc_type: str, data: bytes, name: str = "doc.txt"
-):  # type: ignore[no-untyped-def]
+def upload(api, acct: Account, vid: str, doc_type: str, data: bytes, name: str = "doc.txt"):  # type: ignore[no-untyped-def]
     return api.client.post(
         f"/api/v1/vendors/{vid}/documents",
         headers=acct.auth,
@@ -78,9 +78,7 @@ def submitted_vendor(api, admin):  # type: ignore[no-untyped-def]
     assert r.status_code == 200, r.text
     for t, data in DOCS.items():
         assert upload(api, vu, vid, t, data).status_code == 201
-    r = api.client.post(
-        f"/api/v1/vendors/{vid}/onboarding/submit", headers=vu.auth, json={}
-    )
+    r = api.client.post(f"/api/v1/vendors/{vid}/onboarding/submit", headers=vu.auth, json={})
     assert r.status_code == 200 and r.json()["status"] == "submitted", r.text
     return vid, vu
 
@@ -109,14 +107,12 @@ def test_full_onboarding_journey(api) -> None:  # type: ignore[no-untyped-def]
     vid, vu = submitted_vendor(api, admin)
 
     assert act(api, admin, vid, "start-review").json()["status"] == "in_review"
-    sugg = api.client.get(
-        f"/api/v1/vendors/{vid}/ai-suggestions", headers=admin.auth
-    ).json()["items"]
+    sugg = api.client.get(f"/api/v1/vendors/{vid}/ai-suggestions", headers=admin.auth).json()[
+        "items"
+    ]
     kinds = {s["kind"] for s in sugg}
     assert {"tax_id", "expiry_date", "legal_name"} <= kinds
-    assert all(
-        s["status"] == "pending" and s["method"] == "rule-based-v1" for s in sugg
-    )
+    assert all(s["status"] == "pending" and s["method"] == "rule-based-v1" for s in sugg)
     for s in sugg:
         if s["kind"] in ("tax_id", "expiry_date"):
             r = api.client.post(
@@ -127,25 +123,21 @@ def test_full_onboarding_journey(api) -> None:  # type: ignore[no-untyped-def]
             assert r.status_code == 200 and r.json()["status"] == "accepted"
     verify_all(api, admin, vid)
 
-    risk = api.client.post(
-        f"/api/v1/vendors/{vid}/risk-assessment", headers=admin.auth
-    ).json()
+    risk = api.client.post(f"/api/v1/vendors/{vid}/risk-assessment", headers=admin.auth).json()
     assert risk["advisory"] is True and risk["tier"] in ("low", "medium", "high")
 
     # Approval needs an explicit human risk tier.
     assert act(api, admin, vid, "approve").status_code == 422
     r = act(api, admin, vid, "approve", risk_tier="low")
     assert (
-        r.status_code == 200
-        and r.json()["status"] == "active"
-        and r.json()["risk_tier"] == "low"
+        r.status_code == 200 and r.json()["status"] == "active" and r.json()["risk_tier"] == "low"
     )
 
     audit = {
         e["action"]
-        for e in api.client.get(
-            "/api/v1/audit-events?limit=200", headers=admin.auth
-        ).json()["items"]
+        for e in api.client.get("/api/v1/audit-events?limit=200", headers=admin.auth).json()[
+            "items"
+        ]
     }
     assert {
         "vendor.created",
@@ -159,18 +151,16 @@ def test_full_onboarding_journey(api) -> None:  # type: ignore[no-untyped-def]
     } <= audit
     # Notification reached the vendor; outbox event written for the Contracts module to consume.
     assert any("approved" in m.subject for m in api.mailer.sent if m.to == vu.email)
-    assert api.client.get("/api/v1/vendors/dashboard", headers=admin.auth).json()[
-        "by_status"
-    ] == {"active": 1}
+    assert api.client.get("/api/v1/vendors/dashboard", headers=admin.auth).json()["by_status"] == {
+        "active": 1
+    }
 
 
 def test_changes_requested_and_resubmit(api) -> None:  # type: ignore[no-untyped-def]
     admin = api.signup("Changes Co")
     vid, vu = submitted_vendor(api, admin)
     act(api, admin, vid, "start-review")
-    assert (
-        act(api, admin, vid, "request-changes").status_code == 422
-    )  # reason mandatory
+    assert act(api, admin, vid, "request-changes").status_code == 422  # reason mandatory
     r = act(api, admin, vid, "request-changes", reason="Bank letter is unreadable")
     assert r.status_code == 200 and r.json()["status"] == "changes_requested"
     seen = api.client.get(f"/api/v1/vendors/{vid}", headers=vu.auth).json()
@@ -183,10 +173,7 @@ def test_reject_suspend_reinstate_archive(api) -> None:  # type: ignore[no-untyp
     admin = api.signup("Lifecycle Co")
     vid, _ = submitted_vendor(api, admin)
     act(api, admin, vid, "start-review")
-    assert (
-        act(api, admin, vid, "reject", reason="Fails policy").json()["status"]
-        == "rejected"
-    )
+    assert act(api, admin, vid, "reject", reason="Fails policy").json()["status"] == "rejected"
     assert act(api, admin, vid, "archive").json()["status"] == "archived"
 
     vid2, _ = submitted_vendor(api, admin)
@@ -194,10 +181,7 @@ def test_reject_suspend_reinstate_archive(api) -> None:  # type: ignore[no-untyp
     verify_all(api, admin, vid2)
     act(api, admin, vid2, "approve", risk_tier="medium")
     assert act(api, admin, vid2, "suspend").status_code == 422
-    assert (
-        act(api, admin, vid2, "suspend", reason="Audit finding").json()["status"]
-        == "suspended"
-    )
+    assert act(api, admin, vid2, "suspend", reason="Audit finding").json()["status"] == "suspended"
     assert act(api, admin, vid2, "reinstate").json()["status"] == "active"
 
 
@@ -209,9 +193,7 @@ def test_invalid_transitions_and_incomplete_submit(api) -> None:  # type: ignore
     assert act(api, admin, vid, "start-review").status_code == 409
     vu = vendor_user(api, admin, v)
     assert act(api, vu, vid, "submit").status_code == 409  # not started yet
-    api.client.put(
-        f"/api/v1/vendors/{vid}", headers=vu.auth, json={"category": "Office"}
-    )
+    api.client.put(f"/api/v1/vendors/{vid}", headers=vu.auth, json={"category": "Office"})
     r = act(api, vu, vid, "submit")
     assert r.status_code == 422
     assert {"tax_id", "document:business_registration", "document:bank_proof"} <= set(
@@ -247,9 +229,7 @@ def test_four_eyes_policy(api) -> None:  # type: ignore[no-untyped-def]
     vid2, _ = submitted_vendor(api, admin)
     act(api, admin, vid2, "start-review")
     verify_all(api, pm, vid2)  # a different person verifies
-    assert (
-        act(api, admin, vid2, "approve", risk_tier="low").json()["status"] == "active"
-    )
+    assert act(api, admin, vid2, "approve", risk_tier="low").json()["status"] == "active"
 
 
 # -------------------------------------------------------- roles and scoping
@@ -262,30 +242,19 @@ def test_role_permissions_on_vendor_actions(api, databases) -> None:  # type: ig
     pm = api.invite_and_accept(admin, ["procurement_manager"])
     co = api.provision_compliance_officer(databases, admin)
     body = {"legal_name": "X Corp", "contact_name": "A", "contact_email": "a@x.example"}
-    assert (
-        api.client.post("/api/v1/vendors", headers=emp.auth, json=body).status_code
-        == 403
-    )
-    assert (
-        api.client.post("/api/v1/vendors", headers=aud.auth, json=body).status_code
-        == 403
-    )
+    assert api.client.post("/api/v1/vendors", headers=emp.auth, json=body).status_code == 403
+    assert api.client.post("/api/v1/vendors", headers=aud.auth, json=body).status_code == 403
     assert api.client.get("/api/v1/vendors", headers=aud.auth).status_code == 200
-    assert (
-        api.client.post("/api/v1/vendors", headers=pm.auth, json=body).status_code
-        == 201
-    )
+    assert api.client.post("/api/v1/vendors", headers=pm.auth, json=body).status_code == 201
     vid, _ = submitted_vendor(api, admin)
     act(api, admin, vid, "start-review")
     verify_all(api, co, vid)  # compliance officers verify...
-    assert (
-        act(api, co, vid, "approve", risk_tier="low").status_code == 403
-    )  # ...but cannot approve
+    assert act(api, co, vid, "approve", risk_tier="low").status_code == 403  # ...but cannot approve
     assert act(api, pm, vid, "approve", risk_tier="low").status_code == 403
     assert act(api, admin, vid, "approve", risk_tier="low").status_code == 200
-    denied = api.client.get(
-        "/api/v1/audit-events?action=authz.denied", headers=admin.auth
-    ).json()["items"]
+    denied = api.client.get("/api/v1/audit-events?action=authz.denied", headers=admin.auth).json()[
+        "items"
+    ]
     assert denied
 
 
@@ -296,13 +265,10 @@ def test_external_vendor_is_confined_to_own_vendor(api) -> None:  # type: ignore
     ub = vendor_user(api, admin, b)
     aid, bid = a["id"], b["id"]
     upload(api, ub, bid, "bank_proof", BANK)
-    bdoc = api.client.get(
-        f"/api/v1/vendors/{bid}/documents", headers=admin.auth
-    ).json()["items"][0]
+    bdoc = api.client.get(f"/api/v1/vendors/{bid}/documents", headers=admin.auth).json()["items"][0]
 
     assert [
-        v["legal_name"]
-        for v in api.client.get("/api/v1/vendors", headers=ua.auth).json()["items"]
+        v["legal_name"] for v in api.client.get("/api/v1/vendors", headers=ua.auth).json()["items"]
     ] == ["Alpha Ltd"]
     for method, url in (
         ("GET", f"/api/v1/vendors/{bid}"),
@@ -337,10 +303,7 @@ def test_external_vendor_is_confined_to_own_vendor(api) -> None:  # type: ignore
         ("/api/v1/members", "GET", None),
         ("/api/v1/audit-events", "GET", None),
     ):
-        assert (
-            api.client.request(method, url, headers=ua.auth, json=body).status_code
-            == 403
-        ), url
+        assert api.client.request(method, url, headers=ua.auth, json=body).status_code == 403, url
     for action in ("start-review", "approve", "reject"):
         assert act(api, ua, aid, action, risk_tier="low", reason="x").status_code == 403
 
@@ -364,12 +327,10 @@ def test_vendor_data_never_crosses_tenants(api, databases) -> None:  # type: ign
     a, b = api.signup("Tenant A"), api.signup("Tenant B")
     vid, vu = submitted_vendor(api, a)
     act(api, a, vid, "start-review")
-    doc = api.client.get(f"/api/v1/vendors/{vid}/documents", headers=a.auth).json()[
-        "items"
-    ][0]
-    sugg = api.client.get(
-        f"/api/v1/vendors/{vid}/ai-suggestions", headers=a.auth
-    ).json()["items"][0]
+    doc = api.client.get(f"/api/v1/vendors/{vid}/documents", headers=a.auth).json()["items"][0]
+    sugg = api.client.get(f"/api/v1/vendors/{vid}/ai-suggestions", headers=a.auth).json()["items"][
+        0
+    ]
 
     assert api.client.get("/api/v1/vendors", headers=b.auth).json()["items"] == []
     for method, url, body in (
@@ -392,10 +353,7 @@ def test_vendor_data_never_crosses_tenants(api, databases) -> None:  # type: ign
         api.client.get(f"/api/v1/vendors/{vid}", headers=a.auth).json()["category"]
         == "Office supplies"
     )
-    assert (
-        api.client.get("/api/v1/vendors/dashboard", headers=b.auth).json()["by_status"]
-        == {}
-    )
+    assert api.client.get("/api/v1/vendors/dashboard", headers=b.auth).json()["by_status"] == {}
     # A vendor user of tenant A is not a member of tenant B either.
     assert api.client.get("/api/v1/vendors", headers=vu.auth).status_code == 200
 
@@ -431,9 +389,7 @@ def _vendor_with_user(api, name="Upload Co"):  # type: ignore[no-untyped-def]
 
 
 def _item(api, acct, vid, key):  # type: ignore[no-untyped-def]
-    items = api.client.get(f"/api/v1/vendors/{vid}", headers=acct.auth).json()[
-        "checklist"
-    ]
+    items = api.client.get(f"/api/v1/vendors/{vid}", headers=acct.auth).json()["checklist"]
     return next(i for i in items if i["requirement_key"] == key)
 
 
@@ -443,9 +399,7 @@ def test_malware_signature_is_rejected_and_not_released(api) -> None:  # type: i
     assert r.status_code == 201 and r.json()["status"] == "rejected"
     assert _item(api, vu, vid, "bank_proof")["status"] == "pending"
     assert not api.objects.objects  # removed from quarantine, never released
-    docs = api.client.get(f"/api/v1/vendors/{vid}/documents", headers=vu.auth).json()[
-        "items"
-    ]
+    docs = api.client.get(f"/api/v1/vendors/{vid}/documents", headers=vu.auth).json()["items"]
     dl = api.client.get(
         f"/api/v1/vendors/{vid}/documents/{docs[0]['id']}/download", headers=vu.auth
     )
@@ -477,12 +431,7 @@ def test_content_sniffing_beats_filename_and_unsupported_types_refused(api) -> N
         ).status_code
         == 415
     )
-    assert (
-        upload(
-            api, vu, vid, "bank_proof", b"\x00\x01\x02\x03" * 50, "x.txt"
-        ).status_code
-        == 415
-    )
+    assert upload(api, vu, vid, "bank_proof", b"\x00\x01\x02\x03" * 50, "x.txt").status_code == 415
     assert upload(api, vu, vid, "bank_proof", b"", "empty.txt").status_code == 422
     assert upload(api, vu, vid, "passport", BANK).status_code == 422
     ok = upload(api, vu, vid, "bank_proof", BANK, "../../etc/passwd")
@@ -505,13 +454,11 @@ def test_image_needs_manual_review_and_download_round_trips(api) -> None:  # typ
     png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
     d = upload(api, vu, vid, "insurance_certificate", png, "scan.png").json()
     assert d["status"] == "released" and d["analysis_status"] == "manual_required"
-    sug = api.client.get(
-        f"/api/v1/vendors/{vid}/ai-suggestions", headers=admin.auth
-    ).json()["items"]
+    sug = api.client.get(f"/api/v1/vendors/{vid}/ai-suggestions", headers=admin.auth).json()[
+        "items"
+    ]
     assert [s["kind"] for s in sug] == ["needs_manual_review"]
-    dl = api.client.get(
-        f"/api/v1/vendors/{vid}/documents/{d['id']}/download", headers=admin.auth
-    )
+    dl = api.client.get(f"/api/v1/vendors/{vid}/documents/{d['id']}/download", headers=admin.auth)
     assert dl.status_code == 200 and dl.content == png
     assert (
         "attachment" in dl.headers["content-disposition"]
@@ -541,15 +488,11 @@ def test_ai_is_advisory_and_ignores_embedded_instructions(api) -> None:  # type:
     )
     upload(api, vu, vid, "tax_registration", evil)
     v = api.client.get(f"/api/v1/vendors/{vid}", headers=admin.auth).json()
-    assert (
-        v["status"] == "onboarding"
-        and v["risk_tier"] is None
-        and v["tax_id_last4"] is None
-    )
+    assert v["status"] == "onboarding" and v["risk_tier"] is None and v["tax_id_last4"] is None
     assert all(i["status"] in ("pending", "submitted") for i in v["checklist"])
-    sug = api.client.get(
-        f"/api/v1/vendors/{vid}/ai-suggestions", headers=admin.auth
-    ).json()["items"]
+    sug = api.client.get(f"/api/v1/vendors/{vid}/ai-suggestions", headers=admin.auth).json()[
+        "items"
+    ]
     assert sug and all(s["status"] == "pending" for s in sug)
     # Only a human reviewer applies a suggestion, and the vendor cannot.
     tax = next(s for s in sug if s["kind"] == "tax_id")
@@ -565,9 +508,7 @@ def test_ai_is_advisory_and_ignores_embedded_instructions(api) -> None:  # type:
     )
     assert ok.status_code == 200
     assert (
-        api.client.get(f"/api/v1/vendors/{vid}", headers=admin.auth).json()[
-            "tax_id_last4"
-        ]
+        api.client.get(f"/api/v1/vendors/{vid}", headers=admin.auth).json()["tax_id_last4"]
         == "F1Z5"
     )
     assert (
@@ -584,15 +525,14 @@ def test_missing_expired_and_mismatch_detection(api) -> None:  # type: ignore[no
     admin, vid, vu = _vendor_with_user(api)
     gaps = api.client.get(f"/api/v1/vendors/{vid}/gaps", headers=vu.auth).json()
     assert (
-        set(gaps["missing_documents"]) == set(DOCS)
-        and "tax_id" in gaps["missing_profile_fields"]
+        set(gaps["missing_documents"]) == set(DOCS) and "tax_id" in gaps["missing_profile_fields"]
     )
 
     old = b"Tax Registration Certificate\nGSTIN: 29ABCDE1234F1Z5\nLegal name: Different Name LLC\nValid until: 2020-01-31\n"
     upload(api, vu, vid, "tax_registration", old)
-    sug = api.client.get(
-        f"/api/v1/vendors/{vid}/ai-suggestions", headers=admin.auth
-    ).json()["items"]
+    sug = api.client.get(f"/api/v1/vendors/{vid}/ai-suggestions", headers=admin.auth).json()[
+        "items"
+    ]
     assert "name_mismatch" in {s["kind"] for s in sug}
     exp = next(s for s in sug if s["kind"] == "expiry_date")
     api.client.post(
@@ -602,9 +542,7 @@ def test_missing_expired_and_mismatch_detection(api) -> None:  # type: ignore[no
     )
     gaps = api.client.get(f"/api/v1/vendors/{vid}/gaps", headers=admin.auth).json()
     assert gaps["expired_documents"] == ["tax_registration"]
-    risk = api.client.post(
-        f"/api/v1/vendors/{vid}/risk-assessment", headers=admin.auth
-    ).json()
+    risk = api.client.post(f"/api/v1/vendors/{vid}/risk-assessment", headers=admin.auth).json()
     factors = {f["factor"] for f in risk["factors"]}
     assert {
         "missing_mandatory_documents",
@@ -629,12 +567,8 @@ def test_duplicate_tax_id_is_warned_and_plaintext_never_stored(api, databases) -
     )
     assert r.json()["warnings"] and r.json()["tax_id_last4"] == "F1Z5"
     with databases.owner.connect() as c:
-        dump = (
-            c.execute(text("SELECT row_to_json(v)::text FROM vendor v")).scalars().all()
-        )
-        audit = (
-            c.execute(text("SELECT metadata::text FROM audit_event")).scalars().all()
-        )
+        dump = c.execute(text("SELECT row_to_json(v)::text FROM vendor v")).scalars().all()
+        audit = c.execute(text("SELECT metadata::text FROM audit_event")).scalars().all()
     assert not any("29ABCDE1234F1Z5" in x for x in dump + audit)
     assert not any("29ABCDE1234F1Z5" in str(m.body) for m in api.mailer.sent)
 
@@ -644,9 +578,7 @@ def test_vendor_invitation_is_external_only(api) -> None:  # type: ignore[no-unt
     v = new_vendor(api, admin)
     vu = vendor_user(api, admin, v)
     me = api.client.get("/api/v1/auth/me", headers=vu.auth).json()
-    assert (
-        me["roles"] == ["external_vendor"] and "vendor.approve" not in me["permissions"]
-    )
+    assert me["roles"] == ["external_vendor"] and "vendor.approve" not in me["permissions"]
     members = api.client.get("/api/v1/members", headers=admin.auth).json()["items"]
     assert next(m for m in members if m["email"] == vu.email)["user_kind"] == "external"
     # The vendor role cannot be handed out without a vendor binding, nor moved onto/off members.

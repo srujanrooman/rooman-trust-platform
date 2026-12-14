@@ -1,6 +1,7 @@
 import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
+
 from trust.api.app import create_app
 from trust.platform.authorization.policy import Principal
 from trust.platform.identity.auth import get_principal
@@ -43,9 +44,7 @@ def test_readiness_reports_503_when_database_down(
     assert r.status_code == 503 and r.json()["checks"]["database"] is False
 
 
-def test_readiness_ok_when_database_up(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_readiness_ok_when_database_up(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("trust.api.health.check_database", lambda *_a, **_k: True)
     assert client.get("/health/ready").status_code == 200
 
@@ -89,21 +88,14 @@ def test_docs_disabled_in_production() -> None:
 def test_trusted_host_middleware_blocks_unknown_host() -> None:
     s = Settings(_env_file=None, allowed_hosts="api.rooman-trust.example.com")
     c = TestClient(create_app(s))
+    assert c.get("/health/live", headers={"Host": "evil.example.com"}).status_code == 400
     assert (
-        c.get("/health/live", headers={"Host": "evil.example.com"}).status_code == 400
-    )
-    assert (
-        c.get(
-            "/health/live", headers={"Host": "api.rooman-trust.example.com"}
-        ).status_code
-        == 200
+        c.get("/health/live", headers={"Host": "api.rooman-trust.example.com"}).status_code == 200
     )
 
 
 def test_oversized_request_rejected(client: TestClient) -> None:
-    r = client.post(
-        "/api/v1/meta", content=b"x", headers={"content-length": "999999999"}
-    )
+    r = client.post("/api/v1/meta", content=b"x", headers={"content-length": "999999999"})
     assert r.status_code == 413
 
 

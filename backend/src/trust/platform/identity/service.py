@@ -10,11 +10,13 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from trust.platform.audit.service import record_platform_event, record_tenant_event
+from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
 from trust.platform.identity.mailer import Email
 from trust.platform.identity.models import (
@@ -164,6 +166,9 @@ def login(
     password: str,
     tenant_id: uuid.UUID | None,
     correlation_id: str,
+    *,
+    totp_code: str | None = None,
+    recovery_code: str | None = None,
 ) -> IssuedSession:
     st = ctx.settings
     email = normalize_email(email)
@@ -195,6 +200,11 @@ def login(
                 user.locked_until = None
                 if needs_rehash(user.password_hash):
                     user.password_hash = hash_password(password)
+                from trust.platform.identity import mfa
+
+                mfa.verify_user_mfa_challenge(
+                    s, ctx, user.id, totp_code=totp_code, recovery_code=recovery_code
+                )
                 user_id = user.id
                 verified_ok = True
         if not verified_ok:
@@ -440,3 +450,98 @@ def verify_email(ctx: PlatformContext, token: str) -> None:
                 ok = True
     if not ok:
         raise ValidationFailed("verification token is invalid or expired", code="TOKEN_INVALID")
+
+
+def change_password(
+    ctx: PlatformContext,
+    principal: Principal,
+    *,
+    current_password: str,
+    new_password: str,
+    revoke_other_sessions: bool = True,
+    correlation_id: str,
+) -> dict[str, Any]:
+    """Verify current password, enforce password policy, re-hash, and optionally revoke other sessions."""
+    revoked_count = 0
+    now = _now()
+    with unscoped_session(ctx.engine) as s:
+        user = s.get(AppUser, principal.user_id)
+        if user is None or user.password_hash is None:
+            raise InvalidCredentials("current password cannot be verified")
+        if not verify_password(user.password_hash, current_password):
+            raise InvalidCredentials("current password is incorrect")
+        if current_password == new_password:
+            raise ValidationFailed("new password must differ from current password")
+        validate_password_policy(new_password, user.email, ctx.settings.password_min_length)
+        user.password_hash = hash_password(new_password)
+        if revoke_other_sessions:
+            others = (
+                s.execute(
+                    select(AuthSession).where(
+                        AuthSession.user_id == principal.user_id,
+                        AuthSession.id != principal.session_id,
+                        AuthSession.revoked_at.is_(None),
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for sess in others:
+                sess.revoked_at = now
+                revoked_count += 1
+        record_platform_event(
+            s,
+            actor_id=principal.user_id,
+            action="auth.password.changed",
+            outcome="success",
+            correlation_id=correlation_id,
+            metadata={"revoked_other_sessions": revoked_count},
+        )
+    from trust.platform.security_audit.service import emit_security_event
+
+    emit_security_event(
+        ctx,
+        tenant_id=principal.tenant_id,
+        actor_id=principal.user_id,
+        actor_kind=principal.kind,
+        category="auth",
+        action="auth.password.changed",
+        severity="medium",
+        resource_kind="user",
+        resource_id=str(principal.user_id),
+        outcome="ok",
+        correlation_id=correlation_id,
+        metadata={"revoked_other_sessions": revoked_count},
+    )
+    return {"changed": True, "revoked_other_sessions": revoked_count}
+
+
+def update_profile(
+    ctx: PlatformContext,
+    principal: Principal,
+    *,
+    display_name: str,
+    correlation_id: str,
+) -> dict[str, Any]:
+    """Update authenticated user's display name."""
+    clean_name = display_name.strip()
+    if not clean_name or len(clean_name) > 120:
+        raise ValidationFailed("display_name must be 1 to 120 characters")
+    with unscoped_session(ctx.engine) as s:
+        user = s.get(AppUser, principal.user_id)
+        if user is None:
+            raise ValidationFailed("user not found")
+        user.display_name = clean_name
+        record_platform_event(
+            s,
+            actor_id=principal.user_id,
+            action="auth.profile.updated",
+            outcome="success",
+            correlation_id=correlation_id,
+        )
+        return {
+            "id": str(user.id),
+            "email": user.email,
+            "display_name": user.display_name,
+            "email_verified": user.email_verified,
+        }
