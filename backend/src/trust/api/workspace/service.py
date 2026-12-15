@@ -579,7 +579,7 @@ def search_workspace(
             # Combine, dedupe by ID, preserving order (metadata first, then content-only)
             seen = set()
             all_hits = []
-            for d in meta_hits + content_hits:
+            for d in list(meta_hits) + content_hits:
                 if d.id not in seen:
                     seen.add(d.id)
                     all_hits.append(d)
@@ -606,7 +606,7 @@ def search_workspace(
                 )
 
         if cat in ("all", "documents") and "vendor.read" in perms:
-            for d in s.scalars(
+            for vendor_doc in s.scalars(
                 select(VendorDocument)
                 .where(
                     or_(
@@ -620,11 +620,11 @@ def search_workspace(
                 hits.append(
                     {
                         "category": "documents",
-                        "id": str(d.id),
-                        "title": d.filename,
-                        "subtitle": d.doc_type,
-                        "status": d.status,
-                        "url": f"/vendors/{d.vendor_id}",
+                        "id": str(vendor_doc.id),
+                        "title": vendor_doc.filename,
+                        "subtitle": vendor_doc.doc_type,
+                        "status": vendor_doc.status,
+                        "url": f"/vendors/{vendor_doc.vendor_id}",
                     }
                 )
 

@@ -12,16 +12,19 @@ that rate limiting cannot be bypassed by taking Redis down.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import time
 from dataclasses import dataclass
+from types import ModuleType
 from typing import Any
 
 from trust.shared.errors import RateLimited
 
+_redis: ModuleType | None
 try:
-    import redis as _redis  # type: ignore[import-not-found]
-except Exception:  # pragma: no cover - redis is optional in dev/test
-    _redis = None  # type: ignore[assignment]
+    _redis = importlib.import_module("redis")
+except ImportError:  # pragma: no cover - redis is optional in dev/test
+    _redis = None
 
 
 @dataclass(frozen=True)

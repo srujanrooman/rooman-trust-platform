@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select
+from sqlalchemy.orm import Session
 
 from trust.modules.documents.models import (
     LibraryDocument,
@@ -29,37 +30,8 @@ from trust.shared.retention import get_active_retention_rule
 from trust.shared.storage import tenant_key
 
 
-def _audit(s: Any, p: Principal, action: str, document_id: uuid.UUID) -> None:
-    record_tenant_event(
-        s,
-        tenant_id=p.tenant_id,
-        actor_id=p.user_id,
-        action=action,
-        resource_kind="library_document",
-        resource_id=document_id,
-        outcome="success",
-        correlation_id=p.correlation_id,
-        metadata={},
-    )
-
-
-def _view(d: LibraryDocument) -> dict[str, Any]:
-    return {
-        "id": str(d.id),
-        "name": d.name,
-        "description": d.description,
-        "tags": d.tags,
-        "folder_id": str(d.folder_id) if d.folder_id else None,
-        "owner_id": str(d.owner_id),
-        "status": d.status,
-        "current_version": d.current_version,
-        "created_at": d.created_at.isoformat(),
-        "updated_at": d.updated_at.isoformat(),
-    }
-
-
 def _accessible_folder(
-    s: Any, p: Principal, folder_id: uuid.UUID | None, *, write: bool = False
+    s: Session, p: Principal, folder_id: uuid.UUID | None, *, write: bool = False
 ) -> LibraryFolder | None:
     if folder_id is None:
         return None
@@ -84,7 +56,7 @@ def _accessible_folder(
     return row
 
 
-def _doc(s: Any, p: Principal, doc_id: uuid.UUID, write: bool = False) -> LibraryDocument:
+def _doc(s: Session, p: Principal, doc_id: uuid.UUID, write: bool = False) -> LibraryDocument:
     d = s.get(LibraryDocument, doc_id)
     if d is None:
         raise NotFound("document not found")
@@ -754,6 +726,9 @@ def expire_documents(ctx: PlatformContext, p: Principal, *, dry_run: bool = True
         processed: list[dict[str, Any]] = []
         skipped: list[dict[str, Any]] = []
         for d in candidates:
+            expires_at = d.retention_expires_at
+            if expires_at is None:
+                continue
             hold_hit = global_hold or d.id in held_ids or f"document:{d.id}" in held_refs
             if hold_hit:
                 skipped.append({"document_id": str(d.id), "reason": "legal_hold_active"})
@@ -764,7 +739,7 @@ def expire_documents(ctx: PlatformContext, p: Principal, *, dry_run: bool = True
                         "document_id": str(d.id),
                         "name": d.name,
                         "action": "would_trash",
-                        "retention_expires_at": d.retention_expires_at.isoformat(),
+                        "retention_expires_at": expires_at.isoformat(),
                     }
                 )
             else:
@@ -777,14 +752,14 @@ def expire_documents(ctx: PlatformContext, p: Principal, *, dry_run: bool = True
                     p,
                     "library.document.expired_trashed",
                     d.id,
-                    {"retention_expires_at": d.retention_expires_at.isoformat()},
+                    {"retention_expires_at": expires_at.isoformat()},
                 )
                 processed.append(
                     {
                         "document_id": str(d.id),
                         "name": d.name,
                         "action": "trashed",
-                        "retention_expires_at": d.retention_expires_at.isoformat(),
+                        "retention_expires_at": expires_at.isoformat(),
                     }
                 )
         return {

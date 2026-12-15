@@ -1,15 +1,14 @@
 /** Audit event listing page with CSV/JSON export. */
 
-import { useQuery, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { apiFetch, ApiError } from '../../services/api'
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
 import {
   Alert,
   Badge,
   Button,
   Card,
-  IconAudit,
   StatCard,
   Table,
   Td,
@@ -118,8 +117,8 @@ export function AuditPage() {
         </div>
         <div className="mt-4 flex gap-6 text-xs">
           <StatCard label="Total events" value={events.length} hint="all outcomes" accent="blue" />
-          <StatCard label="Successful" value={openCount} hint="outcome=success" accent="green" />
-          <StatCard label="Failed" value={failedCount} hint="outcome≠success" accent="red" />
+          <StatCard label="Successful" value={openCount} hint="outcome=success" accent="success" />
+          <StatCard label="Failed" value={failedCount} hint="outcome≠success" accent="danger" />
         </div>
       </Card>
 

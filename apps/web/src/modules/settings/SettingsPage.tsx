@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
-import { Alert, Badge, Button, Card, Input, StatCard } from '../../shared/theme'
+import { Alert, Badge, Button, Card, Input } from '../../shared/theme'
 
 interface TenantCurrent {
   id: string
@@ -31,7 +31,6 @@ export function SettingsPage() {
 
   const [feedback, setFeedback] = useState<string | null>(null)
   const [feedbackTone, setFeedbackTone] = useState<'success' | 'danger'>('success')
-  const [saving, setSaving] = useState(false)
 
   const query = useQuery({
     queryKey: ['tenant-current'],
@@ -54,29 +53,17 @@ export function SettingsPage() {
       return res
     },
     onSuccess: () => {
-      setSaving(false)
       setFeedback('Settings saved.')
       setFeedbackTone('success')
       void qc.invalidateQueries({ queryKey: ['tenant-current'] })
     },
     onError: (err: unknown) => {
-      setSaving(false)
       setFeedback(err instanceof ApiError ? err.message : 'Save failed.')
       setFeedbackTone('danger')
     },
   })
 
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!tenant) return
-    setSaving(true)
-    saveMut.mutate({
-      vendor_four_eyes: tenant.vendor_four_eyes,
-      contract_four_eyes: tenant.contract_four_eyes,
-      contract_approval_threshold: tenant.contract_approval_threshold,
-      ai_routing_policy: tenant.ai_routing_policy,
-    })
-  }
+  const saving = saveMut.isPending
 
   if (!isAdmin) {
     return (
@@ -180,6 +167,7 @@ export function SettingsPage() {
               </p>
             </div>
             <Input
+              label="Contract approval threshold"
               type="number"
               step="0.01"
               min="0"
@@ -200,6 +188,7 @@ export function SettingsPage() {
               </p>
             </div>
             <Input
+              label="AI routing policy"
               value={tenant.ai_routing_policy}
               onChange={(e) => {
                 if (tenant) {
