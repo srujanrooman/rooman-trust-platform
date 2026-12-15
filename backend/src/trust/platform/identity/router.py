@@ -314,15 +314,20 @@ def get_settings(
     ctx = get_ctx(request)
     with tenant_session(p.tenant_id, ctx.engine, p.user_id):
         settings = _get_settings()
-        return {
-            "tenant_id": str(p.tenant_id),
-            "env": settings.env,
-            "cors_origin_list": settings.cors_origin_list,
-            "docs_enabled": settings.docs_enabled,
-            "docs_allowed_origins": getattr(settings, "docs_allowed_origins", []),
-            "max_upload_bytes": settings.max_upload_bytes,
-            "allowed_host_list": settings.allowed_host_list,
-        }
+        body: dict[str, Any] = {"tenant_id": str(p.tenant_id), "env": settings.env}
+        # Infrastructure configuration (CORS origins, allowed hosts, upload limits, docs
+        # exposure) is platform-operator data: tenant admins must not see it.
+        if p.is_platform_admin:
+            body.update(
+                {
+                    "cors_origin_list": settings.cors_origin_list,
+                    "docs_enabled": settings.docs_enabled,
+                    "docs_allowed_origins": getattr(settings, "docs_allowed_origins", []),
+                    "max_upload_bytes": settings.max_upload_bytes,
+                    "allowed_host_list": settings.allowed_host_list,
+                }
+            )
+        return body
 
 
 @router.get("/.well-known/jwks.json", tags=["identity"])

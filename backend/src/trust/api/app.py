@@ -163,16 +163,24 @@ def create_app(
                 "/api/v1/f/",
             )
         )
+        is_api_key_path = request.url.path.startswith("/api/v1/integrations")
         if length and length.isdigit() and int(length) > limit:
             response: Response = JSONResponse(
                 {"type": "about:blank", "title": "Payload too large", "status": 413},
                 status_code=413,
                 media_type="application/problem+json",
             )
-        elif limiter is not None and is_abuse_path:
+        elif limiter is not None and (is_abuse_path or is_api_key_path):
             client_ip = request.client.host if request.client else "unknown"
+            # Pre-authentication flood control. The per-key quota in the router only applies
+            # after a key authenticates, so invalid-key traffic needs its own per-IP bucket.
+            # In production a Redis outage rejects (fail closed) rather than lifting the limit.
             allowed, retry_after = limiter.check_sync(
-                "auth", f"{client_ip}:{request.url.path}", limit=30, ttl=60
+                "apikey-ip" if is_api_key_path else "auth",
+                f"{client_ip}" if is_api_key_path else f"{client_ip}:{request.url.path}",
+                limit=600 if is_api_key_path else 30,
+                ttl=60,
+                fail_closed=s.env == "production",
             )
             if not allowed:
                 response = JSONResponse(

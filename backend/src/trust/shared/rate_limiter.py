@@ -84,8 +84,13 @@ class RateLimiter:
         *,
         limit: int | None = None,
         ttl: int | None = None,
+        fail_closed: bool = False,
     ) -> tuple[bool, int | None]:
-        """Synchronously check rate limit using atomic Redis Lua INCR + EXPIRE."""
+        """Synchronously check rate limit using atomic Redis Lua INCR + EXPIRE.
+
+        If Redis is unavailable the default is to fail open (allow). Security-sensitive
+        callers pass ``fail_closed=True`` so an outage rejects instead of bypassing the limit.
+        """
         limit = limit or self.default_limit
         ttl = ttl or self.default_ttl
         key = self._key(tenant_id, identifier)
@@ -112,6 +117,8 @@ class RateLimiter:
                 return True, None
             return False, int(retry) if retry else ttl
         except Exception:
+            if fail_closed:
+                return False, ttl
             # Fail-open: allow the request if Redis is unavailable
             return True, None
 

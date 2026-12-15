@@ -30,6 +30,8 @@ def _disposable_postgres() -> Iterator[tuple[Engine, Config]]:
         container = PostgresContainer("postgres:17-alpine", driver="psycopg")
         container.start()
     except Exception as exc:  # noqa: BLE001 — Docker/runtime errors make this test unavailable
+        if os.environ.get("CI"):
+            pytest.fail(f"no Docker/PostgreSQL available for migration tests in CI: {exc}")
         pytest.skip(f"no Docker/PostgreSQL available for migration tests: {exc}")
 
     prev_url = os.environ.get("TRUST_MIGRATION_DATABASE_URL")

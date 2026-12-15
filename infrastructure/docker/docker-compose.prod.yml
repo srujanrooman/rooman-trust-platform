@@ -19,7 +19,7 @@ x-prod-backend-env: &prod-backend-env
   TRUST_DATABASE_URL: postgresql+psycopg://trust_app:${TRUST_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
   TRUST_MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
   TRUST_RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
-  TRUST_REDIS_URL: ${TRUST_REDIS_URL:-redis://:${REDIS_PASSWORD}@redis:6379/0}
+  TRUST_REDIS_URL: ${TRUST_REDIS_URL:-redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379/0}
   TRUST_S3_ENDPOINT_URL: ${TRUST_S3_ENDPOINT_URL:-http://minio:9000}
   TRUST_S3_ACCESS_KEY: ${TRUST_S3_ACCESS_KEY}
   TRUST_S3_SECRET_KEY: ${TRUST_S3_SECRET_KEY}
@@ -85,7 +85,7 @@ services:
           memory: 2G
 
   redis:
-    command: ["redis-server", "--save", "", "--appendonly", "no", "--requirepass", "${REDIS_PASSWORD}"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set (Redis must never run unauthenticated)}"]
     ports: !reset []
     restart: unless-stopped
     logging: *prod-logging

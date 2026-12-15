@@ -227,3 +227,45 @@ def test_worker_metrics_http_server() -> None:
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_rate_limiter_outage_fails_closed_when_requested() -> None:
+    limiter = RateLimiter(_AtomicFakeRedis(fail=True), default_limit=1, default_ttl=60)
+    assert limiter.check_sync("t1", "u1", fail_closed=True) == (False, 60)
+    # Default stays fail-open for non-sensitive callers.
+    assert limiter.check_sync("t1", "u1") == (True, None)
+
+
+class _StubLimiter:
+    """Records calls so the middleware's pre-authentication throttling is observable."""
+
+    def __init__(self, *, allow: bool) -> None:
+        self.allow = allow
+        self.calls: list[tuple[str, str, bool]] = []
+
+    def check_sync(self, scope, ident, *, limit=None, ttl=None, fail_closed=False):  # type: ignore[no-untyped-def]
+        self.calls.append((scope, ident, fail_closed))
+        return (self.allow, None if self.allow else 60)
+
+
+def test_api_key_routes_are_throttled_per_ip_before_authentication() -> None:
+    from fastapi.testclient import TestClient
+
+    from trust.api.app import create_app
+    from trust.shared.settings import Settings
+
+    app = create_app(Settings(_env_file=None))
+    stub = _StubLimiter(allow=False)
+    app.state.rate_limiter = stub
+    client = TestClient(app)
+
+    # No valid key at all: the request must be rejected by the IP bucket, not by authentication.
+    r = client.get("/api/v1/integrations/forms", headers={"X-API-Key": "rtk_bogus"})
+    assert r.status_code == 429
+    assert r.headers["Retry-After"] == "60"
+    assert stub.calls and stub.calls[0][0] == "apikey-ip"
+
+    # With capacity available the request proceeds to authentication (401, not 429).
+    stub.allow = True
+    r = client.get("/api/v1/integrations/forms", headers={"X-API-Key": "rtk_bogus"})
+    assert r.status_code == 401

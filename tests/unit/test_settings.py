@@ -22,6 +22,8 @@ GOOD_PROD = {
     "signature_webhook_secret": "real-webhook-secret",
     "malware_scanner": "clamav",
     "clamav_host": "clamav.internal",
+    "mailer_backend": "smtp",
+    "smtp_host": "smtp.example.com",
 }
 
 
@@ -73,6 +75,7 @@ def test_secrets_are_not_exposed_in_repr() -> None:
         {"require_email_verification": False},
         {"cookie_secure": False},
         {"mailer_backend": "file"},
+        {"mailer_backend": "log"},
     ],
 )
 def test_production_identity_guards(override: dict[str, object]) -> None:
