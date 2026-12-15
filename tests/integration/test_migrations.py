@@ -133,7 +133,7 @@ def test_0021_document_library_upgrade_downgrade_and_recovery() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0024"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0027"
             assert (
                 c.execute(text("SELECT to_regclass('public.library_document')")).scalar_one()
                 == "library_document"
@@ -1461,7 +1461,7 @@ def test_0026_0027_workflow_and_negotiation_round_upgrade_rls_and_downgrade() ->
                 },
             )
 
-        app_url = engine.url.set(username="trust_app", password="trust_app_dev_password")
+        app_url = engine.url.set(username="trust_app", password="disposable-pw")
         app_engine = create_engine(app_url, future=True)
         try:
             with app_engine.begin() as c:
