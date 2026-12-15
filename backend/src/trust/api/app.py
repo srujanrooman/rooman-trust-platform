@@ -36,6 +36,7 @@ from trust.modules.forms.events import (
     vendor_subscription as forms_vendor_subscription,
 )
 from trust.modules.forms.router import router as forms_router
+from trust.modules.notifications.router import router as notifications_router
 from trust.modules.privacy_compliance.router import router as privacy_router
 from trust.modules.trust_ai.router import router as trust_ai_router
 from trust.modules.vault.router import router as vault_router
@@ -202,6 +203,7 @@ def create_app(
     app.include_router(forms_router)
     app.include_router(documents_router)
     app.include_router(workflow_router)
+    app.include_router(notifications_router)
     app.include_router(vault_router)
     app.include_router(trust_ai_router)
     app.include_router(privacy_router)
