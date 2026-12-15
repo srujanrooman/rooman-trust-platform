@@ -1368,6 +1368,7 @@ def test_0022_contract_negotiation_round_upgrade_rls_and_downgrade() -> None:
             assert rls.relrowsecurity is True and rls.relforcerowsecurity is True
 
         ta, tb = uuid.uuid4(), uuid.uuid4()
+        va, vb = uuid.uuid4(), uuid.uuid4()
         ca, cb = uuid.uuid4(), uuid.uuid4()
         ua, ub = uuid.uuid4(), uuid.uuid4()
         with engine.begin() as c:
@@ -1379,10 +1380,19 @@ def test_0022_contract_negotiation_round_upgrade_rls_and_downgrade() -> None:
             )
             c.execute(
                 text(
-                    "INSERT INTO contract (id, tenant_id, title, kind, status, owner_id, current_version) "
-                    "VALUES (:ca, :ta, 'C A', 'msa', 'draft', :ua, 1), (:cb, :tb, 'C B', 'msa', 'draft', :ub, 1)"
+                    "INSERT INTO contract (id, tenant_id, vendor_id, title, contract_type, owner_id, created_by) "
+                    "VALUES (:ca, :ta, :va, 'C A', 'msa', :ua, :ua), (:cb, :tb, :vb, 'C B', 'msa', :ub, :ub)"
                 ),
-                {"ca": ca, "ta": ta, "ua": ua, "cb": cb, "tb": tb, "ub": ub},
+                {
+                    "ca": ca,
+                    "ta": ta,
+                    "va": va,
+                    "ua": ua,
+                    "cb": cb,
+                    "tb": tb,
+                    "vb": vb,
+                    "ub": ub,
+                },
             )
 
         app_url = engine.url.set(username="trust_app", password="trust_app_dev_password")
