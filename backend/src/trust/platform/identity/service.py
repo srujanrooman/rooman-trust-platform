@@ -273,51 +273,18 @@ def refresh(ctx: PlatformContext, cookie: str, correlation_id: str) -> IssuedSes
         if sess is None or sess.revoked_at is not None:
             outcome = "invalid"
         elif sess.previous_refresh_hash == presented:
-            grace_active = (
-                sess.last_used_at is not None and (now - sess.last_used_at).total_seconds() <= 3
+            # An already-rotated secret was replayed: assume theft, kill the whole session.
+            sess.revoked_at = now
+            sess.revoked_reason = "refresh_reuse"
+            record_platform_event(
+                s,
+                actor_id=sess.user_id,
+                action="auth.refresh_reuse_detected",
+                outcome="failure",
+                correlation_id=correlation_id,
+                metadata={"session_id": str(sess.id)},
             )
-            if grace_active:
-                user = s.get(AppUser, sess.user_id)
-                tenant = s.get(Tenant, sess.tenant_id)
-                if (
-                    user is None
-                    or user.status != "active"
-                    or tenant is None
-                    or tenant.status != "active"
-                ):
-                    outcome = "inactive"
-                else:
-                    new = new_secret()
-                    sess.previous_refresh_hash = sess.refresh_hash
-                    sess.refresh_hash = sha256_hex(new)
-                    sess.last_used_at = now
-                    sess.idle_expires_at = min(
-                        now + timedelta(seconds=ctx.settings.refresh_idle_ttl_seconds),
-                        sess.absolute_expires_at,
-                    )
-                    record_platform_event(
-                        s,
-                        actor_id=sess.user_id,
-                        action="auth.refresh_grace_reissue",
-                        outcome="success",
-                        correlation_id=correlation_id,
-                        metadata={"session_id": str(sess.id)},
-                    )
-                    result = (sess.user_id, sess.tenant_id, new)
-                    outcome = "ok"
-            else:
-                # An already-rotated secret was replayed outside the reload grace window: revoke.
-                sess.revoked_at = now
-                sess.revoked_reason = "refresh_reuse"
-                record_platform_event(
-                    s,
-                    actor_id=sess.user_id,
-                    action="auth.refresh_reuse_detected",
-                    outcome="failure",
-                    correlation_id=correlation_id,
-                    metadata={"session_id": str(sess.id)},
-                )
-                outcome = "reuse"
+            outcome = "reuse"
         elif sess.refresh_hash != presented:
             outcome = "invalid"
         elif sess.idle_expires_at <= now or sess.absolute_expires_at <= now:
