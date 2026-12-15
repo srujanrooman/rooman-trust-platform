@@ -84,7 +84,7 @@ def list_workflow_tasks(
     return {"items": [TaskOut(**i) for i in items]}
 
 
-@router.get("/tasks/{task_id}")
+@router.get("/tasks/{task_id:uuid}")
 def get_workflow_task(
     task_id: uuid.UUID,
     request: Request,

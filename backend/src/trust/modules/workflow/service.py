@@ -13,6 +13,7 @@ from trust.modules.workflow.models import WorkflowTask
 from trust.platform.audit.service import record_tenant_event
 from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.context import PlatformContext
+from trust.platform.tenancy.models import Membership
 from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
 
@@ -44,6 +45,19 @@ def _audit(
 
 def _require_permission(p: Principal, perm: str) -> None:
     authorize(p, perm)
+
+
+def _require_active_assignee(s: Session, tenant_id: uuid.UUID, user_id: uuid.UUID) -> None:
+    membership = s.scalar(
+        select(Membership.id).where(
+            Membership.tenant_id == tenant_id,
+            Membership.user_id == user_id,
+            Membership.status == "active",
+            Membership.user_kind == "internal",
+        )
+    )
+    if membership is None:
+        raise NotFound("assignee not found")
 
 
 def _task_view(d: WorkflowTask) -> dict[str, Any]:
@@ -89,11 +103,7 @@ def create_task(
     # Validate assignee exists in same tenant
     if assignee_id is not None:
         with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-            from trust.platform.identity.models import AppUser
-
-            assignee = s.get(AppUser, assignee_id)
-            if assignee is None:
-                raise NotFound("assignee not found")
+            _require_active_assignee(s, p.tenant_id, assignee_id)
 
     now = _now()
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
@@ -171,11 +181,7 @@ def assign_task(
 
         # Validate assignee
         if assignee_id is not None:
-            from trust.platform.identity.models import AppUser
-
-            assignee = s.get(AppUser, assignee_id)
-            if assignee is None:
-                raise NotFound("assignee not found")
+            _require_active_assignee(s, p.tenant_id, assignee_id)
 
         previous_assignee = str(task.assignee_id) if task.assignee_id else None
         task.assignee_id = assignee_id
@@ -212,7 +218,7 @@ def complete_task(
             raise Conflict("task is already completed")
         if task.status == "rejected":
             raise Conflict("cannot complete a rejected task")
-        if task.assignee_id is not None and task.assignee_id != p.user_id:
+        if task.assignee_id != p.user_id:
             raise Forbidden("only the assigned user can complete this task")
 
         task.status = "completed"
@@ -245,7 +251,7 @@ def reject_task(
             raise Conflict("task is already completed")
         if task.status == "rejected":
             raise Conflict("task is already rejected")
-        if task.assignee_id is not None and task.assignee_id != p.user_id:
+        if task.assignee_id != p.user_id:
             raise Forbidden("only the assigned user can reject this task")
 
         task.status = "rejected"
