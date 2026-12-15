@@ -25,9 +25,9 @@ for p in (
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-from rooman_vault_cli.main import main as cli_main  # noqa: E402
-from rooman_vault_sdk import RoomanVaultClient  # noqa: E402
-from sync_controller import RoomanK8sSyncController  # noqa: E402
+from rooman_vault_cli.main import main as cli_main
+from rooman_vault_sdk import RoomanVaultClient
+from sync_controller import RoomanK8sSyncController
 
 pytestmark = pytest.mark.integration
 

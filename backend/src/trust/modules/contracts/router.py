@@ -1066,6 +1066,51 @@ def attest_contract_witness(
     )
 
 
+# --------------------------------------------------------------- Negotiation rounds
+
+
+@router.get("/contracts/{contract_id}/negotiation-rounds")
+def list_negotiation_rounds(
+    contract_id: uuid.UUID,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return {"items": enterprise.list_negotiation_rounds(get_ctx(request), p, contract_id)}
+
+
+@router.post("/contracts/{contract_id}/negotiation-rounds", status_code=201)
+def create_negotiation_round(
+    contract_id: uuid.UUID,
+    body: dict[str, Any],
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return enterprise.create_negotiation_round(
+        get_ctx(request),
+        p,
+        contract_id,
+        title=str(body.get("title", "")),
+    )
+
+
+@router.post("/contracts/{contract_id}/negotiation-rounds/{round_no}/close")
+def close_negotiation_round(
+    contract_id: uuid.UUID,
+    round_no: int,
+    request: Request,
+    body: dict[str, Any] | None = None,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    payload = body or {}
+    return enterprise.close_negotiation_round(
+        get_ctx(request),
+        p,
+        contract_id,
+        round_no,
+        summary=payload.get("summary"),
+    )
+
+
 _COLLAB_ROOMS: dict[str, list[tuple[WebSocket, str]]] = {}
 
 

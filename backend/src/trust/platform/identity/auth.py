@@ -23,6 +23,7 @@ from trust.platform.identity.models import AppUser, AuthSession
 from trust.platform.tenancy.models import Membership, Tenant
 from trust.shared.db import tenant_session
 from trust.shared.errors import Forbidden, SessionInvalid, Unauthenticated
+from trust.shared.rate_limiter import RateLimitExceeded
 
 
 def get_ctx(request: Request) -> PlatformContext:
@@ -113,7 +114,13 @@ def get_principal(request: Request) -> Principal:
     scheme, _, token = header.partition(" ")
     if scheme.lower() != "bearer" or not token.strip():
         raise Unauthenticated("bearer token required")
-    return authenticate_bearer_token(get_ctx(request), token, correlation_id_of(request))
+    principal = authenticate_bearer_token(get_ctx(request), token, correlation_id_of(request))
+    limiter = getattr(request.app.state, "rate_limiter", None)
+    if limiter is not None:
+        allowed, retry_after = limiter.check_sync(str(principal.tenant_id), str(principal.user_id))
+        if not allowed:
+            raise RateLimitExceeded("Rate limit exceeded", retry_after=retry_after)
+    return principal
 
 
 def require_permission(permission: str) -> Callable[..., Principal]:

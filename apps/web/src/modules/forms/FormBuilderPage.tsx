@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError } from '../../services/api'
+import { apiFetch, ApiError, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
 import {
   archiveForm,
@@ -1082,6 +1082,183 @@ export function FormBuilderPage() {
           ))}
         </div>
       </div>
+
+      {id && <FormOrdersSection formId={id} />}
     </section>
+  )
+}
+
+interface FormOrderItem {
+  id: string
+  status: string
+  currency: string
+  amount_minor: number
+  provider: string
+  receipt_number?: string | null
+  created_at?: string
+}
+
+function FormOrdersSection({ formId }: { formId: string }) {
+  const qc = useQueryClient()
+  const [itemName, setItemName] = useState('Standard Registration Fee')
+  const [unitPriceMinor, setUnitPriceMinor] = useState('50000')
+  const [currency, setCurrency] = useState('INR')
+  const [orderFeedback, setOrderFeedback] = useState<string | null>(null)
+
+  const ordersQ = useQuery({
+    queryKey: ['form-orders', formId],
+    queryFn: () => apiFetch<{ items: FormOrderItem[] }>(`/api/v1/forms/${formId}/orders`),
+  })
+
+  const createOrderMut = useMutation({
+    mutationFn: () =>
+      postJson<FormOrderItem>(`/api/v1/forms/${formId}/orders`, {
+        currency,
+        provider: 'mock_local',
+        line_items: [
+          {
+            sku: 'form-fee',
+            name: itemName.trim() || 'Form Fee',
+            quantity: 1,
+            unit_amount_minor: Math.max(100, Number(unitPriceMinor) || 50000),
+          },
+        ],
+      }),
+    onSuccess: (ord) => {
+      setOrderFeedback(`Created local sandbox order ${ord.id.slice(0, 8)} (${ord.status}).`)
+      void qc.invalidateQueries({ queryKey: ['form-orders', formId] })
+    },
+  })
+
+  const checkoutMut = useMutation({
+    mutationFn: (orderId: string) =>
+      postJson<FormOrderItem>(`/api/v1/form-orders/${orderId}/checkout`, { outcome: 'paid' }),
+    onSuccess: (ord) => {
+      setOrderFeedback(`Order ${ord.id.slice(0, 8)} checked out (${ord.status}).`)
+      void qc.invalidateQueries({ queryKey: ['form-orders', formId] })
+    },
+  })
+
+  const reconcileMut = useMutation({
+    mutationFn: (orderId: string) =>
+      postJson<FormOrderItem>(`/api/v1/form-orders/${orderId}/reconcile`, {}),
+    onSuccess: (ord) => {
+      setOrderFeedback(`Order ${ord.id.slice(0, 8)} reconciled (${ord.status}).`)
+      void qc.invalidateQueries({ queryKey: ['form-orders', formId] })
+    },
+  })
+
+  const orders = ordersQ.data?.items ?? []
+
+  return (
+    <div className="rounded border bg-white p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-medium">Payments &amp; Orders (Local Sandbox)</h2>
+          <p className="text-xs text-slate-500">
+            Uses internal <code>mock_local</code> adapter in development/test; blocked in
+            production.
+          </p>
+        </div>
+      </div>
+
+      {orderFeedback && (
+        <p
+          role="status"
+          className="rounded border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-900"
+        >
+          {orderFeedback}
+        </p>
+      )}
+      {(createOrderMut.isError || checkoutMut.isError || reconcileMut.isError) && (
+        <p
+          role="alert"
+          className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-800"
+        >
+          {errText(createOrderMut.error ?? checkoutMut.error ?? reconcileMut.error)}
+        </p>
+      )}
+
+      <div className="grid gap-2 sm:grid-cols-4 items-end">
+        <label className="text-xs">
+          Line item
+          <input
+            className="mt-1 w-full rounded border px-2 py-1 text-sm"
+            value={itemName}
+            onChange={(e) => setItemName(e.target.value)}
+          />
+        </label>
+        <label className="text-xs">
+          Amount (minor units)
+          <input
+            type="number"
+            min={100}
+            className="mt-1 w-full rounded border px-2 py-1 text-sm"
+            value={unitPriceMinor}
+            onChange={(e) => setUnitPriceMinor(e.target.value)}
+          />
+        </label>
+        <label className="text-xs">
+          Currency
+          <select
+            className="mt-1 w-full rounded border px-2 py-1 text-sm"
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
+          >
+            <option value="INR">INR</option>
+            <option value="USD">USD</option>
+            <option value="EUR">EUR</option>
+          </select>
+        </label>
+        <button
+          type="button"
+          onClick={() => createOrderMut.mutate()}
+          disabled={createOrderMut.isPending}
+          className="rounded bg-[#1A1C1E] px-3 py-1.5 text-xs font-medium text-white hover:bg-black/80"
+        >
+          {createOrderMut.isPending ? 'Creating…' : 'Create Test Order'}
+        </button>
+      </div>
+
+      {orders.length === 0 ? (
+        <p className="text-xs text-slate-500">No orders recorded for this form yet.</p>
+      ) : (
+        <div className="space-y-2 text-xs">
+          {orders.map((o) => (
+            <div
+              key={o.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded border p-2"
+            >
+              <div>
+                <span className="font-mono">{o.id.slice(0, 8)}</span> ·{' '}
+                <span className="font-medium">
+                  {(o.amount_minor / 100).toFixed(2)} {o.currency}
+                </span>{' '}
+                · <span className="uppercase">{o.status}</span> · provider:{' '}
+                <code>{o.provider}</code>
+              </div>
+              <div className="flex gap-2">
+                {['created', 'pending'].includes(o.status) && (
+                  <button
+                    type="button"
+                    onClick={() => checkoutMut.mutate(o.id)}
+                    className="rounded border px-2 py-1 hover:bg-slate-50"
+                  >
+                    Simulate Paid
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => reconcileMut.mutate(o.id)}
+                  className="rounded border px-2 py-1 hover:bg-slate-50"
+                >
+                  Reconcile
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

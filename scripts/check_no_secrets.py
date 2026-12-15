@@ -26,8 +26,8 @@ ALLOW_FILES = {SELF, "tests/unit/test_logging_redaction.py"}
 
 
 def tracked_files(root: Path) -> list[str]:
-    out = subprocess.run(  # noqa: S603
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],  # noqa: S607
+    out = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
         cwd=root,
         capture_output=True,
         text=True,

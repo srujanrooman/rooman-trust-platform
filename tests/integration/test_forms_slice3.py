@@ -17,7 +17,13 @@ from trust.modules.forms.quizzes import strip_quiz_secrets
 from trust.platform.authorization.policy import Principal
 from trust.platform.integrations import service as int_svc
 from trust.shared.db import tenant_session
-from trust.shared.errors import Conflict, Forbidden, NotFound, Unauthenticated, ValidationFailed
+from trust.shared.errors import (
+    Conflict,
+    Forbidden,
+    NotFound,
+    Unauthenticated,
+    ValidationFailed,
+)
 
 
 def _principal(tenant_id: uuid.UUID, user_id: uuid.UUID, perms: set[str]) -> Principal:

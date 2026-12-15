@@ -8,6 +8,8 @@ import {
   RegisterPage,
   ResetPasswordPage,
 } from '../modules/identity/pages'
+import { AuditPage } from '../modules/audit/AuditPage'
+import { SettingsPage } from '../modules/settings/SettingsPage'
 import {
   ContractDetailPage,
   ContractsPage,
@@ -90,6 +92,8 @@ export const routes: RouteObject[] = [
       { path: 'compliance/holds', element: <LegalHoldsPage /> },
       { path: 'compliance/retention', element: <RetentionPage /> },
       { path: 'compliance/inventory', element: <InventoryPage /> },
+      { path: 'audit', element: <AuditPage /> },
+      { path: 'settings', element: <SettingsPage /> },
       ...NAV_ITEMS.filter(
         (n) =>
           ![
@@ -101,6 +105,8 @@ export const routes: RouteObject[] = [
             '/vault',
             '/ai-review',
             '/compliance',
+            '/audit',
+            '/settings',
           ].includes(n.to),
       ).map((n) => ({
         path: n.to.slice(1),

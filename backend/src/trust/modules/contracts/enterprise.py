@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from trust.modules.contracts._common import (
@@ -43,6 +43,7 @@ from trust.modules.contracts.models import (
     ContractClause,
     ContractCollaborator,
     ContractComment,
+    ContractNegotiationRound,
     ContractNotification,
     ContractNotificationPreference,
     ContractObligation,
@@ -1705,3 +1706,119 @@ def purge_expired_contracts(
         "skipped_legal_hold": skipped_legal_hold,
         "purged": purged,
     }
+
+
+# --------------------------------------------------------------- Negotiation Rounds
+
+
+def _negotiation_round_view(r: ContractNegotiationRound) -> dict[str, Any]:
+    return {
+        "id": str(r.id),
+        "contract_id": str(r.contract_id),
+        "round_no": r.round_no,
+        "title": r.title,
+        "status": r.status,
+        "initiated_by": str(r.initiated_by),
+        "initiated_by_label": r.initiated_by_label,
+        "summary": r.summary,
+        "closed_at": r.closed_at.isoformat() if r.closed_at else None,
+        "closed_by": str(r.closed_by) if r.closed_by else None,
+        "created_at": r.created_at.isoformat(),
+        "updated_at": r.updated_at.isoformat(),
+    }
+
+
+def list_negotiation_rounds(
+    ctx: PlatformContext, p: Principal, contract_id: uuid.UUID
+) -> list[dict[str, Any]]:
+    check_perm(ctx, p, "contract.read")
+    if is_external(p):
+        raise Forbidden("not available to vendor accounts")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        scope_contract(s, p, contract_id)
+        rows = s.execute(
+            select(ContractNegotiationRound)
+            .where(ContractNegotiationRound.contract_id == contract_id)
+            .order_by(ContractNegotiationRound.round_no)
+        ).scalars()
+        return [_negotiation_round_view(r) for r in rows]
+
+
+def create_negotiation_round(
+    ctx: PlatformContext,
+    p: Principal,
+    contract_id: uuid.UUID,
+    *,
+    title: str,
+) -> dict[str, Any]:
+    check_perm(ctx, p, "contract.edit")
+    if is_external(p):
+        raise Forbidden("external users cannot create negotiation rounds")
+    if not title.strip():
+        raise ValidationFailed("title is required")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        c = scope_contract(s, p, contract_id)
+        max_round = s.execute(
+            select(func.coalesce(func.max(ContractNegotiationRound.round_no), 0)).where(
+                ContractNegotiationRound.contract_id == c.id
+            )
+        ).scalar_one()
+        nr = ContractNegotiationRound(
+            tenant_id=p.tenant_id,
+            contract_id=c.id,
+            round_no=int(max_round) + 1,
+            title=title.strip()[:200],
+            status="open",
+            initiated_by=p.user_id,
+            initiated_by_label=str(p.user_id),
+        )
+        s.add(nr)
+        s.flush()
+        audit_event(
+            s,
+            p,
+            "contract.negotiation_round_created",
+            "contract_negotiation_round",
+            nr.id,
+            {"round_no": nr.round_no},
+        )
+        return _negotiation_round_view(nr)
+
+
+def close_negotiation_round(
+    ctx: PlatformContext,
+    p: Principal,
+    contract_id: uuid.UUID,
+    round_no: int,
+    *,
+    summary: str | None = None,
+) -> dict[str, Any]:
+    check_perm(ctx, p, "contract.edit")
+    if is_external(p):
+        raise Forbidden("external users cannot close negotiation rounds")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        c = scope_contract(s, p, contract_id)
+        nr = s.execute(
+            select(ContractNegotiationRound).where(
+                ContractNegotiationRound.contract_id == c.id,
+                ContractNegotiationRound.round_no == round_no,
+            )
+        ).scalar_one_or_none()
+        if nr is None:
+            raise NotFound("negotiation round not found")
+        if nr.status != "open":
+            raise Conflict("negotiation round is already closed")
+        nr.status = "closed"
+        nr.summary = summary.strip()[:2000] if summary else None
+        nr.closed_at = now_utc()
+        nr.closed_by = p.user_id
+        s.flush()
+        audit_event(
+            s,
+            p,
+            "contract.negotiation_round_closed",
+            "contract_negotiation_round",
+            nr.id,
+            {"round_no": nr.round_no},
+        )
+        return _negotiation_round_view(nr)

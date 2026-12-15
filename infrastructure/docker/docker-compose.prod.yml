@@ -1,8 +1,14 @@
 # Production Docker Compose configuration.
 # Run behind a TLS-terminating reverse proxy/load balancer:
-#   docker compose -f docker-compose.yml -f infrastructure/docker/docker-compose.prod.yml up -d --build
+#   docker compose --profile cache -f docker-compose.yml -f infrastructure/docker/docker-compose.prod.yml up -d --build
 #
-# All secrets MUST be injected via a secret manager or non-tracked production env file.
+# All secrets MUST be injected via a secret manager or root-owned 0600 env file (see production.env.example).
+
+x-prod-logging: &prod-logging
+  driver: json-file
+  options:
+    max-size: "50m"
+    max-file: "10"
 
 x-prod-backend-env: &prod-backend-env
   TRUST_ENV: production
@@ -13,45 +19,122 @@ x-prod-backend-env: &prod-backend-env
   TRUST_DATABASE_URL: postgresql+psycopg://trust_app:${TRUST_APP_PASSWORD}@postgres:5432/${POSTGRES_DB}
   TRUST_MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
   TRUST_RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
+  TRUST_REDIS_URL: ${TRUST_REDIS_URL:-redis://:${REDIS_PASSWORD}@redis:6379/0}
   TRUST_S3_ENDPOINT_URL: ${TRUST_S3_ENDPOINT_URL:-http://minio:9000}
-  TRUST_S3_ACCESS_KEY: ${MINIO_ROOT_USER}
-  TRUST_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+  TRUST_S3_ACCESS_KEY: ${TRUST_S3_ACCESS_KEY}
+  TRUST_S3_SECRET_KEY: ${TRUST_S3_SECRET_KEY}
+  TRUST_S3_BUCKET_QUARANTINE: ${TRUST_S3_BUCKET_QUARANTINE:-trust-quarantine}
+  TRUST_S3_BUCKET_RELEASED: ${TRUST_S3_BUCKET_RELEASED:-trust-released}
   TRUST_JWT_PRIVATE_KEY_PEM: ${TRUST_JWT_PRIVATE_KEY_PEM}
+  TRUST_VAULT_KMS_PROVIDER: ${TRUST_VAULT_KMS_PROVIDER:-hashicorp_transit}
   TRUST_VAULT_KMS_KEY_ID: ${TRUST_VAULT_KMS_KEY_ID}
+  TRUST_VAULT_TRANSIT_ADDR: ${TRUST_VAULT_TRANSIT_ADDR}
+  TRUST_VAULT_TRANSIT_TOKEN: ${TRUST_VAULT_TRANSIT_TOKEN}
+  TRUST_VAULT_TRANSIT_MOUNT: ${TRUST_VAULT_TRANSIT_MOUNT:-transit}
+  TRUST_VAULT_TRANSIT_CA_CERT: ${TRUST_VAULT_TRANSIT_CA_CERT:-}
   TRUST_HASH_PEPPER: ${TRUST_HASH_PEPPER}
+  TRUST_SIGNATURE_PROVIDER: ${TRUST_SIGNATURE_PROVIDER:-rooman_sign}
   TRUST_SIGNATURE_WEBHOOK_SECRET: ${TRUST_SIGNATURE_WEBHOOK_SECRET}
   TRUST_REQUIRE_EMAIL_VERIFICATION: "true"
   TRUST_COOKIE_SECURE: "true"
-  TRUST_MAILER_BACKEND: log
+  TRUST_MAILER_BACKEND: smtp
+  TRUST_SMTP_HOST: ${TRUST_SMTP_HOST}
+  TRUST_SMTP_PORT: ${TRUST_SMTP_PORT:-587}
+  TRUST_SMTP_USERNAME: ${TRUST_SMTP_USERNAME:-}
+  TRUST_SMTP_PASSWORD: ${TRUST_SMTP_PASSWORD:-}
+  TRUST_SMTP_FROM_ADDRESS: ${TRUST_SMTP_FROM_ADDRESS:-no-reply@trust.rooman.com}
+  TRUST_SMTP_USE_TLS: ${TRUST_SMTP_USE_TLS:-true}
+  TRUST_AI_ALLOW_CLOUD_PROVIDERS: ${TRUST_AI_ALLOW_CLOUD_PROVIDERS:-false}
+  TRUST_AI_PRIVATE_PROVIDER: ${TRUST_AI_PRIVATE_PROVIDER:-ollama}
+  TRUST_AI_OLLAMA_BASE_URL: ${TRUST_AI_OLLAMA_BASE_URL:-}
+  TRUST_AI_OLLAMA_MODEL: ${TRUST_AI_OLLAMA_MODEL:-llama3.2:3b}
+  TRUST_AI_OLLAMA_NUM_CTX: ${TRUST_AI_OLLAMA_NUM_CTX:-4096}
 
 services:
   postgres:
     ports: !reset []
     restart: unless-stopped
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4G
 
   rabbitmq:
     ports: !reset []
     restart: unless-stopped
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
 
   minio:
     ports: !reset []
     restart: unless-stopped
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2G
+
+  redis:
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--requirepass", "${REDIS_PASSWORD}"]
+    ports: !reset []
+    restart: unless-stopped
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
 
   migrate:
     environment: *prod-backend-env
+    logging: *prod-logging
 
   minio-init:
     environment: *prod-backend-env
+    logging: *prod-logging
 
   api:
+    command:
+      [
+        "uvicorn",
+        "trust.api.app:create_app",
+        "--factory",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--workers",
+        "4",
+        "--proxy-headers",
+        "--forwarded-allow-ips=${TRUST_FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12,10.0.0.0/8}",
+      ]
     environment: *prod-backend-env
     volumes: !reset []
     ports: !reset []
     restart: unless-stopped
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
 
   worker:
     environment: *prod-backend-env
     restart: unless-stopped
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1G
 
   web:
     build:
@@ -59,5 +142,11 @@ services:
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
     volumes:
       - ./infrastructure/docker/nginx.prod.conf:/etc/nginx/conf.d/default.conf:ro
-    ports: ["8080:8080"]
+    ports: ["127.0.0.1:8080:8080"]
     restart: unless-stopped
+    logging: *prod-logging
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M

@@ -8,12 +8,12 @@ import signal
 import sys
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import FrameType
 
 import pika
 from pika.adapters.blocking_connection import BlockingChannel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 
 from trust.modules.contracts.events import CONSUMER_NAME as CONTRACTS_CONSUMER
@@ -29,6 +29,7 @@ from trust.shared.db import get_engine, tenant_session, unscoped_session
 from trust.shared.logging import configure_logging
 from trust.shared.outbox import EventEnvelope, OutboxEvent, consume_idempotent
 from trust.shared.settings import get_settings
+from trust.workers.metrics import WorkerMetrics, start_metrics_server
 
 log = logging.getLogger("trust.worker")
 
@@ -203,9 +204,48 @@ def roundtrip_check() -> bool:
         conn.close()
 
 
+def collect_queue_metrics(engine: Engine, ch: BlockingChannel, metrics: WorkerMetrics) -> None:
+    """Collect RabbitMQ queue depths and unpublished/stuck outbox counts."""
+    depths: dict[str, int] = {}
+    for q in (QUEUE, DLQ, CONTRACTS_QUEUE, CONTRACTS_DLQ, FORMS_QUEUE, FORMS_DLQ):
+        try:
+            res = ch.queue_declare(q, durable=True, passive=True)
+            depths[q] = int(res.method.message_count or 0)
+        except Exception:  # noqa: BLE001 - metrics must never crash worker
+            depths[q] = -1
+    metrics.set_queue_depths(depths, rabbitmq_up=ch.is_open)
+
+    pending = 0
+    stuck = 0
+    cutoff = datetime.now(UTC) - timedelta(minutes=5)
+    with unscoped_session(engine) as s:
+        tenant_ids = list(s.execute(select(Tenant.id).where(Tenant.status == "active")).scalars())
+    for tid in tenant_ids:
+        with tenant_session(tid, engine) as s:
+            pending += int(
+                s.execute(
+                    select(func.count())
+                    .select_from(OutboxEvent)
+                    .where(OutboxEvent.published_at.is_(None))
+                ).scalar()
+                or 0
+            )
+            stuck += int(
+                s.execute(
+                    select(func.count())
+                    .select_from(OutboxEvent)
+                    .where(OutboxEvent.published_at.is_(None), OutboxEvent.created_at < cutoff)
+                ).scalar()
+                or 0
+            )
+    metrics.set_outbox_stats(pending=pending, stuck=stuck)
+
+
 def run() -> None:
     configure_logging()
     engine = get_engine()
+    metrics = WorkerMetrics()
+    metrics_server = start_metrics_server(metrics)
     conn = connect()
     ch = conn.channel()
     declare_topology(ch)
@@ -216,28 +256,36 @@ def run() -> None:
     def on_bootstrap(
         channel: BlockingChannel, method: pika.spec.Basic.Deliver, _p: object, body: bytes
     ) -> None:
+        t0 = time.perf_counter()
         log.info("bootstrap message", extra={"ctx": {"bytes": len(body)}})
         channel.basic_ack(method.delivery_tag or 0)
+        metrics.record_job(QUEUE, success=True, duration_s=time.perf_counter() - t0)
 
     def on_contracts(
         channel: BlockingChannel, method: pika.spec.Basic.Deliver, _p: object, body: bytes
     ) -> None:
+        t0 = time.perf_counter()
         try:
             process_contracts_delivery(engine, body)
             channel.basic_ack(method.delivery_tag or 0)
+            metrics.record_job(CONTRACTS_QUEUE, success=True, duration_s=time.perf_counter() - t0)
         except Exception:
             log.exception("contracts consumer error")
             channel.basic_nack(method.delivery_tag or 0, requeue=False)
+            metrics.record_job(CONTRACTS_QUEUE, success=False, duration_s=time.perf_counter() - t0)
 
     def on_forms(
         channel: BlockingChannel, method: pika.spec.Basic.Deliver, _p: object, body: bytes
     ) -> None:
+        t0 = time.perf_counter()
         try:
             process_forms_delivery(engine, body)
             channel.basic_ack(method.delivery_tag or 0)
+            metrics.record_job(FORMS_QUEUE, success=True, duration_s=time.perf_counter() - t0)
         except Exception:
             log.exception("forms consumer error")
             channel.basic_nack(method.delivery_tag or 0, requeue=False)
+            metrics.record_job(FORMS_QUEUE, success=False, duration_s=time.perf_counter() - t0)
 
     def stop(_signum: int, _frame: FrameType | None) -> None:
         nonlocal running
@@ -259,15 +307,26 @@ def run() -> None:
             if now_mono - last_sweep >= 60.0:
                 last_sweep = now_mono
                 try:
+                    collect_queue_metrics(engine, ch, metrics)
+                except Exception:  # noqa: BLE001 - metrics errors must not crash worker loop
+                    log.exception("queue metrics collection error")
+                try:
                     run_periodic_contract_sweeps(engine)
                 except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
                     log.exception("periodic contract sweep error")
                 try:
-                    run_periodic_security_sweeps(engine)
+                    sec_res = run_periodic_security_sweeps(engine)
+                    if sec_res.get("alerts_retried"):
+                        for _ in range(sec_res["alerts_retried"]):
+                            metrics.record_job(
+                                "security.alerts", success=True, duration_s=0.0, retried=True
+                            )
                 except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
                     log.exception("periodic security sweep error")
             conn.process_data_events(time_limit=1.0)
     finally:
+        metrics.up = 0
+        metrics_server.shutdown()
         conn.close()
 
 

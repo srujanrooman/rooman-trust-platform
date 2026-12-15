@@ -1,13 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { ApiError } from '../../services/api'
+import { apiFetch, ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
 import { LazyGovernanceScene, RevealSection } from '../../shared/motion'
-import { Alert, Badge, Card, IconAi, ProgressGauge, StatCard } from '../../shared/theme'
-import { cancelAiJob, getAiUsage, listAiJobs } from './api'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  IconAi,
+  ProgressGauge,
+  Select,
+  StatCard,
+} from '../../shared/theme'
+import { cancelAiJob, createAiJob, getAiUsage, listAiJobs } from './api'
 import { TrustAiLayout } from './TrustAiLayout'
-import { getTaskLabel, type AiJobStatus } from './types'
+import {
+  AI_TASK_REGISTRY,
+  getTaskLabel,
+  type AiDataClassification,
+  type AiJobStatus,
+} from './types'
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Request failed')
 
@@ -32,6 +46,62 @@ export function AiOverviewPage() {
 
   const [statusFilter, setStatusFilter] = useState<'' | AiJobStatus>('')
   const [feedback, setFeedback] = useState<string | null>(null)
+  const [showCreateJob, setShowCreateJob] = useState(false)
+  const taskEntries = Object.values(AI_TASK_REGISTRY)
+  const [taskKey, setTaskKey] = useState(taskEntries[0]?.task_key ?? 'vendor_risk_summary')
+  const [subjectId, setSubjectId] = useState('')
+  const [classification, setClassification] = useState<AiDataClassification>('internal')
+  const selectedTask = AI_TASK_REGISTRY[taskKey] ?? taskEntries[0]
+
+  const subjectsQuery = useQuery({
+    queryKey: ['ai-subjects', selectedTask?.subject_module],
+    queryFn: async () => {
+      const mod = selectedTask?.subject_module
+      if (mod === 'vendors') {
+        const res = await apiFetch<{ items: { id: string; legal_name: string }[] }>(
+          '/api/v1/vendors',
+        )
+        return res.items.map((v) => ({ id: v.id, label: v.legal_name }))
+      }
+      if (mod === 'contracts') {
+        const res = await apiFetch<{ items: { id: string; title: string }[] }>('/api/v1/contracts')
+        return res.items.map((c) => ({ id: c.id, label: c.title }))
+      }
+      if (mod === 'forms') {
+        const res = await apiFetch<{ items: { id: string; title: string }[] }>('/api/v1/forms')
+        return res.items.map((f) => ({ id: f.id, label: f.title }))
+      }
+      return []
+    },
+    enabled: canCreateJobs && Boolean(selectedTask),
+  })
+
+  const createJobMut = useMutation({
+    mutationFn: () => {
+      if (!selectedTask) throw new Error('Select a task')
+      return createAiJob(
+        {
+          task_key: taskKey,
+          subject_module: selectedTask.subject_module,
+          subject_id: subjectId,
+          data_classification: classification,
+        },
+        crypto.randomUUID(),
+      )
+    },
+    onSuccess: (job) => {
+      setFeedback(`AI job ${job.id.slice(0, 8)} queued (${getTaskLabel(job.task_key)}).`)
+      void qc.invalidateQueries({ queryKey: ['ai-jobs'] })
+      void qc.invalidateQueries({ queryKey: ['ai-usage'] })
+    },
+  })
+
+  const onCreateJob = (e: FormEvent) => {
+    e.preventDefault()
+    if (!subjectId) return
+    setFeedback(null)
+    createJobMut.mutate()
+  }
 
   const usageQuery = useQuery({
     queryKey: ['ai-usage'],
@@ -144,6 +214,74 @@ export function AiOverviewPage() {
             >
               {errText(cancelMut.error)}
             </p>
+          )}
+
+          {canCreateJobs && (
+            <Card className="p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-base font-semibold text-[var(--color-ink)]">
+                  Submit AI Analysis Job
+                </h3>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowCreateJob((v) => !v)}
+                >
+                  {showCreateJob ? 'Close' : 'New AI Job'}
+                </Button>
+              </div>
+              {showCreateJob && (
+                <>
+                  {createJobMut.isError && (
+                    <Alert tone="danger" className="mt-3">
+                      {errText(createJobMut.error)}
+                    </Alert>
+                  )}
+                  <form onSubmit={onCreateJob} className="mt-3 grid gap-3 sm:grid-cols-4 items-end">
+                    <Select
+                      label="Analysis Task"
+                      value={taskKey}
+                      onChange={(e) => {
+                        setTaskKey(e.target.value)
+                        setSubjectId('')
+                      }}
+                    >
+                      {taskEntries.map((t) => (
+                        <option key={t.task_key} value={t.task_key}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </Select>
+                    <Select
+                      label="Target Record"
+                      value={subjectId}
+                      onChange={(e) => setSubjectId(e.target.value)}
+                    >
+                      <option value="">Select record…</option>
+                      {(subjectsQuery.data ?? []).map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </Select>
+                    <Select
+                      label="Classification"
+                      value={classification}
+                      onChange={(e) => setClassification(e.target.value as AiDataClassification)}
+                    >
+                      <option value="public">public</option>
+                      <option value="internal">internal</option>
+                      <option value="confidential">confidential</option>
+                      <option value="restricted">restricted</option>
+                    </Select>
+                    <Button type="submit" disabled={!subjectId || createJobMut.isPending}>
+                      {createJobMut.isPending ? 'Submitting…' : 'Run AI Job'}
+                    </Button>
+                  </form>
+                </>
+              )}
+            </Card>
           )}
 
           <Card className="p-6" aria-live="polite">

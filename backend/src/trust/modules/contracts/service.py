@@ -650,8 +650,6 @@ def compare_versions(
     to_version: int,
 ) -> dict[str, Any]:
     check_perm(ctx, p, "contract.read")
-    if is_external(p):
-        raise Forbidden("not available to vendor accounts")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         scope_contract(s, p, contract_id)
         v1 = s.execute(
