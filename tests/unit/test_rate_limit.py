@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+
 from trust.shared.errors import RateLimited
 from trust.shared.rate_limit import (
     RateLimitExceeded,
@@ -155,7 +156,10 @@ def test_enforce_api_key_rate_limit_rejects_over_limit(fake_redis: FakeRedis) ->
     settings = FakeSettings(rate_limit_enabled=True, redis_url="redis://localhost:6379/0")
     limiter = RedisRateLimiter(fake_redis, limit=2, window_seconds=60)
 
-    with patch("trust.shared.rate_limit.get_rate_limiter", return_value=limiter), pytest.raises(RateLimited) as exc_info:
+    with (
+        patch("trust.shared.rate_limit.get_rate_limiter", return_value=limiter),
+        pytest.raises(RateLimited) as exc_info,
+    ):
         enforce_api_key_rate_limit(settings, "tenant-1", "key-1")
         enforce_api_key_rate_limit(settings, "tenant-1", "key-1")
         enforce_api_key_rate_limit(settings, "tenant-1", "key-1")
@@ -166,7 +170,10 @@ def test_enforce_api_key_rate_limit_rejects_over_limit(fake_redis: FakeRedis) ->
 def test_enforce_api_key_rate_limit_redis_down_fail_closed() -> None:
     settings = FakeSettings(rate_limit_enabled=True, redis_url="redis://localhost:6379/0")
 
-    with patch("trust.shared.rate_limit.get_rate_limiter", return_value=FailingLimiter()), pytest.raises(RateLimitExceeded):
+    with (
+        patch("trust.shared.rate_limit.get_rate_limiter", return_value=FailingLimiter()),
+        pytest.raises(RateLimitExceeded),
+    ):
         enforce_api_key_rate_limit(settings, "tenant-1", "key-1")
 
 

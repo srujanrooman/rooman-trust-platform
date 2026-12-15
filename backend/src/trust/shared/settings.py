@@ -152,9 +152,13 @@ class Settings(BaseSettings):
             raise ValueError("TRUST_SMTP_HOST is required when TRUST_MAILER_BACKEND=smtp")
         if self.env == "production":
             if self.malware_scanner != "clamav" or not self.clamav_host:
-                raise ValueError("production requires TRUST_MALWARE_SCANNER=clamav and TRUST_CLAMAV_HOST")
+                raise ValueError(
+                    "production requires TRUST_MALWARE_SCANNER=clamav and TRUST_CLAMAV_HOST"
+                )
             if "*" in self.allowed_host_list:
-                raise ValueError("production requires explicit TRUST_ALLOWED_HOSTS (wildcard '*' is forbidden)")
+                raise ValueError(
+                    "production requires explicit TRUST_ALLOWED_HOSTS (wildcard '*' is forbidden)"
+                )
             if self.vault_kms_provider != "hashicorp_transit":
                 raise ValueError("production requires TRUST_VAULT_KMS_PROVIDER=hashicorp_transit")
             if not self.vault_kms_key_id:

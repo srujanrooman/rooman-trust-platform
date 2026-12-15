@@ -1,6 +1,7 @@
 /** Tenant settings page. */
 
-import { useMutation, useQuery, useQueryClient, useState } from 'react'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiFetch, ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
 import { Alert, Badge, Button, Card, Input, StatCard } from '../../shared/theme'
@@ -118,10 +119,7 @@ export function SettingsPage() {
       <Card padded>
         <h2 className="text-sm font-semibold text-[var(--color-ink)]">Tenant Settings</h2>
         <p className="text-xs text-[var(--color-ink-muted)]">
-          Configure tenant-level behavior. Requires {@link
-            to="/admin"
-            className="text-[#2563eb] hover:underline"
-          }>platform admin</link> privileges.
+          Configure tenant-level behavior. Requires tenant administrator privileges.
         </p>
       </Card>
 
@@ -132,7 +130,9 @@ export function SettingsPage() {
       )}
 
       <Card padded>
-        <h3 className="text-xs font-semibold text-[var(--color-ink-muted)] mb-4">Approval &amp; Workflow</h3>
+        <h3 className="text-xs font-semibold text-[var(--color-ink-muted)] mb-4">
+          Approval &amp; Workflow
+        </h3>
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div>
@@ -213,13 +213,9 @@ export function SettingsPage() {
         </div>
       </Card>
 
-      {saving && (
-        <Alert tone="info">Saving settings…</Alert>
-      )}
+      {saving && <Alert tone="info">Saving settings…</Alert>}
 
-      {feedback && !saving && (
-        <Alert tone={feedbackTone}>{feedback}</Alert>
-      )}
+      {feedback && !saving && <Alert tone={feedbackTone}>{feedback}</Alert>}
     </div>
   )
 }

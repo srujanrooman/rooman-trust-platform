@@ -18,7 +18,9 @@ export interface AuditListParams {
   action?: string
 }
 
-export async function listAuditEvents(params: AuditListParams = {}): Promise<{ items: AuditEvent[] }> {
+export async function listAuditEvents(
+  params: AuditListParams = {},
+): Promise<{ items: AuditEvent[] }> {
   const qs = new URLSearchParams()
   if (params.limit !== undefined) qs.set('limit', String(params.limit))
   if (params.action) qs.set('action', params.action)
@@ -27,7 +29,15 @@ export async function listAuditEvents(params: AuditListParams = {}): Promise<{ i
 }
 
 export function exportAuditEventsToCsv(events: AuditEvent[], filename = 'audit-events.csv'): void {
-  const headers = ['id', 'occurred_at', 'actor_id', 'action', 'resource_kind', 'resource_id', 'outcome']
+  const headers = [
+    'id',
+    'occurred_at',
+    'actor_id',
+    'action',
+    'resource_kind',
+    'resource_id',
+    'outcome',
+  ]
   const rows = events.map((e) => [
     e.id,
     e.occurred_at,
@@ -51,7 +61,10 @@ export function exportAuditEventsToCsv(events: AuditEvent[], filename = 'audit-e
   URL.revokeObjectURL(url)
 }
 
-export function exportAuditEventsToJson(events: AuditEvent[], filename = 'audit-events.json'): void {
+export function exportAuditEventsToJson(
+  events: AuditEvent[],
+  filename = 'audit-events.json',
+): void {
   const json = JSON.stringify(events, null, 2)
   const blob = new Blob([json], { type: 'application/json;charset=utf-8;' })
   const url = URL.createObjectURL(blob)

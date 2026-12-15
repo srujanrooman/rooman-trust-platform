@@ -108,6 +108,7 @@ class RedisRateLimiter:
             return RateLimitResult(allowed=False, retry_after=retry_after)
         return RateLimitResult(allowed=True)
 
+
 # Module-level cache: settings id -> RedisRateLimiter | None
 _limiters: dict[int, RedisRateLimiter | None] = {}
 

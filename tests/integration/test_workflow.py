@@ -6,7 +6,6 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-
 from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration

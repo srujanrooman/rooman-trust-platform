@@ -4,8 +4,24 @@ import { useQuery, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch, ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
-import { Alert, Badge, Button, Card, IconAudit, StatCard, Table, Td, Th, TableContainer } from '../../shared/theme'
-import { exportAuditEventsToCsv, exportAuditEventsToJson, listAuditEvents, type AuditEvent } from './api'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  IconAudit,
+  StatCard,
+  Table,
+  Td,
+  Th,
+  TableContainer,
+} from '../../shared/theme'
+import {
+  exportAuditEventsToCsv,
+  exportAuditEventsToJson,
+  listAuditEvents,
+  type AuditEvent,
+} from './api'
 
 const PAGE_LIMIT = 50
 
@@ -21,8 +37,7 @@ export function AuditPage() {
 
   const query = useQuery({
     queryKey: ['audit-events', { actionFilter, offset }],
-    queryFn: () =>
-      listAuditEvents({ limit: PAGE_LIMIT, action: actionFilter || undefined }),
+    queryFn: () => listAuditEvents({ limit: PAGE_LIMIT, action: actionFilter || undefined }),
     enabled: canRead,
   })
 
@@ -123,12 +138,7 @@ export function AuditPage() {
             onChange={(e) => setActionFilter(e.target.value)}
             className="border border-[var(--color-border)] rounded-[var(--radius-field)] px-3 py-1.5 text-sm text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[#2D7A3E]"
           />
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => setOffset(0)}
-            disabled={isLoading}
-          >
+          <Button variant="secondary" size="sm" onClick={() => setOffset(0)} disabled={isLoading}>
             Refresh
           </Button>
         </div>
@@ -153,11 +163,7 @@ export function AuditPage() {
                   <Td className="text-xs">{e.resource_id ?? '—'}</Td>
                   <Td className="text-xs">{e.actor_id ?? '—'}</Td>
                   <Td>
-                    <Badge
-                      tone={e.outcome === 'success' ? 'success' : 'danger'}
-                    >
-                      {e.outcome}
-                    </Badge>
+                    <Badge tone={e.outcome === 'success' ? 'success' : 'danger'}>{e.outcome}</Badge>
                   </Td>
                 </tr>
               ))}

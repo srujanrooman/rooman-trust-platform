@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test'
 
-test('live Document Library upload, search, versions, trash, restore, and extraction retry', async ({ page }) => {
+test('live Document Library upload, search, versions, trash, restore, and extraction retry', async ({
+  page,
+}) => {
   test.setTimeout(120_000)
   const stamp = Date.now()
   const email = `document-e2e-${stamp}@example.com`
@@ -23,7 +25,9 @@ test('live Document Library upload, search, versions, trash, restore, and extrac
   await expect(page.getByRole('heading', { name: 'Document Library' })).toBeVisible()
 
   await page.getByLabel('Upload file').setInputFiles({
-    name: 'browser-live.txt', mimeType: 'text/plain', buffer: Buffer.from('browser verified first version'),
+    name: 'browser-live.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('browser verified first version'),
   })
   await expect(page.getByText('Upload complete.')).toBeVisible()
   await page.getByLabel('Search documents').fill('browser-live')
@@ -33,7 +37,9 @@ test('live Document Library upload, search, versions, trash, restore, and extrac
   await expect(page.getByText('Extraction:')).toBeVisible()
 
   await page.getByLabel('Upload new version').setInputFiles({
-    name: 'browser-live.txt', mimeType: 'text/plain', buffer: Buffer.from('browser verified second version'),
+    name: 'browser-live.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('browser verified second version'),
   })
   await expect(page.getByText(/v2 ·/)).toBeVisible()
   await page.getByRole('button', { name: 'Restore version 1' }).click()
@@ -50,7 +56,9 @@ test('live Document Library upload, search, versions, trash, restore, and extrac
   await page.getByLabel('Status').selectOption('active')
   await page.getByRole('button', { name: 'Clear filters' }).click()
   await page.getByLabel('Upload file').setInputFiles({
-    name: 'image.png', mimeType: 'image/png', buffer: Buffer.from('89504e470d0a1a0a0000', 'hex'),
+    name: 'image.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('89504e470d0a1a0a0000', 'hex'),
   })
   await expect(page.getByText('Upload complete.')).toBeVisible()
   await page.getByRole('button', { name: 'image.png' }).click()

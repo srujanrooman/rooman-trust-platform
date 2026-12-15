@@ -1,6 +1,7 @@
 import socket
 
 import pytest
+
 from trust.shared.files import ClamAvScanner, MalwareScannerUnavailable, scanner_for
 from trust.shared.settings import Settings
 
@@ -40,10 +41,14 @@ def test_clamav_stream_verdict(monkeypatch, response: bytes, clean: bool) -> Non
 
 
 def test_clamav_rejects_invalid_or_unavailable_verdict(monkeypatch) -> None:
-    monkeypatch.setattr(socket, "create_connection", lambda *_args, **_kw: FakeConnection(b"error\0"))
+    monkeypatch.setattr(
+        socket, "create_connection", lambda *_args, **_kw: FakeConnection(b"error\0")
+    )
     with pytest.raises(MalwareScannerUnavailable):
         ClamAvScanner("clamav.internal").scan(b"hello", "text/plain")
-    monkeypatch.setattr(socket, "create_connection", lambda *_args, **_kw: (_ for _ in ()).throw(OSError()))
+    monkeypatch.setattr(
+        socket, "create_connection", lambda *_args, **_kw: (_ for _ in ()).throw(OSError())
+    )
     with pytest.raises(MalwareScannerUnavailable):
         ClamAvScanner("clamav.internal").scan(b"hello", "text/plain")
 

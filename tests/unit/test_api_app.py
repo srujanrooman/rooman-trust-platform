@@ -1,6 +1,7 @@
 import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
+
 from trust.api.app import create_app
 from trust.platform.authorization.policy import Principal
 from trust.platform.identity.auth import get_principal

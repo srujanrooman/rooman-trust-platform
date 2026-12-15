@@ -299,10 +299,7 @@ def list_tenant_members(
         )
         user_ids = [m.user_id for m in members]
         users = (
-            {
-                u.id: u
-                for u in s.execute(select(AppUser).where(AppUser.id.in_(user_ids))).scalars()
-            }
+            {u.id: u for u in s.execute(select(AppUser).where(AppUser.id.in_(user_ids))).scalars()}
             if user_ids
             else {}
         )

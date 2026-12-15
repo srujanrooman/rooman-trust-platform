@@ -61,12 +61,26 @@ def create_folder(
 
 
 @router.patch("/folders/{folder_id}")
-def update_folder(folder_id: uuid.UUID, body: FolderUpdateIn, request: Request, p: Principal = Depends(get_principal)) -> dict[str, Any]:
-    return library.update_folder(get_ctx(request), p, folder_id, body.name, body.parent_id, "parent_id" in body.model_fields_set)
+def update_folder(
+    folder_id: uuid.UUID,
+    body: FolderUpdateIn,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return library.update_folder(
+        get_ctx(request),
+        p,
+        folder_id,
+        body.name,
+        body.parent_id,
+        "parent_id" in body.model_fields_set,
+    )
 
 
 @router.delete("/folders/{folder_id}", status_code=204)
-def delete_folder(folder_id: uuid.UUID, request: Request, p: Principal = Depends(get_principal)) -> None:
+def delete_folder(
+    folder_id: uuid.UUID, request: Request, p: Principal = Depends(get_principal)
+) -> None:
     library.delete_folder(get_ctx(request), p, folder_id)
 
 

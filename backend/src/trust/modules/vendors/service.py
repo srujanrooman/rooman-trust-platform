@@ -414,7 +414,9 @@ def upload_document(
         vendor_name = v.legal_name
 
     # 2) scan, then release or reject
-    verdict = (scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER).scan(data, content_type)
+    verdict = (scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER).scan(
+        data, content_type
+    )
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         doc2 = s.get(VendorDocument, doc_id)
         assert doc2 is not None

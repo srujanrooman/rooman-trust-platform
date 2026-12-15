@@ -21,7 +21,9 @@ class WorkflowTask(Base):
         ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_workflow_task_tenant"),
         ForeignKeyConstraint(["assignee_id"], ["app_user.id"], name="fk_workflow_task_assignee"),
         ForeignKeyConstraint(["assigner_id"], ["app_user.id"], name="fk_workflow_task_assigner"),
-        ForeignKeyConstraint(["completed_by"], ["app_user.id"], name="fk_workflow_task_completed_by"),
+        ForeignKeyConstraint(
+            ["completed_by"], ["app_user.id"], name="fk_workflow_task_completed_by"
+        ),
         ForeignKeyConstraint(["created_by"], ["app_user.id"], name="fk_workflow_task_created_by"),
     )
 
@@ -38,12 +40,8 @@ class WorkflowTask(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     def to_dict(self) -> dict[str, Any]:
         return {

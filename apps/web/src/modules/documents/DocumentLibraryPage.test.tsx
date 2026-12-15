@@ -76,9 +76,15 @@ describe('DocumentLibraryPage folder workflows', () => {
       '/api/v1/documents': () => json({ items: [] }),
       '/api/v1/documents/folders': (_path, init) => {
         if (init?.method === 'POST') {
-          createdFolder = JSON.parse(String(init.body)) as { name: string; parent_id: string | null }
+          createdFolder = JSON.parse(String(init.body)) as {
+            name: string
+            parent_id: string | null
+          }
           const id = 'f3'
-          return json({ id, name: String(createdFolder.name), parent_id: createdFolder.parent_id }, 201)
+          return json(
+            { id, name: String(createdFolder.name), parent_id: createdFolder.parent_id },
+            201,
+          )
         }
         return json({ items: folders })
       },
@@ -98,7 +104,9 @@ describe('DocumentLibraryPage folder workflows', () => {
     renderAt('/documents')
 
     // Folders load asynchronously (after auth completes)
-    await waitFor(() => expect(screen.getAllByText('Policies').length).toBeGreaterThanOrEqual(1), { timeout: 5000 })
+    await waitFor(() => expect(screen.getAllByText('Policies').length).toBeGreaterThanOrEqual(1), {
+      timeout: 5000,
+    })
 
     // Create folder via prompt
     await user.click(await screen.findByRole('button', { name: 'New folder' }))
@@ -130,13 +138,16 @@ describe('DocumentLibraryPage folder workflows', () => {
     stubApi({
       '/api/v1/auth/me': () => json(me(['document.read', 'document.write'])),
       '/api/v1/documents': () => json({ items: [] }),
-      '/api/v1/documents/folders': () => json({ items: [{ id: 'f1', name: 'Policies', parent_id: null }] }),
+      '/api/v1/documents/folders': () =>
+        json({ items: [{ id: 'f1', name: 'Policies', parent_id: null }] }),
       '/api/v1/documents/folders/f1': () => json({ title: 'validation failed' }, 422),
     })
 
     renderAt('/documents')
 
-    await waitFor(() => expect(screen.getAllByText('Policies').length).toBeGreaterThanOrEqual(1), { timeout: 5000 })
+    await waitFor(() => expect(screen.getAllByText('Policies').length).toBeGreaterThanOrEqual(1), {
+      timeout: 5000,
+    })
 
     await user.click(await screen.findByRole('button', { name: 'Rename' }))
     const nameInput = screen.getByLabelText(/Folder name/i) as HTMLInputElement
@@ -160,27 +171,57 @@ describe('DocumentLibraryPage folder workflows', () => {
   })
 })
 
-const documentItem = { id: 'd1', name: 'Policy.pdf', description: null, tags: ['legal'], folder_id: null, status: 'active', current_version: 2, updated_at: '2026-01-01T00:00:00Z' }
-const versionItems = [{ version_no: 2, size_bytes: 200, created_at: '2026-01-01T00:00:00Z' }, { version_no: 1, size_bytes: 100, created_at: '2025-01-01T00:00:00Z' }]
-const retention = { permanent_delete_eligible: true, retention_eligible: true, retention_reason: null, legal_hold_blocked: false, legal_hold_reason: null, retention_expires_at: '2025-12-01T00:00:00Z', permanent_delete_eligible_at: '2025-12-01T00:00:00Z' }
+const documentItem = {
+  id: 'd1',
+  name: 'Policy.pdf',
+  description: null,
+  tags: ['legal'],
+  folder_id: null,
+  status: 'active',
+  current_version: 2,
+  updated_at: '2026-01-01T00:00:00Z',
+}
+const versionItems = [
+  { version_no: 2, size_bytes: 200, created_at: '2026-01-01T00:00:00Z' },
+  { version_no: 1, size_bytes: 100, created_at: '2025-01-01T00:00:00Z' },
+]
+const retention = {
+  permanent_delete_eligible: true,
+  retention_eligible: true,
+  retention_reason: null,
+  legal_hold_blocked: false,
+  legal_hold_reason: null,
+  retention_expires_at: '2025-12-01T00:00:00Z',
+  permanent_delete_eligible_at: '2025-12-01T00:00:00Z',
+}
 
 function documentHandlers(overrides: Record<string, FetchMock> = {}) {
   return {
     '/api/v1/auth/me': () => json(me(['document.read', 'document.write', 'document.share'])),
     '/api/v1/documents': () => json({ items: [documentItem] }),
-    '/api/v1/documents/folders': () => json({ items: [{ id: 'f1', name: 'Legal', parent_id: null }] }),
+    '/api/v1/documents/folders': () =>
+      json({ items: [{ id: 'f1', name: 'Legal', parent_id: null }] }),
     '/api/v1/documents/d1': () => json(documentItem),
     '/api/v1/documents/d1/versions': () => json({ items: versionItems }),
     '/api/v1/documents/d1/shares': () => json({ items: [] }),
     '/api/v1/documents/d1/retention-check': () => json(retention),
-    '/api/v1/documents/d1/extraction': () => json({ extraction_status: 'completed', extraction_error: null, extraction_chunk_count: 4, extraction_page_count: 2 }),
+    '/api/v1/documents/d1/extraction': () =>
+      json({
+        extraction_status: 'completed',
+        extraction_error: null,
+        extraction_chunk_count: 4,
+        extraction_page_count: 2,
+      }),
     ...overrides,
   }
 }
 
 describe('DocumentLibraryPage phase 5 workflows', () => {
   beforeEach(() => setAccessToken('tok'))
-  afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
 
   it('shows loading, empty results, filter requests, and a recoverable list error', async () => {
     const user = userEvent.setup()
@@ -188,13 +229,20 @@ describe('DocumentLibraryPage phase 5 workflows', () => {
     let lastPath = ''
     let finishFirst: ((response: Response) => void) | undefined
     let first = true
-    stubApi(documentHandlers({
-      '/api/v1/documents': (path) => {
-        lastPath = path
-        if (first) { first = false; return new Promise<Response>(resolve => { finishFirst = resolve }) }
-        return fail ? json({ detail: 'Search unavailable' }, 503) : json({ items: [] })
-      },
-    }))
+    stubApi(
+      documentHandlers({
+        '/api/v1/documents': (path) => {
+          lastPath = path
+          if (first) {
+            first = false
+            return new Promise<Response>((resolve) => {
+              finishFirst = resolve
+            })
+          }
+          return fail ? json({ detail: 'Search unavailable' }, 503) : json({ items: [] })
+        },
+      }),
+    )
     renderAt('/documents')
     expect(await screen.findByText('Loading documents…')).toBeVisible()
     finishFirst!(json({ items: [] }))
@@ -217,16 +265,25 @@ describe('DocumentLibraryPage phase 5 workflows', () => {
     const fetchMock = stubApi({ '/api/v1/auth/me': () => json(me([])) })
     renderAt('/documents')
     expect(await screen.findByRole('alert')).toHaveTextContent('do not have permission')
-    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/documents'))).toBe(false)
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/documents'))).toBe(
+      false,
+    )
   })
 
   it('loads version history, restores an older version, and reports restore errors', async () => {
     const user = userEvent.setup()
     let restoreStatus = 200
     let restoreCalls = 0
-    stubApi(documentHandlers({
-      '/api/v1/documents/d1/versions/1/restore': () => { restoreCalls++; return restoreStatus === 200 ? json({ id: 'd1' }) : json({ detail: 'Restore denied' }, restoreStatus) },
-    }))
+    stubApi(
+      documentHandlers({
+        '/api/v1/documents/d1/versions/1/restore': () => {
+          restoreCalls++
+          return restoreStatus === 200
+            ? json({ id: 'd1' })
+            : json({ detail: 'Restore denied' }, restoreStatus)
+        },
+      }),
+    )
     renderAt('/documents')
     await user.click(await screen.findByRole('button', { name: 'Policy.pdf' }))
     expect(await screen.findByText(/v1 · 100 bytes/)).toBeVisible()
@@ -242,13 +299,29 @@ describe('DocumentLibraryPage phase 5 workflows', () => {
     const user = userEvent.setup()
     const calls: string[] = []
     let status = 'active'
-    stubApi(documentHandlers({
-      '/api/v1/documents': () => json({ items: [{ ...documentItem, status }] }),
-      '/api/v1/documents/d1': () => json({ ...documentItem, status }),
-      '/api/v1/documents/d1/trash': (_path, init) => { calls.push(String(init?.method) + ' trash'); status = 'trash'; return json({ ...documentItem, status }) },
-      '/api/v1/documents/d1/restore': (_path, init) => { calls.push(String(init?.method) + ' restore'); status = 'active'; return json({ ...documentItem, status }) },
-      '/api/v1/documents/d1/retention-check': () => json({ ...retention, permanent_delete_eligible: false, legal_hold_blocked: true, legal_hold_reason: 'Active legal hold' }),
-    }))
+    stubApi(
+      documentHandlers({
+        '/api/v1/documents': () => json({ items: [{ ...documentItem, status }] }),
+        '/api/v1/documents/d1': () => json({ ...documentItem, status }),
+        '/api/v1/documents/d1/trash': (_path, init) => {
+          calls.push(String(init?.method) + ' trash')
+          status = 'trash'
+          return json({ ...documentItem, status })
+        },
+        '/api/v1/documents/d1/restore': (_path, init) => {
+          calls.push(String(init?.method) + ' restore')
+          status = 'active'
+          return json({ ...documentItem, status })
+        },
+        '/api/v1/documents/d1/retention-check': () =>
+          json({
+            ...retention,
+            permanent_delete_eligible: false,
+            legal_hold_blocked: true,
+            legal_hold_reason: 'Active legal hold',
+          }),
+      }),
+    )
     renderAt('/documents')
     await user.click(await screen.findByRole('button', { name: 'Policy.pdf' }))
     expect(await screen.findByText('Active legal hold')).toBeVisible()
@@ -266,13 +339,20 @@ describe('DocumentLibraryPage phase 5 workflows', () => {
     let deleteStatus = 409
     let deletes = 0
     vi.stubGlobal('confirm', () => true)
-    stubApi(documentHandlers({
-      '/api/v1/documents': () => json({ items: [{ ...documentItem, status: 'trash' }] }),
-      '/api/v1/documents/d1': (_path, init) => {
-        if (init?.method === 'DELETE') { deletes++; return deleteStatus === 204 ? new Response(null, { status: 204 }) : json({ detail: 'Retention changed' }, deleteStatus) }
-        return json({ ...documentItem, status: 'trash' })
-      },
-    }))
+    stubApi(
+      documentHandlers({
+        '/api/v1/documents': () => json({ items: [{ ...documentItem, status: 'trash' }] }),
+        '/api/v1/documents/d1': (_path, init) => {
+          if (init?.method === 'DELETE') {
+            deletes++
+            return deleteStatus === 204
+              ? new Response(null, { status: 204 })
+              : json({ detail: 'Retention changed' }, deleteStatus)
+          }
+          return json({ ...documentItem, status: 'trash' })
+        },
+      }),
+    )
     renderAt('/documents')
     await user.click(await screen.findByRole('button', { name: 'Policy.pdf' }))
     await user.click(await screen.findByRole('button', { name: 'Delete permanently' }))
@@ -287,10 +367,21 @@ describe('DocumentLibraryPage phase 5 workflows', () => {
   it('shows extraction failure and retries through the API', async () => {
     const user = userEvent.setup()
     let retries = 0
-    stubApi(documentHandlers({
-      '/api/v1/documents/d1/extraction': () => json({ extraction_status: retries ? 'pending' : 'failed', extraction_error: retries ? null : 'Worker failed', extraction_chunk_count: 0, extraction_page_count: 0 }),
-      '/api/v1/documents/d1/extraction/retry': () => { retries++; return json({ extraction_status: 'pending' }) },
-    }))
+    stubApi(
+      documentHandlers({
+        '/api/v1/documents/d1/extraction': () =>
+          json({
+            extraction_status: retries ? 'pending' : 'failed',
+            extraction_error: retries ? null : 'Worker failed',
+            extraction_chunk_count: 0,
+            extraction_page_count: 0,
+          }),
+        '/api/v1/documents/d1/extraction/retry': () => {
+          retries++
+          return json({ extraction_status: 'pending' })
+        },
+      }),
+    )
     renderAt('/documents')
     await user.click(await screen.findByRole('button', { name: 'Policy.pdf' }))
     expect(await screen.findByText('Worker failed')).toBeVisible()
@@ -310,14 +401,21 @@ describe('DocumentLibraryPage phase 5 workflows', () => {
       onabort: (() => void) | null = null
       status = 0
       responseText = ''
-      open(method: string, url: string) { void method; void url }
-      setRequestHeader(name: string, value: string) { void name; void value }
+      open(method: string, url: string) {
+        void method
+        void url
+      }
+      setRequestHeader(name: string, value: string) {
+        void name
+        void value
+      }
       send(body: FormData) {
         attempts++
         sentFile = (body.get('file') as File).name
         this.upload.onprogress?.({ lengthComputable: true, loaded: 1, total: 2 } as ProgressEvent)
         this.status = attempts === 1 ? 503 : 201
-        this.responseText = attempts === 1 ? JSON.stringify({ detail: 'Scanner unavailable' }) : '{}'
+        this.responseText =
+          attempts === 1 ? JSON.stringify({ detail: 'Scanner unavailable' }) : '{}'
         this.onload?.()
       }
     }
@@ -325,7 +423,9 @@ describe('DocumentLibraryPage phase 5 workflows', () => {
     stubApi(documentHandlers())
     renderAt('/documents')
     await screen.findByText('Policy.pdf')
-    fireEvent.change(screen.getByLabelText('Upload file'), { target: { files: [new File(['safe'], 'new.pdf', { type: 'application/pdf' })] } })
+    fireEvent.change(screen.getByLabelText('Upload file'), {
+      target: { files: [new File(['safe'], 'new.pdf', { type: 'application/pdf' })] },
+    })
     expect(await screen.findByRole('alert')).toHaveTextContent('Scanner unavailable')
     expect(screen.getByLabelText('Upload progress')).toHaveValue(50)
     await user.click(screen.getByRole('button', { name: 'Retry failed upload' }))
@@ -338,9 +438,12 @@ describe('DocumentLibraryPage phase 5 workflows', () => {
   it('shows empty version history and an authorization error from detail APIs', async () => {
     const user = userEvent.setup()
     let denied = false
-    stubApi(documentHandlers({
-      '/api/v1/documents/d1/versions': () => denied ? json({ detail: 'Access denied' }, 403) : json({ items: [] }),
-    }))
+    stubApi(
+      documentHandlers({
+        '/api/v1/documents/d1/versions': () =>
+          denied ? json({ detail: 'Access denied' }, 403) : json({ items: [] }),
+      }),
+    )
     renderAt('/documents')
     await user.click(await screen.findByRole('button', { name: 'Policy.pdf' }))
     expect(await screen.findByText('No versions found.')).toBeVisible()

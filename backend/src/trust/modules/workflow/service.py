@@ -61,7 +61,9 @@ def _task_view(d: WorkflowTask) -> dict[str, Any]:
         "created_by": str(d.created_by),
         "created_at": d.created_at.isoformat() if d.created_at else None,
         "updated_at": d.updated_at.isoformat() if d.updated_at else None,
-        "is_overdue": bool(d.due_at and d.status not in ("completed", "rejected") and d.due_at < _now()),
+        "is_overdue": bool(
+            d.due_at and d.status not in ("completed", "rejected") and d.due_at < _now()
+        ),
     }
 
 

@@ -1021,7 +1021,9 @@ def upload_obligation_evidence(
 ) -> dict[str, Any]:
     check_perm(ctx, p, "contract.edit")
     ctype = validate_contract_upload(data, ctx.settings.max_upload_bytes)
-    verdict = (scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER).scan(data, ctype)
+    verdict = (scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER).scan(
+        data, ctype
+    )
     if not verdict.clean:
         raise ValidationFailed(f"evidence rejected by scanner: {verdict.detail}")
     name = safe_filename(filename)

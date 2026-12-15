@@ -130,7 +130,10 @@ def create_app(
         length = request.headers.get("content-length")
         is_upload = request.method == "POST" and (
             request.url.path.endswith("/documents")
-            or (request.url.path.startswith("/api/v1/documents/") and request.url.path.endswith("/versions"))
+            or (
+                request.url.path.startswith("/api/v1/documents/")
+                and request.url.path.endswith("/versions")
+            )
             or (
                 request.url.path.startswith("/api/v1/form-submissions/")
                 and request.url.path.endswith("/attachments")

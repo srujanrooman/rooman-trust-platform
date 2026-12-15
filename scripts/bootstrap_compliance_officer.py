@@ -21,6 +21,7 @@ import argparse
 import sys
 
 from sqlalchemy import create_engine, select
+
 from trust.platform.audit.service import record_platform_event, record_tenant_event
 from trust.platform.authorization.models import MembershipRole, Role
 from trust.platform.identity.models import AppUser
@@ -51,9 +52,7 @@ def bootstrap_compliance_officer_cli(
             or actor.status != "active"
             or not actor.email_verified
         ):
-            raise PermissionError(
-                "actor must be an active, email-verified platform administrator"
-            )
+            raise PermissionError("actor must be an active, email-verified platform administrator")
         tenant = ps.execute(
             select(Tenant).where(Tenant.slug == tenant_slug.strip().lower())
         ).scalar_one_or_none()

@@ -39,9 +39,7 @@ class LibraryDocumentAccessPort(DocumentAccessPort):
         expected_subject_id: uuid.UUID | None = None,
     ) -> ReleasedDocumentRef:
         if source_module != "documents":
-            raise ValidationFailed(
-                f"unsupported document source module '{source_module}'"
-            )
+            raise ValidationFailed(f"unsupported document source module '{source_module}'")
 
         with tenant_session(actor.tenant_id, self._engine, actor.user_id) as s:
             doc = s.get(LibraryDocument, source_document_id)
@@ -54,9 +52,7 @@ class LibraryDocumentAccessPort(DocumentAccessPort):
 
             # Extraction is only meaningful for active (non-trashed) documents.
             if doc.status != "active":
-                raise ValidationFailed(
-                    f"document is not active (status='{doc.status}')"
-                )
+                raise ValidationFailed(f"document is not active (status='{doc.status}')")
 
             # Get the latest released version's storage metadata.
             version = s.execute(
@@ -69,9 +65,7 @@ class LibraryDocumentAccessPort(DocumentAccessPort):
                 raise NotFound("no released version found for document")
 
             if expected_sha256 is not None and version.sha256 != expected_sha256:
-                raise ValidationFailed(
-                    "document SHA-256 mismatch; content may have changed"
-                )
+                raise ValidationFailed("document SHA-256 mismatch; content may have changed")
 
             if expected_subject_id is not None and doc.owner_id != expected_subject_id:
                 raise Forbidden("document does not belong to the expected subject")

@@ -521,9 +521,7 @@ def search_workspace(
                 or_(
                     LibraryDocument.owner_id == p.user_id,
                     LibraryDocument.id.in_(
-                        select(LibraryShare.document_id).where(
-                            LibraryShare.user_id == p.user_id
-                        )
+                        select(LibraryShare.document_id).where(LibraryShare.user_id == p.user_id)
                     ),
                 ),
             )
@@ -536,8 +534,7 @@ def search_workspace(
                         LibraryDocument.description.ilike(pattern),
                         LibraryDocument.tags.cast(String).ilike(pattern),
                     )
-                )
-                .order_by(LibraryDocument.updated_at.desc())
+                ).order_by(LibraryDocument.updated_at.desc())
             ).all()
 
             # Content match: extracted content via FTS (among accessible docs)
@@ -573,8 +570,9 @@ def search_workspace(
             content_hits = []
             if extracted_doc_ids:
                 for d in s.scalars(
-                    accessible_stmt.where(LibraryDocument.id.in_(extracted_doc_ids))
-                    .order_by(LibraryDocument.updated_at.desc())
+                    accessible_stmt.where(LibraryDocument.id.in_(extracted_doc_ids)).order_by(
+                        LibraryDocument.updated_at.desc()
+                    )
                 ).all():
                     content_hits.append(d)
 
@@ -601,9 +599,7 @@ def search_workspace(
                         "category": "documents",
                         "id": str(d.id),
                         "title": d.name,
-                        "subtitle": (
-                            f"Folder: {d.folder_id}" if d.folder_id else "Root folder"
-                        ),
+                        "subtitle": (f"Folder: {d.folder_id}" if d.folder_id else "Root folder"),
                         "status": d.status,
                         "url": f"/documents/{d.id}",
                     }

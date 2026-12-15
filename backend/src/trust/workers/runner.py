@@ -437,7 +437,13 @@ def run() -> None:
                     next_attempt = attempt + 1
                     log.warning(
                         "transient document extraction error; scheduling retry",
-                        extra={"ctx": {"attempt": attempt, "next_attempt": next_attempt, "error": str(exc)}},
+                        extra={
+                            "ctx": {
+                                "attempt": attempt,
+                                "next_attempt": next_attempt,
+                                "error": str(exc),
+                            }
+                        },
                     )
                     headers = dict(getattr(props, "headers", None) or {})
                     headers["x-retry-count"] = next_attempt

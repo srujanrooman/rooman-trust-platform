@@ -103,9 +103,7 @@ class LibraryDocument(Base):
     restored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     restored_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     # Retention fields
-    retention_rule_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), nullable=True
-    )
+    retention_rule_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     retention_assigned_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -119,13 +117,9 @@ class LibraryDocument(Base):
         DateTime(timezone=True), nullable=True
     )
     # Extraction tracking fields
-    extraction_status: Mapped[str] = mapped_column(
-        String(20), default="pending", nullable=False
-    )
+    extraction_status: Mapped[str] = mapped_column(String(20), default="pending", nullable=False)
     extraction_error: Mapped[str | None] = mapped_column(String(1000), nullable=True)
-    extracted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    extracted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     extraction_chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     extraction_page_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 

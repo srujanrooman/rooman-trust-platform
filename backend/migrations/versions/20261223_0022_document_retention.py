@@ -45,9 +45,7 @@ def upgrade() -> None:
             nullable=True,
         ),
     )
-    op.create_index(
-        "ix_library_document_deleted_at", "library_document", ["deleted_at"]
-    )
+    op.create_index("ix_library_document_deleted_at", "library_document", ["deleted_at"])
     op.create_index(
         "ix_library_document_retention_expires_at",
         "library_document",

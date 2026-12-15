@@ -746,7 +746,9 @@ def upload_version_document(
             s, p, "contract.document_uploaded", "contract_version", v.id, {"version_no": version_no}
         )
 
-    verdict = (scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER).scan(data, content_type)
+    verdict = (scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER).scan(
+        data, content_type
+    )
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         v2 = s.execute(
             select(ContractVersion).where(

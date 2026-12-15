@@ -4,9 +4,9 @@ import uuid
 from typing import Any
 
 import pytest
-from trust.shared.files import EICAR
-
 from tests.integration.conftest import Api
+
+from trust.shared.files import EICAR
 
 pytestmark = pytest.mark.integration
 
@@ -45,29 +45,20 @@ def test_library_upload_versions_search_and_tenant_isolation(api: Api) -> None:
     )
     assert new.status_code == 201, new.text
     assert (
-        len(
-            api.client.get(
-                f"/api/v1/documents/{doc_id}/versions", headers=headers
-            ).json()["items"]
-        )
+        len(api.client.get(f"/api/v1/documents/{doc_id}/versions", headers=headers).json()["items"])
         == 2
     )
     assert (
         api.client.get(f"/api/v1/documents/{doc_id}/download", headers=headers).content
         == b"second version"
     )
-    restored = api.client.post(
-        f"/api/v1/documents/{doc_id}/versions/1/restore", headers=headers
-    )
+    restored = api.client.post(f"/api/v1/documents/{doc_id}/versions/1/restore", headers=headers)
     assert restored.status_code == 200, restored.text
     assert (
         api.client.get(f"/api/v1/documents/{doc_id}/download", headers=headers).content
         == b"first version"
     )
-    assert (
-        api.client.get(f"/api/v1/documents/{doc_id}", headers=other.auth).status_code
-        == 404
-    )
+    assert api.client.get(f"/api/v1/documents/{doc_id}", headers=other.auth).status_code == 404
     assert api.client.get("/api/v1/documents", headers=other.auth).json()["items"] == []
     assert (
         api.client.post(
@@ -89,20 +80,14 @@ def test_library_share_and_audit(api: Api) -> None:
     )
     assert created.status_code == 201, created.text
     doc_id = created.json()["id"]
-    assert (
-        api.client.get(f"/api/v1/documents/{doc_id}", headers=member.auth).status_code
-        == 404
-    )
+    assert api.client.get(f"/api/v1/documents/{doc_id}", headers=member.auth).status_code == 404
     shared = api.client.post(
         f"/api/v1/documents/{doc_id}/shares",
         headers=owner.auth,
         json={"user_id": member.user_id, "permission": "read"},
     )
     assert shared.status_code == 200, shared.text
-    assert (
-        api.client.get(f"/api/v1/documents/{doc_id}", headers=member.auth).status_code
-        == 200
-    )
+    assert api.client.get(f"/api/v1/documents/{doc_id}", headers=member.auth).status_code == 200
     assert (
         api.client.patch(
             f"/api/v1/documents/{doc_id}", headers=member.auth, json={"name": "changed"}
@@ -111,9 +96,7 @@ def test_library_share_and_audit(api: Api) -> None:
     )
     history = api.client.get(f"/api/v1/documents/{doc_id}/history", headers=owner.auth)
     assert history.status_code == 200
-    assert any(
-        item["action"] == "library.document.shared" for item in history.json()["items"]
-    )
+    assert any(item["action"] == "library.document.shared" for item in history.json()["items"])
 
 
 def test_folder_cross_tenant_access_is_denied(api: Api) -> None:
@@ -141,9 +124,7 @@ def test_folder_cross_tenant_access_is_denied(api: Api) -> None:
     assert r.status_code == 404, r.text
 
     # Tenant B cannot delete Tenant A's folder
-    r = api.client.delete(
-        f"/api/v1/documents/folders/{folder_id}", headers=headers_b
-    )
+    r = api.client.delete(f"/api/v1/documents/folders/{folder_id}", headers=headers_b)
     assert r.status_code == 404, r.text
 
     # Tenant B cannot create a folder under Tenant A's folder
@@ -188,9 +169,7 @@ def test_folder_cross_user_access_is_denied(api: Api) -> None:
     assert r.status_code == 404, r.text
 
     # Member cannot delete owner's folder
-    r = api.client.delete(
-        f"/api/v1/documents/folders/{folder_id}", headers=headers_member
-    )
+    r = api.client.delete(f"/api/v1/documents/folders/{folder_id}", headers=headers_member)
     assert r.status_code == 404, r.text
 
     # Owner can still update and delete their own folder
@@ -235,7 +214,12 @@ def test_restricted_folder_rejects_member_upload_and_document_move(api: Api) -> 
         json={"folder_id": folder_id},
     )
     assert moved.status_code == 404, moved.text
-    assert api.client.get(f"/api/v1/documents/{own.json()['id']}", headers=member.auth).json()["folder_id"] is None
+    assert (
+        api.client.get(f"/api/v1/documents/{own.json()['id']}", headers=member.auth).json()[
+            "folder_id"
+        ]
+        is None
+    )
 
 
 def test_folder_create_invalid_parent_is_rejected(api: Api) -> None:
@@ -255,9 +239,7 @@ def test_folder_move_cycle_is_rejected(api: Api) -> None:
     owner = api.signup("Owner Tenant")
     headers = owner.auth
 
-    parent = api.client.post(
-        "/api/v1/documents/folders", headers=headers, json={"name": "Parent"}
-    )
+    parent = api.client.post("/api/v1/documents/folders", headers=headers, json={"name": "Parent"})
     assert parent.status_code == 201, parent.text
     parent_id = parent.json()["id"]
 
@@ -361,9 +343,7 @@ def test_folder_create_update_delete_workflow(api: Api) -> None:
     headers = owner.auth
 
     # Create root folder
-    root = api.client.post(
-        "/api/v1/documents/folders", headers=headers, json={"name": "Root"}
-    )
+    root = api.client.post("/api/v1/documents/folders", headers=headers, json={"name": "Root"})
     assert root.status_code == 201, root.text
     root_id = root.json()["id"]
 
@@ -416,20 +396,17 @@ def test_folder_empty_name_is_rejected(api: Api) -> None:
     owner = api.signup("Owner Tenant")
     headers = owner.auth
 
-    r = api.client.post(
-        "/api/v1/documents/folders", headers=headers, json={"name": "   "}
-    )
+    r = api.client.post("/api/v1/documents/folders", headers=headers, json={"name": "   "})
     assert r.status_code == 422, r.text
 
-    r = api.client.post(
-        "/api/v1/documents/folders", headers=headers, json={"name": ""}
-    )
+    r = api.client.post("/api/v1/documents/folders", headers=headers, json={"name": ""})
     assert r.status_code == 422, r.text
 
 
 # ------------------------------------------------------------------
 # Phase 3: Document Extraction Integration
 # ------------------------------------------------------------------
+
 
 def _upload_doc(api: Api, headers: dict[str, str], folder_id=None) -> str:
     data: dict = {}
@@ -535,6 +512,7 @@ def test_upload_outbox_event_created(api: Api, databases) -> None:
 
     # Verify outbox event was created for extraction
     from sqlalchemy import text
+
     tenant_uuid = uuid.UUID(owner.tenant_id)
     with databases.app.begin() as c:
         c.execute(
@@ -550,6 +528,7 @@ def test_upload_outbox_event_created(api: Api, databases) -> None:
         ).fetchone()
         assert row is not None, "extraction outbox event not found"
         import json as _json
+
         payload = _json.loads(row[1]) if isinstance(row[1], str) else row[1]
         assert payload["document_id"] == doc_id
 
@@ -578,6 +557,7 @@ def test_extraction_retry_already_completed_rejected(api: Api, databases) -> Non
 
     # Manually mark extraction as completed via DB
     from sqlalchemy import text
+
     tenant_uuid = uuid.UUID(owner.tenant_id)
     doc_uuid = uuid.UUID(doc_id)
     now = "2026-01-01T00:00:00+00:00"
@@ -603,6 +583,7 @@ def test_extraction_retry_already_completed_rejected(api: Api, databases) -> Non
 # ------------------------------------------------------------------
 # Phase 2: Retention-aware document deletion lifecycle
 # ------------------------------------------------------------------
+
 
 def _upload_doc(api: Api, headers: dict[str, str], folder_id=None) -> str:
     data: dict = {}
@@ -631,9 +612,7 @@ def test_document_trash_and_restore(api: Api) -> None:
     assert r.json()["trashed_by"] is not None
 
     # It should appear in trash listing
-    listed = api.client.get(
-        "/api/v1/documents", headers=headers, params={"status": "trash"}
-    )
+    listed = api.client.get("/api/v1/documents", headers=headers, params={"status": "trash"})
     assert any(d["id"] == doc_id for d in listed.json()["items"])
 
     # Restore from trash
@@ -710,9 +689,7 @@ def test_document_version_deletion(api: Api) -> None:
     assert r.status_code == 201, r.text
 
     # Delete version 1
-    r = api.client.delete(
-        f"/api/v1/documents/{doc_id}/versions/1", headers=headers
-    )
+    r = api.client.delete(f"/api/v1/documents/{doc_id}/versions/1", headers=headers)
     assert r.status_code == 200, r.text
     assert r.json()["current_version"] == 2
 
@@ -790,6 +767,7 @@ def test_document_retention_expired_can_delete(api: Api, databases) -> None:
 
     # Set retention_expires_at to the past via direct DB access
     from sqlalchemy import text
+
     tenant_uuid = uuid.UUID(owner.tenant_id)
     doc_uuid = uuid.UUID(doc_id)
     past = "2020-01-01T00:00:00+00:00"
@@ -828,6 +806,7 @@ def test_document_retention_active_cannot_delete(api: Api, databases) -> None:
 
     # Set retention_expires_at to the future via direct DB access
     from sqlalchemy import text
+
     tenant_uuid = uuid.UUID(owner.tenant_id)
     doc_uuid = uuid.UUID(doc_id)
     future = "2099-12-31T00:00:00+00:00"
@@ -864,6 +843,7 @@ def test_document_expire_documents_dry_run(api: Api, databases) -> None:
     # Trash is not needed for expire - it trashes active docs
     # Set retention_expires_at to the past
     from sqlalchemy import text
+
     tenant_uuid = uuid.UUID(owner.tenant_id)
     doc_uuid = uuid.UUID(doc_id)
     past = "2020-01-01T00:00:00+00:00"
@@ -902,6 +882,7 @@ def test_document_expire_documents_executes(api: Api, databases) -> None:
 
     # Set retention_expires_at to the past
     from sqlalchemy import text
+
     tenant_uuid = uuid.UUID(owner.tenant_id)
     doc_uuid = uuid.UUID(doc_id)
     past = "2020-01-01T00:00:00+00:00"
@@ -938,6 +919,7 @@ def test_document_expire_skips_legal_held(api: Api, databases) -> None:
 
     # Set retention_expires_at to the past
     from sqlalchemy import text
+
     tenant_uuid = uuid.UUID(owner.tenant_id)
     doc_uuid = uuid.UUID(doc_id)
     past = "2020-01-01T00:00:00+00:00"
@@ -972,12 +954,15 @@ def test_document_expire_skips_legal_held(api: Api, databases) -> None:
     r = api.client.post("/api/v1/documents/expire?dry_run=true", headers=headers)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert any(s["document_id"] == doc_id and s["reason"] == "legal_hold_active" for s in body["skipped"])
+    assert any(
+        s["document_id"] == doc_id and s["reason"] == "legal_hold_active" for s in body["skipped"]
+    )
 
 
 # ------------------------------------------------------------------
 # Phase 4: Workspace Search Integration
 # ------------------------------------------------------------------
+
 
 def test_workspace_search_library_documents_by_name(api: Api) -> None:
     owner = api.signup("Search Owner")
@@ -1000,9 +985,7 @@ def test_workspace_search_library_documents_by_name(api: Api) -> None:
     assert r2.status_code == 201, r2.text
 
     # Search by document name
-    r = api.client.get(
-        "/api/v1/workspace/search?q=renewal&category=documents", headers=headers
-    )
+    r = api.client.get("/api/v1/workspace/search?q=renewal&category=documents", headers=headers)
     assert r.status_code == 200, r.text
     body = r.json()
     assert doc1_id in {it["id"] for it in body["items"]}
@@ -1016,6 +999,7 @@ def test_workspace_search_extracted_content(api: Api, databases) -> None:
 
     # Manually mark extraction as completed and insert a chunk with FTS
     from sqlalchemy import text
+
     tenant_uuid = uuid.UUID(owner.tenant_id)
     doc_uuid = uuid.UUID(doc_id)
     now = "2026-01-01T00:00:00+00:00"
@@ -1057,9 +1041,7 @@ def test_workspace_search_extracted_content(api: Api, databases) -> None:
         )
 
     # Search by extracted content
-    r = api.client.get(
-        "/api/v1/workspace/search?q=merger&category=documents", headers=headers
-    )
+    r = api.client.get("/api/v1/workspace/search?q=merger&category=documents", headers=headers)
     assert r.status_code == 200, r.text
     body = r.json()
     ids = {it["id"] for it in body["items"]}
@@ -1090,9 +1072,7 @@ def test_workspace_search_cross_tenant_isolation(api: Api) -> None:
     assert r.status_code == 201, r.text
 
     # Tenant B searches: should not see Tenant A's document
-    r = api.client.get(
-        "/api/v1/workspace/search?q=secret&category=documents", headers=headers_b
-    )
+    r = api.client.get("/api/v1/workspace/search?q=secret&category=documents", headers=headers_b)
     assert r.status_code == 200, r.text
     body = r.json()
     ids = {it["id"] for it in body["items"]}
@@ -1173,9 +1153,7 @@ def test_workspace_search_excludes_trashed(api: Api) -> None:
     assert r.status_code == 200, r.text
 
     # Default search excludes trash
-    r = api.client.get(
-        "/api/v1/workspace/search?q=trashed&category=documents", headers=headers
-    )
+    r = api.client.get("/api/v1/workspace/search?q=trashed&category=documents", headers=headers)
     assert r.status_code == 200, r.text
     body = r.json()
     ids = {it["id"] for it in body["items"]}
@@ -1271,9 +1249,7 @@ def test_workspace_search_requires_min_query_length(api: Api) -> None:
     owner = api.signup("Search Min Query Owner")
     headers = owner.auth
 
-    r = api.client.get(
-        "/api/v1/workspace/search?q=a&category=documents", headers=headers
-    )
+    r = api.client.get("/api/v1/workspace/search?q=a&category=documents", headers=headers)
     assert r.status_code == 422, r.text
 
 
@@ -1289,9 +1265,7 @@ def test_workspace_search_document_result_shape(api: Api) -> None:
     assert r.status_code == 201, r.text
     doc_id = r.json()["id"]
 
-    r = api.client.get(
-        "/api/v1/workspace/search?q=shape&category=documents", headers=headers
-    )
+    r = api.client.get("/api/v1/workspace/search?q=shape&category=documents", headers=headers)
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["total"] >= 1
@@ -1396,9 +1370,7 @@ def test_retention_policy_assignment_calculation_update_and_enforcement(
         days=35
     )
 
-    check = api.client.get(
-        f"/api/v1/documents/{doc_id}/retention-check", headers=owner.auth
-    )
+    check = api.client.get(f"/api/v1/documents/{doc_id}/retention-check", headers=owner.auth)
     assert check.status_code == 200, check.text
     assert check.json()["retention_eligible"] is False
     assert check.json()["permanent_delete_eligible"] is False
@@ -1421,9 +1393,7 @@ def test_retention_policy_assignment_calculation_update_and_enforcement(
     assert updated.status_code == 200, updated.text
     assert updated.json()["retention_rule_id"] == rule_10d
 
-    check2 = api.client.get(
-        f"/api/v1/documents/{doc_id}/retention-check", headers=owner.auth
-    )
+    check2 = api.client.get(f"/api/v1/documents/{doc_id}/retention-check", headers=owner.auth)
     assert check2.status_code == 200, check2.text
     assert check2.json()["retention_eligible"] is True
     assert check2.json()["permanent_delete_eligible"] is True
@@ -1507,9 +1477,7 @@ def test_retention_policy_assignment_rejects_invalid_rule_and_cross_tenant(
     assert r_vendor.status_code == 422, r_vendor.text
 
     # Cross-tenant compliance officer gets 404
-    b_rule = _create_and_activate_document_rule(
-        api, co_b, rule_key="doc_b_rule", retention_days=10
-    )
+    b_rule = _create_and_activate_document_rule(api, co_b, rule_key="doc_b_rule", retention_days=10)
     r_cross = api.client.put(
         f"/api/v1/documents/{doc_id}/retention",
         headers=co_b.auth,
@@ -1530,7 +1498,9 @@ def test_compliance_officer_bootstrap_workflow_and_escalation_prevention(
     plat = api.signup(f"PlatAdmin {uuid.uuid4().hex[:6]}")
     with databases.owner.begin() as c:
         c.execute(
-            text("UPDATE app_user SET is_platform_admin = true, email_verified = true WHERE id = :u"),
+            text(
+                "UPDATE app_user SET is_platform_admin = true, email_verified = true WHERE id = :u"
+            ),
             {"u": uuid.UUID(plat.user_id)},
         )
         c.execute(
@@ -1642,7 +1612,9 @@ def test_compliance_officer_bootstrap_cli(api: Api, databases: Any) -> None:
 
     with databases.owner.begin() as c:
         c.execute(
-            text("UPDATE app_user SET is_platform_admin = true, email_verified = true WHERE id = :u"),
+            text(
+                "UPDATE app_user SET is_platform_admin = true, email_verified = true WHERE id = :u"
+            ),
             {"u": uuid.UUID(plat.user_id)},
         )
         slug = c.execute(
@@ -1687,6 +1659,7 @@ def test_document_extraction_transient_failure_retry_and_dedup(
     import json
 
     from sqlalchemy import text
+
     from trust.workers.runner import (
         DOCUMENTS_CONSUMER,
         MAX_DOCUMENT_EXTRACTION_RETRIES,
@@ -1704,14 +1677,18 @@ def test_document_extraction_transient_failure_retry_and_dedup(
     doc_id = up.json()["id"]
 
     with databases.owner.connect() as c:
-        row = c.execute(
-            text(
-                "SELECT id, type, schema_version, tenant_id, correlation_id, payload "
-                "FROM outbox_event WHERE tenant_id = :t "
-                "AND type = 'library.document.extraction.requested' ORDER BY created_at DESC LIMIT 1"
-            ),
-            {"t": uuid.UUID(owner.tenant_id)},
-        ).mappings().first()
+        row = (
+            c.execute(
+                text(
+                    "SELECT id, type, schema_version, tenant_id, correlation_id, payload "
+                    "FROM outbox_event WHERE tenant_id = :t "
+                    "AND type = 'library.document.extraction.requested' ORDER BY created_at DESC LIMIT 1"
+                ),
+                {"t": uuid.UUID(owner.tenant_id)},
+            )
+            .mappings()
+            .first()
+        )
     assert row is not None
     event_id = str(row["id"])
     body = json.dumps(
@@ -1736,10 +1713,7 @@ def test_document_extraction_transient_failure_retry_and_dedup(
     # Inbox must remain clean so retry is not blocked, and doc must not be marked failed
     with databases.owner.connect() as c:
         inbox_cnt = c.execute(
-            text(
-                "SELECT count(*) FROM inbox_processed "
-                "WHERE consumer = :c AND event_id = :e"
-            ),
+            text("SELECT count(*) FROM inbox_processed WHERE consumer = :c AND event_id = :e"),
             {"c": DOCUMENTS_CONSUMER, "e": uuid.UUID(event_id)},
         ).scalar_one()
         status = c.execute(
@@ -1763,10 +1737,7 @@ def test_document_extraction_transient_failure_retry_and_dedup(
             {"d": uuid.UUID(doc_id)},
         ).scalar_one()
         inbox_cnt2 = c.execute(
-            text(
-                "SELECT count(*) FROM inbox_processed "
-                "WHERE consumer = :c AND event_id = :e"
-            ),
+            text("SELECT count(*) FROM inbox_processed WHERE consumer = :c AND event_id = :e"),
             {"c": DOCUMENTS_CONSUMER, "e": uuid.UUID(event_id)},
         ).scalar_one()
     assert status2 == "completed"
@@ -1785,14 +1756,18 @@ def test_document_extraction_transient_failure_retry_and_dedup(
     assert up2.status_code == 201, up2.text
     doc2_id = up2.json()["id"]
     with databases.owner.connect() as c:
-        row2 = c.execute(
-            text(
-                "SELECT id, type, schema_version, tenant_id, correlation_id, payload "
-                "FROM outbox_event WHERE tenant_id = :t "
-                "AND type = 'library.document.extraction.requested' ORDER BY created_at DESC LIMIT 1"
-            ),
-            {"t": uuid.UUID(owner.tenant_id)},
-        ).mappings().first()
+        row2 = (
+            c.execute(
+                text(
+                    "SELECT id, type, schema_version, tenant_id, correlation_id, payload "
+                    "FROM outbox_event WHERE tenant_id = :t "
+                    "AND type = 'library.document.extraction.requested' ORDER BY created_at DESC LIMIT 1"
+                ),
+                {"t": uuid.UUID(owner.tenant_id)},
+            )
+            .mappings()
+            .first()
+        )
     assert row2 is not None
     body2 = json.dumps(
         {

@@ -51,8 +51,12 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_workflow_task_tenant"),
         sa.ForeignKeyConstraint(["assignee_id"], ["app_user.id"], name="fk_workflow_task_assignee"),
         sa.ForeignKeyConstraint(["assigner_id"], ["app_user.id"], name="fk_workflow_task_assigner"),
-        sa.ForeignKeyConstraint(["completed_by"], ["app_user.id"], name="fk_workflow_task_completed_by"),
-        sa.ForeignKeyConstraint(["created_by"], ["app_user.id"], name="fk_workflow_task_created_by"),
+        sa.ForeignKeyConstraint(
+            ["completed_by"], ["app_user.id"], name="fk_workflow_task_completed_by"
+        ),
+        sa.ForeignKeyConstraint(
+            ["created_by"], ["app_user.id"], name="fk_workflow_task_created_by"
+        ),
     )
 
     op.create_index("ix_workflow_task_tenant_id", "workflow_task", ["tenant_id"])

@@ -58,7 +58,9 @@ def _view(d: LibraryDocument) -> dict[str, Any]:
     }
 
 
-def _accessible_folder(s: Any, p: Principal, folder_id: uuid.UUID | None, *, write: bool = False) -> LibraryFolder | None:
+def _accessible_folder(
+    s: Any, p: Principal, folder_id: uuid.UUID | None, *, write: bool = False
+) -> LibraryFolder | None:
     if folder_id is None:
         return None
     row = s.get(LibraryFolder, folder_id)
@@ -66,7 +68,17 @@ def _accessible_folder(s: Any, p: Principal, folder_id: uuid.UUID | None, *, wri
         raise NotFound("folder not found")
     if row.owner_id == p.user_id or "tenant.admin" in p.permissions:
         return row
-    shared = s.execute(select(LibraryDocument.id).where(LibraryDocument.folder_id == row.id, LibraryDocument.id.in_(select(LibraryShare.document_id).where(LibraryShare.user_id == p.user_id, *([LibraryShare.permission == "write"] if write else []))))).first()
+    shared = s.execute(
+        select(LibraryDocument.id).where(
+            LibraryDocument.folder_id == row.id,
+            LibraryDocument.id.in_(
+                select(LibraryShare.document_id).where(
+                    LibraryShare.user_id == p.user_id,
+                    *([LibraryShare.permission == "write"] if write else []),
+                )
+            ),
+        )
+    ).first()
     if shared is None:
         raise NotFound("folder not found")
     return row
@@ -99,9 +111,7 @@ def list_folders(ctx: PlatformContext, p: Principal) -> list[dict[str, Any]]:
                 "name": f.name,
                 "parent_id": str(f.parent_id) if f.parent_id else None,
             }
-            for f in s.execute(
-                stmt.order_by(LibraryFolder.name)
-            ).scalars()
+            for f in s.execute(stmt.order_by(LibraryFolder.name)).scalars()
         ]
 
 
@@ -115,7 +125,11 @@ def create_folder(
         if not clean:
             raise ValidationFailed("folder name cannot be empty")
         row = LibraryFolder(
-            id=uuid.uuid4(), tenant_id=p.tenant_id, owner_id=p.user_id, name=clean, parent_id=parent_id
+            id=uuid.uuid4(),
+            tenant_id=p.tenant_id,
+            owner_id=p.user_id,
+            name=clean,
+            parent_id=parent_id,
         )
         s.add(row)
         return {
@@ -125,7 +139,14 @@ def create_folder(
         }
 
 
-def update_folder(ctx: PlatformContext, p: Principal, folder_id: uuid.UUID, name: str | None, parent_id: uuid.UUID | None, move_parent: bool) -> dict[str, Any]:
+def update_folder(
+    ctx: PlatformContext,
+    p: Principal,
+    folder_id: uuid.UUID,
+    name: str | None,
+    parent_id: uuid.UUID | None,
+    move_parent: bool,
+) -> dict[str, Any]:
     authorize(p, "document.write")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         folder = _accessible_folder(s, p, folder_id, write=True)
@@ -146,7 +167,11 @@ def update_folder(ctx: PlatformContext, p: Principal, folder_id: uuid.UUID, name
                 ancestor = s.get(LibraryFolder, cursor)
                 cursor = ancestor.parent_id if ancestor else None
             folder.parent_id = parent_id
-        return {"id": str(folder.id), "name": folder.name, "parent_id": str(folder.parent_id) if folder.parent_id else None}
+        return {
+            "id": str(folder.id),
+            "name": folder.name,
+            "parent_id": str(folder.parent_id) if folder.parent_id else None,
+        }
 
 
 def delete_folder(ctx: PlatformContext, p: Principal, folder_id: uuid.UUID) -> None:
@@ -154,9 +179,15 @@ def delete_folder(ctx: PlatformContext, p: Principal, folder_id: uuid.UUID) -> N
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         folder = _accessible_folder(s, p, folder_id, write=True)
         assert folder is not None
-        if s.execute(select(LibraryFolder.id).where(LibraryFolder.parent_id == folder_id, LibraryFolder.archived_at.is_(None))).first():
+        if s.execute(
+            select(LibraryFolder.id).where(
+                LibraryFolder.parent_id == folder_id, LibraryFolder.archived_at.is_(None)
+            )
+        ).first():
             raise Conflict("folder must be empty before deletion")
-        if s.execute(select(LibraryDocument.id).where(LibraryDocument.folder_id == folder_id).limit(1)).first():
+        if s.execute(
+            select(LibraryDocument.id).where(LibraryDocument.folder_id == folder_id).limit(1)
+        ).first():
             raise Conflict("move documents out of folder before deletion")
         s.delete(folder)
 
@@ -557,11 +588,15 @@ def delete_version(
         s.execute(delete(LibraryVersion).where(LibraryVersion.id == v.id))
         # If this was the current version, roll back to the next highest.
         if d.current_version == version_no:
-            next_v = s.execute(
-                select(LibraryVersion)
-                .where(LibraryVersion.document_id == doc_id)
-                .order_by(LibraryVersion.version_no.desc())
-            ).scalars().first()
+            next_v = (
+                s.execute(
+                    select(LibraryVersion)
+                    .where(LibraryVersion.document_id == doc_id)
+                    .order_by(LibraryVersion.version_no.desc())
+                )
+                .scalars()
+                .first()
+            )
             d.current_version = next_v.version_no if next_v else 0
         d.updated_at = datetime.now(UTC)
         _audit(s, p, "library.document.version_deleted", d.id, {"version_no": version_no})
@@ -585,9 +620,7 @@ def check_retention_eligibility(
             "retention_reason": reason,
             "legal_hold_blocked": holds_blocked,
             "legal_hold_reason": hold_reason,
-            "retention_rule_id": (
-                str(d.retention_rule_id) if d.retention_rule_id else None
-            ),
+            "retention_rule_id": (str(d.retention_rule_id) if d.retention_rule_id else None),
             "retention_assigned_at": (
                 d.retention_assigned_at.isoformat() if d.retention_assigned_at else None
             ),
@@ -654,9 +687,7 @@ def assign_retention_policy(
             )
             return _view(d)
 
-        rule = get_active_retention_rule(
-            s, retention_rule_id, scope_module="documents", as_of=now
-        )
+        rule = get_active_retention_rule(s, retention_rule_id, scope_module="documents", as_of=now)
         if rule is None:
             raise ValidationFailed(
                 "retention_rule_id is not an active retention rule for documents"
@@ -701,9 +732,7 @@ def assign_retention_policy(
         return _view(d)
 
 
-def expire_documents(
-    ctx: PlatformContext, p: Principal, *, dry_run: bool = True
-) -> dict[str, Any]:
+def expire_documents(ctx: PlatformContext, p: Principal, *, dry_run: bool = True) -> dict[str, Any]:
     """Background cleanup: move retention-expired documents to trash.
 
     Only documents with an active `delete` retention rule whose retention period
@@ -725,15 +754,9 @@ def expire_documents(
         processed: list[dict[str, Any]] = []
         skipped: list[dict[str, Any]] = []
         for d in candidates:
-            hold_hit = (
-                global_hold
-                or d.id in held_ids
-                or f"document:{d.id}" in held_refs
-            )
+            hold_hit = global_hold or d.id in held_ids or f"document:{d.id}" in held_refs
             if hold_hit:
-                skipped.append(
-                    {"document_id": str(d.id), "reason": "legal_hold_active"}
-                )
+                skipped.append({"document_id": str(d.id), "reason": "legal_hold_active"})
                 continue
             if dry_run:
                 processed.append(
@@ -772,9 +795,7 @@ def expire_documents(
         }
 
 
-def get_extraction_status(
-    ctx: PlatformContext, p: Principal, doc_id: uuid.UUID
-) -> dict[str, Any]:
+def get_extraction_status(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> dict[str, Any]:
     """Return the extraction status of a library document."""
     authorize(p, "document.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
@@ -838,9 +859,7 @@ def retry_extraction(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> d
         }
 
 
-def _check_retention_eligible(
-    s: Any, d: LibraryDocument, *, permanent: bool = False
-) -> None:
+def _check_retention_eligible(s: Any, d: LibraryDocument, *, permanent: bool = False) -> None:
     """Raise Conflict if retention policy prevents the requested operation."""
     eligible, reason = _retention_eligibility(s, d)
     if permanent and not eligible:
@@ -850,7 +869,9 @@ def _check_retention_eligible(
 def _retention_eligibility(s: Any, d: LibraryDocument) -> tuple[bool, str]:
     """Check if a document's retention period and grace window have expired."""
     now = datetime.now(UTC)
-    dates = [dt for dt in (d.retention_expires_at, d.permanent_delete_eligible_at) if dt is not None]
+    dates = [
+        dt for dt in (d.retention_expires_at, d.permanent_delete_eligible_at) if dt is not None
+    ]
     if not dates:
         return True, "no_retention_rule"
     effective_eligible = max(dates)
@@ -859,9 +880,7 @@ def _retention_eligibility(s: Any, d: LibraryDocument) -> tuple[bool, str]:
     return False, f"retention_until_{effective_eligible.isoformat()}"
 
 
-def _legal_hold_blocked(
-    s: Any, doc_id: uuid.UUID
-) -> tuple[bool, str]:
+def _legal_hold_blocked(s: Any, doc_id: uuid.UUID) -> tuple[bool, str]:
     """Check if a document is blocked by an active legal hold."""
     global_hold, held_ids, held_refs = list_active_legal_holds(s, "documents")
     if global_hold or doc_id in held_ids or f"document:{doc_id}" in held_refs:
@@ -914,9 +933,7 @@ def _view(d: LibraryDocument) -> dict[str, Any]:
             d.retention_expires_at.isoformat() if d.retention_expires_at else None
         ),
         "permanent_delete_eligible_at": (
-            d.permanent_delete_eligible_at.isoformat()
-            if d.permanent_delete_eligible_at
-            else None
+            d.permanent_delete_eligible_at.isoformat() if d.permanent_delete_eligible_at else None
         ),
         "created_at": d.created_at.isoformat(),
         "updated_at": d.updated_at.isoformat(),
