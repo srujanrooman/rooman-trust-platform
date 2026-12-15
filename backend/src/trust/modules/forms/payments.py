@@ -62,8 +62,10 @@ class MockLocalPaymentAdapter:
     simulated = True
 
     def __init__(self, webhook_secret: str | None = None) -> None:
-        self._secret = webhook_secret or os.environ.get(
-            "TRUST_MOCK_PAYMENT_WEBHOOK_SECRET", "rooman-mock-payment-dev-secret"
+        self._secret = (
+            webhook_secret
+            or os.environ.get("TRUST_MOCK_PAYMENT_WEBHOOK_SECRET")
+            or "rooman-mock-payment-dev-secret"
         )
 
     def validate_configured(self) -> None:

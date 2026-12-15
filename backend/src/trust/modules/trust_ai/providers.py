@@ -11,7 +11,7 @@ import time
 from collections.abc import Coroutine
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 from urllib.parse import urlparse
 
 import httpx
@@ -129,7 +129,10 @@ def _effective_timeout(configured_timeout: float, requested_timeout: float) -> f
     return min(configured_timeout, requested_timeout)
 
 
-def _run_sync[T](coro: Coroutine[Any, Any, T]) -> T:
+T = TypeVar("T")
+
+
+def _run_sync(coro: Coroutine[Any, Any, T]) -> T:  # noqa: UP047 - supports older mypy
     try:
         asyncio.get_running_loop()
     except RuntimeError:
