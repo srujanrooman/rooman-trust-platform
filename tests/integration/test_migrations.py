@@ -133,7 +133,7 @@ def test_0021_document_library_upgrade_downgrade_and_recovery() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0027"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0028"
             assert (
                 c.execute(text("SELECT to_regclass('public.library_document')")).scalar_one()
                 == "library_document"
@@ -206,7 +206,7 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0027"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0028"
             assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
             assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
             assert (
@@ -1380,25 +1380,25 @@ def test_0008_advisory_lock_and_retention_activation_concurrency() -> None:
         assert active_ids == [r3]
 
 
-def test_0026_0027_workflow_and_negotiation_round_upgrade_rls_and_downgrade() -> None:
+def test_0027_0028_workflow_and_negotiation_round_upgrade_rls_and_downgrade() -> None:
     import uuid
 
     from sqlalchemy import create_engine, inspect
     from sqlalchemy.exc import DBAPIError
 
     with _disposable_postgres() as (engine, cfg):
-        command.upgrade(cfg, "0025")
+        command.upgrade(cfg, "0026")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0025"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0026"
             assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() is None
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
                 is None
             )
 
-        command.upgrade(cfg, "0027")
+        command.upgrade(cfg, "0028")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0027"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0028"
             assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() == "workflow"
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
@@ -1516,18 +1516,18 @@ def test_0026_0027_workflow_and_negotiation_round_upgrade_rls_and_downgrade() ->
         finally:
             app_engine.dispose()
 
-        command.downgrade(cfg, "0025")
+        command.downgrade(cfg, "0026")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0025"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0026"
             assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() is None
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
                 is None
             )
 
-        command.upgrade(cfg, "0027")
+        command.upgrade(cfg, "0028")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0027"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0028"
             assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() == "workflow"
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
