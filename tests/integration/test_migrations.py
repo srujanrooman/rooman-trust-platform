@@ -12,13 +12,13 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
-
 from trust.platform.authorization.catalogue import PERMISSIONS, ROLES
 from trust.shared.settings import get_settings
 
 pytestmark = pytest.mark.integration
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
+DOCUMENT_0021_PERMS = {"document.read", "document.write", "document.share"}
 
 
 @contextmanager
@@ -28,7 +28,7 @@ def _disposable_postgres() -> Iterator[tuple[Engine, Config]]:
 
         container = PostgresContainer("postgres:17-alpine", driver="psycopg")
         container.start()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — Docker/runtime errors make this test unavailable
         pytest.skip(f"no Docker/PostgreSQL available for migration tests: {exc}")
 
     prev_url = os.environ.get("TRUST_MIGRATION_DATABASE_URL")
@@ -86,6 +86,76 @@ def _role_perms(engine: Engine, role_key: str) -> set[str]:
         )
 
 
+def test_0021_document_library_upgrade_downgrade_and_recovery() -> None:
+    with _disposable_postgres() as (engine, cfg):
+        command.upgrade(cfg, "0021")
+        with engine.connect() as c:
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0021"
+            )
+            for table in (
+                "library_folder",
+                "library_document",
+                "library_version",
+                "library_share",
+            ):
+                assert (
+                    c.execute(
+                        text("SELECT to_regclass(:name)"), {"name": table}
+                    ).scalar_one()
+                    == table
+                )
+                assert c.execute(
+                    text(
+                        "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = to_regclass(:name)"
+                    ),
+                    {"name": table},
+                ).scalar_one()
+            indexes = set(
+                c.execute(
+                    text("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'")
+                ).scalars()
+            )
+            assert {
+                "ix_library_folder_tenant_id",
+                "ix_library_folder_parent_id",
+                "ix_library_document_tenant_id",
+                "ix_library_document_folder_id",
+            } <= indexes
+
+        command.downgrade(cfg, "0020")
+        with engine.connect() as c:
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0020"
+            )
+            assert (
+                c.execute(
+                    text("SELECT to_regclass('public.library_document')")
+                ).scalar_one()
+                is None
+            )
+            assert not set(
+                c.execute(
+                    text("SELECT key FROM permission WHERE key LIKE 'document.%'")
+                ).scalars()
+            )
+
+        command.upgrade(cfg, "head")
+        with engine.connect() as c:
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                == "0024"
+            )
+            assert (
+                c.execute(
+                    text("SELECT to_regclass('public.library_document')")
+                ).scalar_one()
+                == "library_document"
+            )
+
+
 def test_fresh_install_step_ownership_and_catalogue_parity() -> None:
     with _disposable_postgres() as (engine, cfg):
         command.upgrade(cfg, "0002")
@@ -107,24 +177,36 @@ def test_fresh_install_step_ownership_and_catalogue_parity() -> None:
 
         command.upgrade(cfg, "0004")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0004"
+            )
             perms_0004 = set(c.execute(text("SELECT key FROM permission")).scalars())
         assert "form.review" not in perms_0004
 
         command.upgrade(cfg, "0005")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0005"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0005"
+            )
             perms_0005 = set(c.execute(text("SELECT key FROM permission")).scalars())
         assert "form.review" in perms_0005
         assert "vault.item.rotate" not in perms_0005
 
         command.upgrade(cfg, "0006")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0006"
+            )
             perms = set(c.execute(text("SELECT key FROM permission")).scalars())
-        assert perms == set(PERMISSIONS) - PRIVACY_0008_PERMS
+        assert perms == set(PERMISSIONS) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS
         for role_key, (_, expected) in ROLES.items():
-            assert _role_perms(engine, role_key) == set(expected) - PRIVACY_0008_PERMS, role_key
+            assert (
+                _role_perms(engine, role_key)
+                == set(expected) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS
+            ), role_key
 
 
 def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
@@ -134,9 +216,17 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.downgrade(cfg, "0003")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0003"
-            assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() is None
-            permission_keys = set(c.execute(text("SELECT key FROM permission")).scalars())
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0003"
+            )
+            assert (
+                c.execute(text("SELECT to_regclass('public.contract')")).scalar()
+                is None
+            )
+            permission_keys = set(
+                c.execute(text("SELECT key FROM permission")).scalars()
+            )
         assert "contract.read" in permission_keys
         assert _role_perms(engine, "external_vendor") == {
             "vendor.read",
@@ -149,11 +239,20 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0020"
-            assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
-            assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
             assert (
-                c.execute(text("SELECT to_regclass('public.vault_item')")).scalar() == "vault_item"
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0024"
+            )
+            assert (
+                c.execute(text("SELECT to_regclass('public.contract')")).scalar()
+                == "contract"
+            )
+            assert (
+                c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
+            )
+            assert (
+                c.execute(text("SELECT to_regclass('public.vault_item')")).scalar()
+                == "vault_item"
             )
             assert (
                 c.execute(text("SELECT to_regclass('public.privacy_request')")).scalar()
@@ -242,9 +341,15 @@ def test_0005_downgrade_to_0004_reupgrade_and_db_integrity_constraints() -> None
         # Downgrade 0005 -> 0004 removes only 0005 objects and preserves 0004.
         command.downgrade(cfg, "0004")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0004"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0004"
+            )
             assert c.execute(text("SELECT to_regclass('public.form')")).scalar() is None
-            assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
+            assert (
+                c.execute(text("SELECT to_regclass('public.contract')")).scalar()
+                == "contract"
+            )
             perms_0004 = set(c.execute(text("SELECT key FROM permission")).scalars())
         assert "form.review" not in perms_0004
         assert "contract.read" in _role_perms(engine, "external_vendor")
@@ -252,12 +357,20 @@ def test_0005_downgrade_to_0004_reupgrade_and_db_integrity_constraints() -> None
         # Re-upgrade 0004 -> 0005 restores 0005 objects and form.review; 0006 restores full parity.
         command.upgrade(cfg, "0005")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0005"
-            assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0005"
+            )
+            assert (
+                c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
+            )
         assert "form.review" in _role_perms(engine, "compliance_officer")
         command.upgrade(cfg, "0006")
         for role_key, (_, expected) in ROLES.items():
-            assert _role_perms(engine, role_key) == set(expected) - PRIVACY_0008_PERMS, role_key
+            assert (
+                _role_perms(engine, role_key)
+                == set(expected) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS
+            ), role_key
 
 
 def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
@@ -282,11 +395,15 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
             )
             with owner_engine.connect() as c:
                 role = c.execute(
-                    text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'trust_app'")
+                    text(
+                        "SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = 'trust_app'"
+                    )
                 ).one()
                 assert role.rolsuper is False and role.rolbypassrls is False
                 owners = c.execute(
-                    text("SELECT tablename, tableowner FROM pg_tables WHERE tablename = ANY(:t)"),
+                    text(
+                        "SELECT tablename, tableowner FROM pg_tables WHERE tablename = ANY(:t)"
+                    ),
                     {"t": list(forms_tables)},
                 ).all()
             assert len(owners) == len(forms_tables)
@@ -301,7 +418,9 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
             )
             with owner_engine.begin() as c:
                 c.execute(
-                    text("INSERT INTO tenant (id, slug, name) VALUES (:i, 't-own', 'Own')"),
+                    text(
+                        "INSERT INTO tenant (id, slug, name) VALUES (:i, 't-own', 'Own')"
+                    ),
                     {"i": tid},
                 )
                 c.execute(
@@ -338,7 +457,9 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
                     text("SELECT set_config('app.tenant_id', :t, true)"),
                     {"t": str(tid)},
                 )
-                c.execute(text("UPDATE form_submission_history SET to_status = 'accepted'"))
+                c.execute(
+                    text("UPDATE form_submission_history SET to_status = 'accepted'")
+                )
 
             with pytest.raises(DBAPIError), app_engine.begin() as c:
                 c.execute(
@@ -356,17 +477,24 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
                 )
 
             with pytest.raises(DBAPIError), app_engine.begin() as c:
-                c.execute(text("ALTER TABLE form_submission_history DISABLE TRIGGER ALL"))
+                c.execute(
+                    text("ALTER TABLE form_submission_history DISABLE TRIGGER ALL")
+                )
 
             # Step 17: migration 0006 downgrade -> 0005 -> re-upgrade -> 0006, RLS, FKs,
             # append-only vault_access_log, and exact 10-value access action constraint.
             command.downgrade(cfg, "0005")
             command.upgrade(cfg, "0006")
             with owner_engine.connect() as c:
-                assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
+                assert (
+                    c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                    == "0006"
+                )
                 vault_tables = ("vault_item", "vault_grant", "vault_access_log")
                 owners = c.execute(
-                    text("SELECT tablename, tableowner FROM pg_tables WHERE tablename = ANY(:t)"),
+                    text(
+                        "SELECT tablename, tableowner FROM pg_tables WHERE tablename = ANY(:t)"
+                    ),
                     {"t": list(vault_tables)},
                 ).all()
                 rls = c.execute(
@@ -376,22 +504,32 @@ def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
                     ),
                     {"t": list(vault_tables)},
                 ).all()
-                assert len(owners) == 3 and all(row.tableowner != "trust_app" for row in owners)
+                assert len(owners) == 3 and all(
+                    row.tableowner != "trust_app" for row in owners
+                )
                 assert len(rls) == 3 and all(
                     r.relrowsecurity and r.relforcerowsecurity for r in rls
                 )
-                assert "vault.item.reveal" in _role_perms(owner_engine, "vault_revealer")
-                assert "vault.item.reveal" not in _role_perms(owner_engine, "tenant_admin")
+                assert "vault.item.reveal" in _role_perms(
+                    owner_engine, "vault_revealer"
+                )
+                assert "vault.item.reveal" not in _role_perms(
+                    owner_engine, "tenant_admin"
+                )
 
             tid_a, tid_b = uuid.uuid4(), uuid.uuid4()
             item_a, item_b = uuid.uuid4(), uuid.uuid4()
             with owner_engine.begin() as c:
                 c.execute(
-                    text("INSERT INTO tenant (id, slug, name) VALUES (:i, 't-va', 'VA')"),
+                    text(
+                        "INSERT INTO tenant (id, slug, name) VALUES (:i, 't-va', 'VA')"
+                    ),
                     {"i": tid_a},
                 )
                 c.execute(
-                    text("INSERT INTO tenant (id, slug, name) VALUES (:i, 't-vb', 'VB')"),
+                    text(
+                        "INSERT INTO tenant (id, slug, name) VALUES (:i, 't-vb', 'VB')"
+                    ),
                     {"i": tid_b},
                 )
                 for cur_tid, cur_item, cur_name in (
@@ -516,7 +654,10 @@ def test_0007_downgrade_to_0006_and_reupgrade_preserves_0006_state() -> None:
     with _disposable_postgres() as (engine, cfg):
         command.upgrade(cfg, "0007")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0007"
+            )
             tables_0007 = set(
                 c.execute(
                     text(
@@ -530,7 +671,10 @@ def test_0007_downgrade_to_0006_and_reupgrade_preserves_0006_state() -> None:
 
         command.downgrade(cfg, "0006")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0006"
+            )
             remaining = list(
                 c.execute(
                     text(
@@ -544,7 +688,10 @@ def test_0007_downgrade_to_0006_and_reupgrade_preserves_0006_state() -> None:
 
         command.upgrade(cfg, "0007")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0007"
+            )
 
 
 def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
@@ -562,7 +709,10 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
     with _disposable_postgres() as (engine, cfg):
         command.upgrade(cfg, "0008")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0008"
+            )
             tables = set(
                 c.execute(
                     text(
@@ -580,9 +730,11 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
                 == "uq_retention_rule_active_key"
             )
             perms = set(c.execute(text("SELECT key FROM permission")).scalars())
-        assert perms == set(PERMISSIONS)
+        assert perms == set(PERMISSIONS) - DOCUMENT_0021_PERMS
         for role_key, (_, expected) in ROLES.items():
-            assert _role_perms(engine, role_key) == set(expected), role_key
+            assert (
+                _role_perms(engine, role_key) == set(expected) - DOCUMENT_0021_PERMS
+            ), role_key
 
         # Explicit least-privilege checks
         ta_perms = _role_perms(engine, "tenant_admin")
@@ -596,15 +748,24 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
         assert PRIVACY_0008_PERMS | {"privacy.request.manage"} <= _role_perms(
             engine, "compliance_officer"
         )
-        auditor_priv = {p for p in _role_perms(engine, "auditor") if p.startswith("privacy.")}
+        auditor_priv = {
+            p for p in _role_perms(engine, "auditor") if p.startswith("privacy.")
+        }
         assert auditor_priv == {"privacy.read"}
-        ext_priv = {p for p in _role_perms(engine, "external_vendor") if p.startswith("privacy.")}
+        ext_priv = {
+            p
+            for p in _role_perms(engine, "external_vendor")
+            if p.startswith("privacy.")
+        }
         assert ext_priv == set()
 
         # Downgrade to 0007 removes 0008 tables and 0008-owned permissions only, preserving privacy.request.manage
         command.downgrade(cfg, "0007")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0007"
+            )
             remaining = list(
                 c.execute(
                     text(
@@ -624,9 +785,14 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
         # Re-upgrade to 0008
         command.upgrade(cfg, "0008")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0008"
+            )
         for role_key, (_, expected) in ROLES.items():
-            assert _role_perms(engine, role_key) == set(expected), role_key
+            assert (
+                _role_perms(engine, role_key) == set(expected) - DOCUMENT_0021_PERMS
+            ), role_key
 
 
 def test_0008_permission_seeding_fails_fast_on_preexisting_keys() -> None:
@@ -644,8 +810,14 @@ def test_0008_permission_seeding_fails_fast_on_preexisting_keys() -> None:
 
         # Atomic failure: no partial 0008 tables or permissions remain, privacy.request.manage untouched
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
-            assert c.execute(text("SELECT to_regclass('public.privacy_request')")).scalar() is None
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0007"
+            )
+            assert (
+                c.execute(text("SELECT to_regclass('public.privacy_request')")).scalar()
+                is None
+            )
             perms = set(c.execute(text("SELECT key FROM permission")).scalars())
         assert "privacy.hold.manage" not in perms
         assert "privacy.request.manage" in perms
@@ -671,7 +843,10 @@ def test_0008_permission_seeding_fails_fast_on_preexisting_keys() -> None:
         with pytest.raises(RuntimeError):
             command.upgrade(cfg, "0008")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"
+            assert (
+                c.execute(text("SELECT version_num FROM alembic_version")).scalar()
+                == "0007"
+            )
             assert "privacy.read" not in set(
                 c.execute(text("SELECT key FROM permission")).scalars()
             )
@@ -690,15 +865,21 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
         actor = uuid.uuid4()
         with engine.begin() as c:
             c.execute(
-                text("INSERT INTO tenant (id, slug, name) VALUES (:id, 't-a', 'Tenant A')"),
+                text(
+                    "INSERT INTO tenant (id, slug, name) VALUES (:id, 't-a', 'Tenant A')"
+                ),
                 {"id": tid_a},
             )
             c.execute(
-                text("INSERT INTO tenant (id, slug, name) VALUES (:id, 't-b', 'Tenant B')"),
+                text(
+                    "INSERT INTO tenant (id, slug, name) VALUES (:id, 't-b', 'Tenant B')"
+                ),
                 {"id": tid_b},
             )
 
-        app_engine = create_engine(engine.url.set(username="trust_app", password="disposable-pw"))
+        app_engine = create_engine(
+            engine.url.set(username="trust_app", password="disposable-pw")
+        )
         try:
             # 1. Retention rule anchor_event, partial unique active index, and RLS
             rule_1, rule_2 = uuid.uuid4(), uuid.uuid4()
@@ -739,14 +920,18 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                     text("SELECT set_config('app.tenant_id', :t, true)"),
                     {"t": str(tid_b)},
                 )
-                assert c.execute(text("SELECT count(*) FROM retention_rule")).scalar() == 0
+                assert (
+                    c.execute(text("SELECT count(*) FROM retention_rule")).scalar() == 0
+                )
             # trust_app cannot DELETE from mutable tables
             with pytest.raises(DBAPIError), app_engine.begin() as c:
                 c.execute(
                     text("SELECT set_config('app.tenant_id', :t, true)"),
                     {"t": str(tid_a)},
                 )
-                c.execute(text("DELETE FROM retention_rule WHERE id = :id"), {"id": rule_1})
+                c.execute(
+                    text("DELETE FROM retention_rule WHERE id = :id"), {"id": rule_1}
+                )
 
             # 2. legal_hold 3-state scope: 3 positive + 3 negative
             hold_1 = uuid.uuid4()
@@ -817,7 +1002,9 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                 )
             with pytest.raises(DBAPIError), engine.begin() as c:
                 c.execute(
-                    text("UPDATE legal_hold_event SET reason_code = 'OTHER' WHERE id = :id"),
+                    text(
+                        "UPDATE legal_hold_event SET reason_code = 'OTHER' WHERE id = :id"
+                    ),
                     {"id": ev_hold},
                 )
             with pytest.raises(DBAPIError), engine.begin() as c:
@@ -1021,10 +1208,14 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                 )
 
             with pytest.raises(DBAPIError), engine.begin() as c:
-                c.execute(text("DELETE FROM legal_hold_event WHERE id = :id"), {"id": ev_hold})
+                c.execute(
+                    text("DELETE FROM legal_hold_event WHERE id = :id"), {"id": ev_hold}
+                )
             with pytest.raises(DBAPIError), engine.begin() as c:
                 c.execute(
-                    text("UPDATE privacy_request_event SET action = 'tamper' WHERE id = :id"),
+                    text(
+                        "UPDATE privacy_request_event SET action = 'tamper' WHERE id = :id"
+                    ),
                     {"id": ev_req},
                 )
             with pytest.raises(DBAPIError), engine.begin() as c:
@@ -1163,7 +1354,9 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                         text("SELECT set_config('app.tenant_id', :t, true)"),
                         {"t": str(tid_a)},
                     )
-                    c.execute(text(sql), {"id": uuid.uuid4(), "t": tid_a, "u": actor, **extra})
+                    c.execute(
+                        text(sql), {"id": uuid.uuid4(), "t": tid_a, "u": actor, **extra}
+                    )
 
             # 7. RLS isolation across ALL 9 Privacy & Compliance tables for Tenant B
             with app_engine.begin() as c:
@@ -1182,7 +1375,9 @@ def test_0008_rls_fks_triggers_grants_and_constraints() -> None:
                     "compliance_control",
                     "evidence_item",
                 ):
-                    assert c.execute(text(f"SELECT count(*) FROM {tbl}")).scalar() == 0, tbl
+                    assert (
+                        c.execute(text(f"SELECT count(*) FROM {tbl}")).scalar() == 0
+                    ), tbl
         finally:
             app_engine.dispose()
 
@@ -1198,7 +1393,9 @@ def test_0008_advisory_lock_and_retention_activation_concurrency() -> None:
         r1, r2, r3 = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
         with engine.begin() as c:
             c.execute(
-                text("INSERT INTO tenant (id, slug, name) VALUES (:id, 't-conc', 'Tenant Conc')"),
+                text(
+                    "INSERT INTO tenant (id, slug, name) VALUES (:id, 't-conc', 'Tenant Conc')"
+                ),
                 {"id": tid},
             )
             c.execute(
@@ -1224,7 +1421,9 @@ def test_0008_advisory_lock_and_retention_activation_concurrency() -> None:
                 b_pid = cb.execute(text("SELECT pg_backend_pid()")).scalar()
                 results["b_pid"] = b_pid
                 b_started.set()
-                cb.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": lock_key})
+                cb.execute(
+                    text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": lock_key}
+                )
                 cb.execute(
                     text(
                         "SELECT id FROM retention_rule WHERE tenant_id = :t AND rule_key = 'k1' "
@@ -1248,7 +1447,9 @@ def test_0008_advisory_lock_and_retention_activation_concurrency() -> None:
                 results["ts_b"] = ts_b
 
         with engine.begin() as ca:
-            ca.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": lock_key})
+            ca.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": lock_key}
+            )
             ca.execute(
                 text(
                     "SELECT id FROM retention_rule WHERE tenant_id = :t AND rule_key = 'k1' "

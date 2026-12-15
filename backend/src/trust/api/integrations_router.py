@@ -15,6 +15,7 @@ from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
 from trust.platform.identity.auth import get_principal
 from trust.platform.integrations import service as int_svc
+from trust.shared.rate_limit import enforce_api_key_rate_limit
 
 router = APIRouter(prefix="/api/v1/integrations", tags=["integrations"])
 
@@ -139,6 +140,7 @@ def api_key_list_forms(
 ) -> dict[str, Any]:
     ctx = _ctx(request)
     tenant_id, key_row = int_svc.authenticate_api_key(ctx, x_api_key, "forms.read")
+    enforce_api_key_rate_limit(ctx.settings, str(tenant_id), str(key_row.id))
     p = _api_key_principal(tenant_id, key_row.id, key_row.scopes)
     return {"items": list_forms(ctx, p)}
 
@@ -151,6 +153,7 @@ def api_key_list_submissions(
 ) -> dict[str, Any]:
     ctx = _ctx(request)
     tenant_id, key_row = int_svc.authenticate_api_key(ctx, x_api_key, "submissions.read")
+    enforce_api_key_rate_limit(ctx.settings, str(tenant_id), str(key_row.id))
     p = _api_key_principal(tenant_id, key_row.id, key_row.scopes)
     return {"items": list_submissions(ctx, p, form_id=form_id)}
 
@@ -169,6 +172,7 @@ def api_key_create_submission(
 ) -> dict[str, Any]:
     ctx = _ctx(request)
     tenant_id, key_row = int_svc.authenticate_api_key(ctx, x_api_key, "submissions.write")
+    enforce_api_key_rate_limit(ctx.settings, str(tenant_id), str(key_row.id))
     p = _api_key_principal(tenant_id, key_row.id, key_row.scopes)
     return create_submission(
         ctx,
@@ -197,6 +201,7 @@ def api_key_list_vault_items(
 
     ctx = _ctx(request)
     tenant_id, key_row = int_svc.authenticate_api_key(ctx, x_api_key, "vault.read_meta")
+    enforce_api_key_rate_limit(ctx.settings, str(tenant_id), str(key_row.id))
     with tenant_session(tenant_id, ctx.engine, key_row.created_by) as s:
         rows = s.scalars(
             select(VaultItem).where(VaultItem.status == "active").order_by(VaultItem.name.asc())
@@ -219,6 +224,7 @@ def api_key_workload_sync_secret(
 
     ctx = _ctx(request)
     tenant_id, key_row = int_svc.authenticate_api_key(ctx, x_api_key, "vault.workload_sync")
+    enforce_api_key_rate_limit(ctx.settings, str(tenant_id), str(key_row.id))
     ns_tag = f"k8s-ns:{body.namespace.strip().lower()}"
     wl_tag = f"workload:{body.workload_name.strip().lower()}"
 

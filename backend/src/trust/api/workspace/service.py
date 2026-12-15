@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, func, or_, select
 
 from trust.modules.contracts.models import Contract, ContractApproval, ContractObligation
-from trust.modules.documents.models import DocumentExtraction
+from trust.modules.documents.models import (
+    DocumentChunk,
+    DocumentExtraction,
+    LibraryDocument,
+    LibraryShare,
+)
 from trust.modules.forms.models import (
     Form,
     FormApprovalStage,
@@ -282,38 +288,6 @@ def get_workspace_dashboard(ctx: PlatformContext, p: Principal) -> dict[str, Any
                         }
                     )
 
-        if "vendor.read" in perms:
-            vn_total = s.scalar(select(func.count()).select_from(Vendor)) or 0
-            vn_active = (
-                s.scalar(select(func.count()).select_from(Vendor).where(Vendor.status == "active"))
-                or 0
-            )
-            vn_pending = (
-                s.scalar(
-                    select(func.count())
-                    .select_from(Vendor)
-                    .where(
-                        Vendor.status.in_(
-                            ["submitted", "under_review", "pending_approval", "needs_info"]
-                        )
-                    )
-                )
-                or 0
-            )
-            risk_rows = s.execute(
-                select(Vendor.risk_tier, func.count()).group_by(Vendor.risk_tier)
-            ).all()
-            risk_dist = {"low": 0, "medium": 0, "high": 0, "critical": 0, "unrated": 0}
-            for tier, cnt in risk_rows:
-                key = tier if tier in risk_dist else "unrated"
-                risk_dist[key] += int(cnt)
-            result["vendors"] = {
-                "total": int(vn_total),
-                "active": int(vn_active),
-                "pending_reviews": int(vn_pending),
-                "risk_distribution": risk_dist,
-            }
-
         if "vendor.read" in perms or "form.read" in perms or "contract.read" in perms:
             v_docs_count = (
                 s.scalar(select(func.count()).select_from(VendorDocument)) or 0
@@ -445,6 +419,8 @@ def search_workspace(
     category: str = "all",
     limit: int = 20,
     offset: int = 0,
+    folder_id: uuid.UUID | None = None,
+    status: str | None = None,
 ) -> dict[str, Any]:
     """Tenant-isolated, permission-checked global search across workspace entities (metadata only)."""
     clean_q = query.strip()
@@ -535,6 +511,101 @@ def search_workspace(
                         "subtitle": f"Risk: {v.risk_tier or 'unrated'}",
                         "status": v.status,
                         "url": f"/vendors/{v.id}",
+                    }
+                )
+
+        if cat in ("all", "documents") and "document.read" in perms:
+            # Accessible library documents: owner OR share (document-level authorization)
+            accessible_stmt = select(LibraryDocument).where(
+                LibraryDocument.tenant_id == p.tenant_id,
+                or_(
+                    LibraryDocument.owner_id == p.user_id,
+                    LibraryDocument.id.in_(
+                        select(LibraryShare.document_id).where(
+                            LibraryShare.user_id == p.user_id
+                        )
+                    ),
+                ),
+            )
+
+            # Metadata match: name, description, tags (among accessible docs)
+            meta_hits = s.scalars(
+                accessible_stmt.where(
+                    or_(
+                        LibraryDocument.name.ilike(pattern),
+                        LibraryDocument.description.ilike(pattern),
+                        LibraryDocument.tags.cast(String).ilike(pattern),
+                    )
+                )
+                .order_by(LibraryDocument.updated_at.desc())
+            ).all()
+
+            # Content match: extracted content via FTS (among accessible docs)
+            extracted_doc_ids = s.scalars(
+                select(DocumentExtraction.source_document_id)
+                .join(
+                    DocumentChunk,
+                    (DocumentChunk.extraction_id == DocumentExtraction.id)
+                    & (DocumentChunk.tenant_id == DocumentExtraction.tenant_id),
+                )
+                .distinct()
+                .where(
+                    DocumentExtraction.tenant_id == p.tenant_id,
+                    DocumentExtraction.source_module == "documents",
+                    DocumentExtraction.active.is_(True),
+                    DocumentExtraction.source_document_id.in_(
+                        select(LibraryDocument.id).where(
+                            LibraryDocument.tenant_id == p.tenant_id,
+                            or_(
+                                LibraryDocument.owner_id == p.user_id,
+                                LibraryDocument.id.in_(
+                                    select(LibraryShare.document_id).where(
+                                        LibraryShare.user_id == p.user_id
+                                    )
+                                ),
+                            ),
+                        )
+                    ),
+                    DocumentChunk.tsv.op("@@")(func.plainto_tsquery("english", clean_q)),
+                )
+            ).all()
+
+            content_hits = []
+            if extracted_doc_ids:
+                for d in s.scalars(
+                    accessible_stmt.where(LibraryDocument.id.in_(extracted_doc_ids))
+                    .order_by(LibraryDocument.updated_at.desc())
+                ).all():
+                    content_hits.append(d)
+
+            # Combine, dedupe by ID, preserving order (metadata first, then content-only)
+            seen = set()
+            all_hits = []
+            for d in meta_hits + content_hits:
+                if d.id not in seen:
+                    seen.add(d.id)
+                    all_hits.append(d)
+
+            # Apply folder/status filters on the combined set
+            filtered = all_hits
+            if folder_id:
+                filtered = [d for d in filtered if d.folder_id == folder_id]
+            if status and status != "all":
+                filtered = [d for d in filtered if d.status == status]
+            else:
+                filtered = [d for d in filtered if d.status != "trash"]
+
+            for d in filtered[:20]:
+                hits.append(
+                    {
+                        "category": "documents",
+                        "id": str(d.id),
+                        "title": d.name,
+                        "subtitle": (
+                            f"Folder: {d.folder_id}" if d.folder_id else "Root folder"
+                        ),
+                        "status": d.status,
+                        "url": f"/documents/{d.id}",
                     }
                 )
 

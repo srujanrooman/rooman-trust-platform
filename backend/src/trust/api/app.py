@@ -28,6 +28,7 @@ from trust.modules.contracts.router import router as contracts_router
 from trust.modules.documents.events import (
     invalidation_subscription as docs_invalidation_subscription,
 )
+from trust.modules.documents.router import router as documents_router
 from trust.modules.forms.events import (
     lifecycle_subscription as forms_lifecycle_subscription,
 )
@@ -39,6 +40,7 @@ from trust.modules.privacy_compliance.router import router as privacy_router
 from trust.modules.trust_ai.router import router as trust_ai_router
 from trust.modules.vault.router import router as vault_router
 from trust.modules.vendors.router import router as vendors_router
+from trust.modules.workflow.router import router as workflow_router
 from trust.platform.administration.router import router as admin_router
 from trust.platform.audit.router import router as audit_router
 from trust.platform.context import PlatformContext, build_context
@@ -52,7 +54,7 @@ from trust.platform.identity.router import router as identity_router
 from trust.platform.security_audit.router import router as security_audit_router
 from trust.platform.sign.router import router as sign_router
 from trust.platform.tenancy.router import router as tenancy_router
-from trust.shared.errors import DomainError
+from trust.shared.errors import DomainError, RateLimited
 from trust.shared.logging import configure_logging
 from trust.shared.settings import Settings, get_settings
 from trust.shared.storage import ObjectStorePort
@@ -128,6 +130,7 @@ def create_app(
         length = request.headers.get("content-length")
         is_upload = request.method == "POST" and (
             request.url.path.endswith("/documents")
+            or (request.url.path.startswith("/api/v1/documents/") and request.url.path.endswith("/versions"))
             or (
                 request.url.path.startswith("/api/v1/form-submissions/")
                 and request.url.path.endswith("/attachments")
@@ -177,7 +180,11 @@ def create_app(
             "correlation_id": getattr(request.state, "correlation_id", None),
             **exc.extra,
         }
-        headers = {"WWW-Authenticate": "Bearer"} if exc.status == 401 else None
+        headers: dict[str, str] = {}
+        if exc.status == 401:
+            headers["WWW-Authenticate"] = "Bearer"
+        if isinstance(exc, RateLimited) and exc.retry_after is not None:
+            headers["Retry-After"] = str(int(exc.retry_after))
         return JSONResponse(
             body, status_code=exc.status, media_type="application/problem+json", headers=headers
         )
@@ -190,6 +197,8 @@ def create_app(
     app.include_router(vendors_router)
     app.include_router(contracts_router)
     app.include_router(forms_router)
+    app.include_router(documents_router)
+    app.include_router(workflow_router)
     app.include_router(vault_router)
     app.include_router(trust_ai_router)
     app.include_router(privacy_router)

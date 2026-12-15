@@ -60,7 +60,7 @@ from trust.platform.identity.mailer import Email
 from trust.platform.tenancy.models import Membership, Tenant
 from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
-from trust.shared.files import SignatureScanner, extract_text, safe_filename
+from trust.shared.files import SignatureScanner, extract_text, safe_filename, scanner_for
 from trust.shared.storage import tenant_key
 
 SCANNER = SignatureScanner()
@@ -746,7 +746,7 @@ def upload_version_document(
             s, p, "contract.document_uploaded", "contract_version", v.id, {"version_no": version_no}
         )
 
-    verdict = SCANNER.scan(data, content_type)
+    verdict = (scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER).scan(data, content_type)
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         v2 = s.execute(
             select(ContractVersion).where(

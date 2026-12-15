@@ -10,12 +10,15 @@ from __future__ import annotations
 
 import io
 import re
+import socket
+import struct
 from dataclasses import dataclass
 from typing import Protocol
 
 from pypdf import PdfReader
 
 from trust.shared.errors import DomainError, ValidationFailed
+from trust.shared.settings import Settings
 
 EICAR = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 _FILENAME_SAFE = re.compile(r"[^A-Za-z0-9._ -]")
@@ -31,6 +34,12 @@ class PayloadTooLarge(DomainError):
     status = 413
     code = "PAYLOAD_TOO_LARGE"
     title = "File too large"
+
+
+class MalwareScannerUnavailable(DomainError):
+    status = 503
+    code = "MALWARE_SCANNER_UNAVAILABLE"
+    title = "Malware scanner unavailable"
 
 
 def safe_filename(name: str | None) -> str:
@@ -88,6 +97,52 @@ class SignatureScanner:
                 if marker in data:
                     return ScanVerdict(False, f"active content marker {marker.decode().strip()}")
         return ScanVerdict(True, "no signature matched (minimal scanner)")
+
+
+class ClamAvScanner:
+    """Scan bytes with clamd INSTREAM. Connection failures never produce a clean verdict."""
+
+    def __init__(self, host: str, port: int = 3310, timeout: float = 10.0) -> None:
+        self.host, self.port, self.timeout = host, port, timeout
+
+    def scan(self, data: bytes, content_type: str) -> ScanVerdict:
+        del content_type
+        try:
+            with socket.create_connection((self.host, self.port), timeout=self.timeout) as conn:
+                conn.settimeout(self.timeout)
+                conn.sendall(b"zINSTREAM\0")
+                for offset in range(0, len(data), 65536):
+                    chunk = data[offset : offset + 65536]
+                    conn.sendall(struct.pack("!I", len(chunk)) + chunk)
+                conn.sendall(b"\0\0\0\0")
+                response = bytearray()
+                while len(response) < 4096:
+                    part = conn.recv(4096 - len(response))
+                    if not part:
+                        break
+                    response.extend(part)
+                    if b"\0" in part or b"\n" in part:
+                        break
+        except OSError as exc:
+            raise MalwareScannerUnavailable() from exc
+        result = bytes(response).split(b"\0", 1)[0].strip()
+        if result == b"stream: OK":
+            return ScanVerdict(True, "ClamAV clean")
+        if result.startswith(b"stream: ") and result.endswith(b" FOUND"):
+            return ScanVerdict(False, result.decode("utf-8", errors="replace")[:200])
+        raise MalwareScannerUnavailable("ClamAV scan did not return a valid verdict")
+
+
+def scanner_for(settings: Settings) -> Scanner:
+    if settings.malware_scanner == "clamav":
+        if not settings.clamav_host:
+            raise ValueError("ClamAV host is required")
+        return ClamAvScanner(
+            settings.clamav_host,
+            settings.clamav_port,
+            settings.clamav_timeout_seconds,
+        )
+    return SignatureScanner()
 
 
 def extract_text(data: bytes, content_type: str) -> str | None:

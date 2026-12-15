@@ -7,6 +7,16 @@ import uuid
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from trust.shared.privacy_ports import canonical_privacy_lock_key
+
+
+def acquire_privacy_advisory_lock(session: Session, tenant_id: uuid.UUID) -> None:
+    """Acquire the canonical tenant-scoped advisory transaction lock before hold/retention ops."""
+    session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:lock_key))"),
+        {"lock_key": canonical_privacy_lock_key(tenant_id)},
+    )
+
 
 def list_active_legal_holds(
     session: Session, scope_module: str

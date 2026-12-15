@@ -17,7 +17,7 @@ from trust.platform.identity.auth import get_ctx, require_platform_admin
 from trust.platform.identity.models import AppUser
 from trust.platform.tenancy.models import Membership, Tenant
 from trust.shared.db import tenant_session, unscoped_session
-from trust.shared.errors import Forbidden, NotFound, ValidationFailed
+from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
 
 router = APIRouter(prefix="/api/v1/platform", tags=["platform-admin"])
 
@@ -79,6 +79,11 @@ class PrivilegedRoleAssignIn(BaseModel):
     justification: str = Field(min_length=10, max_length=500)
 
 
+class ComplianceOfficerBootstrapIn(BaseModel):
+    membership_id: uuid.UUID
+    justification: str = Field(min_length=10, max_length=500)
+
+
 def _assign_privileged_role(
     *,
     tenant_id: uuid.UUID,
@@ -105,6 +110,8 @@ def _assign_privileged_role(
         user = s.get(AppUser, member.user_id)
         if user is None or user.status != "active":
             raise Forbidden("target user must be an active user")
+        if not user.email_verified:
+            raise Forbidden("target user must have a verified email")
         role = s.execute(
             select(Role).where(Role.tenant_id.is_(None), Role.key == role_key)
         ).scalar_one_or_none()
@@ -271,6 +278,153 @@ def revoke_vault_revealer(
         request=request,
         p=p,
     )
+
+
+@router.get("/tenants/{tenant_id}/members")
+def list_tenant_members(
+    tenant_id: uuid.UUID,
+    request: Request,
+    p: Principal = Depends(require_platform_admin),
+) -> dict[str, Any]:
+    """Platform Admin operation to list tenant memberships for verified role provisioning."""
+    if p.kind != "human":
+        raise Forbidden("human platform administrator required")
+    ctx = get_ctx(request)
+    with tenant_session(tenant_id, ctx.engine, p.user_id) as s:
+        tenant = s.get(Tenant, tenant_id)
+        if tenant is None:
+            raise NotFound("tenant not found")
+        members = list(
+            s.execute(select(Membership).where(Membership.tenant_id == tenant_id)).scalars()
+        )
+        user_ids = [m.user_id for m in members]
+        users = (
+            {
+                u.id: u
+                for u in s.execute(select(AppUser).where(AppUser.id.in_(user_ids))).scalars()
+            }
+            if user_ids
+            else {}
+        )
+        mids = [m.id for m in members]
+        role_rows = (
+            s.execute(
+                select(MembershipRole.membership_id, Role.key)
+                .join(Role, Role.id == MembershipRole.role_id)
+                .where(MembershipRole.membership_id.in_(mids))
+            ).all()
+            if mids
+            else []
+        )
+        roles_by_member: dict[uuid.UUID, list[str]] = {}
+        for mid, rkey in role_rows:
+            roles_by_member.setdefault(mid, []).append(rkey)
+        items = []
+        for m in members:
+            u = users.get(m.user_id)
+            items.append(
+                {
+                    "membership_id": str(m.id),
+                    "user_id": str(m.user_id),
+                    "email": u.email if u else None,
+                    "display_name": u.display_name if u else None,
+                    "email_verified": bool(u.email_verified) if u else False,
+                    "user_status": u.status if u else None,
+                    "user_kind": m.user_kind,
+                    "membership_status": m.status,
+                    "roles": sorted(roles_by_member.get(m.id, [])),
+                }
+            )
+        return {"items": items}
+
+
+@router.post("/tenants/{tenant_id}/compliance-officer/bootstrap")
+def bootstrap_compliance_officer(
+    tenant_id: uuid.UUID,
+    body: ComplianceOfficerBootstrapIn,
+    request: Request,
+    p: Principal = Depends(require_platform_admin),
+) -> dict[str, Any]:
+    """Bootstrap the initial compliance officer for an active tenant."""
+    if p.kind != "human":
+        raise Forbidden("human platform administrator required")
+    clean_j = body.justification.strip()
+    if len(clean_j) < 10:
+        raise ValidationFailed("justification must be at least 10 characters")
+
+    ctx = get_ctx(request)
+    with tenant_session(tenant_id, ctx.engine, p.user_id) as s:
+        tenant = s.get(Tenant, tenant_id)
+        if tenant is None or tenant.status != "active":
+            raise NotFound("active tenant not found")
+        role = s.execute(
+            select(Role).where(Role.tenant_id.is_(None), Role.key == "compliance_officer")
+        ).scalar_one_or_none()
+        if role is None:
+            raise NotFound("compliance_officer system role not found")
+
+        existing_co = s.execute(
+            select(MembershipRole)
+            .join(Membership, Membership.id == MembershipRole.membership_id)
+            .where(
+                MembershipRole.tenant_id == tenant_id,
+                MembershipRole.role_id == role.id,
+                Membership.status == "active",
+            )
+        ).scalar_one_or_none()
+        if existing_co is not None:
+            raise Conflict("tenant already has an active compliance officer")
+
+        member = s.get(Membership, body.membership_id)
+        if member is None or member.status != "active" or member.user_kind != "internal":
+            raise Forbidden("target membership must be an active internal member")
+        user = s.get(AppUser, member.user_id)
+        if user is None or user.status != "active":
+            raise Forbidden("target user must be an active user")
+        if not user.email_verified:
+            raise Forbidden("target user must have a verified email")
+
+        s.add(MembershipRole(membership_id=member.id, role_id=role.id, tenant_id=tenant_id))
+        record_tenant_event(
+            s,
+            tenant_id=tenant_id,
+            actor_id=p.user_id,
+            action="platform.compliance_officer_bootstrapped",
+            resource_kind="membership",
+            resource_id=member.id,
+            outcome="success",
+            correlation_id=p.correlation_id,
+            metadata={
+                "justification": clean_j,
+                "user_id": str(member.user_id),
+                "email": user.email,
+            },
+        )
+        target_user_id = member.user_id
+        target_email = user.email
+
+    with unscoped_session(ctx.engine) as ps:
+        record_platform_event(
+            ps,
+            actor_id=p.user_id,
+            action="platform.compliance_officer_bootstrapped",
+            outcome="success",
+            correlation_id=p.correlation_id,
+            metadata={
+                "tenant_id": str(tenant_id),
+                "membership_id": str(body.membership_id),
+                "user_id": str(target_user_id),
+                "email": target_email,
+                "justification": clean_j,
+            },
+        )
+    return {
+        "tenant_id": str(tenant_id),
+        "membership_id": str(body.membership_id),
+        "user_id": str(target_user_id),
+        "role": "compliance_officer",
+        "bootstrapped": True,
+    }
 
 
 @router.post("/tenants/{tenant_id}/members/{membership_id}/compliance-officer")

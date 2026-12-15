@@ -40,6 +40,9 @@ import { InventoryPage } from '../modules/privacy_compliance/InventoryPage'
 import { LegalHoldsPage } from '../modules/privacy_compliance/LegalHoldsPage'
 import { RetentionPage } from '../modules/privacy_compliance/RetentionPage'
 import { VendorDetailPage, VendorsPage } from '../modules/vendors/pages'
+import { DocumentLibraryPage } from '../modules/documents/DocumentLibraryPage'
+import { AuditPage } from '../modules/audit/AuditPage'
+import { SettingsPage } from '../modules/settings/SettingsPage'
 import { MembersPage } from '../modules/identity/MembersPage'
 import { EnterpriseIdentityPage } from '../modules/identity/EnterpriseIdentityPage'
 import { DashboardPage, ModulePlaceholder, NotFoundPage } from '../modules/pages'
@@ -62,6 +65,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <DashboardPage /> },
       { path: 'team', element: <MembersPage /> },
       { path: 'vendors', element: <VendorsPage /> },
+      { path: 'documents', element: <DocumentLibraryPage /> },
       { path: 'vendors/:id', element: <VendorDetailPage /> },
       { path: 'contracts', element: <ContractsPage /> },
       { path: 'contracts/templates', element: <ContractTemplatesPage /> },
@@ -90,6 +94,8 @@ export const routes: RouteObject[] = [
       { path: 'compliance/holds', element: <LegalHoldsPage /> },
       { path: 'compliance/retention', element: <RetentionPage /> },
       { path: 'compliance/inventory', element: <InventoryPage /> },
+      { path: 'audit', element: <AuditPage /> },
+      { path: 'settings', element: <SettingsPage /> },
       ...NAV_ITEMS.filter(
         (n) =>
           ![
@@ -101,6 +107,8 @@ export const routes: RouteObject[] = [
             '/vault',
             '/ai-review',
             '/compliance',
+            '/audit',
+            '/settings',
           ].includes(n.to),
       ).map((n) => ({
         path: n.to.slice(1),

@@ -11,7 +11,6 @@ from typing import Any, Self
 import httpx
 import pytest
 from pypdf import PdfReader
-
 from trust.modules.contracts.signature import RoomanSignAdapter
 from trust.modules.trust_ai.providers import (
     ModelRequest,
@@ -95,13 +94,22 @@ def test_ollama_provider_production_blocks_public_url_and_handles_failure() -> N
             hash_pepper="pepper-prod-secret",
             signature_webhook_secret="sig-prod-secret",
             cors_origins="https://trust.rooman.net",
+            allowed_hosts="trust.rooman.net",
             app_base_url="https://trust.rooman.net",
             jwt_private_key_pem=(
                 "-----BEGIN " + "EC PRIVATE KEY-----\nTEST\n-----END " + "EC PRIVATE KEY-----"
             ),
+            vault_kms_provider="hashicorp_transit",
+            vault_kms_key_id="rooman-trust-vault",
+            vault_transit_addr="https://vault.internal:8200",
             require_email_verification=True,
             cookie_secure=True,
             ai_ollama_base_url="https://public-llm.example.com",
+            malware_scanner="clamav",
+            clamav_host="clamav.internal",
+            mailer_backend="smtp",
+            smtp_host="smtp.internal",
+            smtp_from_address="noreply@trust.rooman.net",
         )
     )
     assert prod_public.health().healthy is False

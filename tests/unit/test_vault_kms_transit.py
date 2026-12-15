@@ -8,7 +8,6 @@ import uuid
 
 import httpx
 import pytest
-
 from trust.modules.vault.crypto import (
     DEK_BYTES,
     KmsVaultKeyProvider,
@@ -206,6 +205,7 @@ def test_build_vault_key_provider_wires_hashicorp_transit_in_production() -> Non
         rabbitmq_url="amqp://u:realpw@mq/",
         s3_secret_key="realsecretvalue",
         cors_origins="https://trust.example.com",
+        allowed_hosts="trust.example.com",
         app_base_url="https://trust.example.com",
         jwt_private_key_pem="placeholder-not-parsed-by-settings",
         vault_kms_provider="hashicorp_transit",
@@ -216,6 +216,11 @@ def test_build_vault_key_provider_wires_hashicorp_transit_in_production() -> Non
         cookie_secure=True,
         hash_pepper="real-pepper-value",
         signature_webhook_secret="real-webhook-secret",
+        malware_scanner="clamav",
+        clamav_host="clamav.internal",
+        mailer_backend="smtp",
+        smtp_host="smtp.internal",
+        smtp_from_address="noreply@trust.example.com",
     )
     provider = build_vault_key_provider(prod_settings)
     assert isinstance(provider, KmsVaultKeyProvider)

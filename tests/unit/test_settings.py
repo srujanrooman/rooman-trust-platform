@@ -1,6 +1,5 @@
 import pytest
 from pydantic import ValidationError
-
 from trust.shared.settings import Settings
 
 GOOD_PROD = {
@@ -10,13 +9,18 @@ GOOD_PROD = {
     "rabbitmq_url": "amqp://u:realpw@mq/",
     "s3_secret_key": "realsecretvalue",
     "cors_origins": "https://trust.example.com",
+    "allowed_hosts": "trust.example.com",
     "app_base_url": "https://trust.example.com",
     "jwt_private_key_pem": "placeholder-not-parsed-by-settings",
+    "vault_kms_provider": "hashicorp_transit",
     "vault_kms_key_id": "kms-key-prod-1",
+    "vault_transit_addr": "https://vault.internal:8200",
     "require_email_verification": True,
     "cookie_secure": True,
     "hash_pepper": "real-pepper-value",
     "signature_webhook_secret": "real-webhook-secret",
+    "malware_scanner": "clamav",
+    "clamav_host": "clamav.internal",
 }
 
 
@@ -38,6 +42,11 @@ def test_production_rejects_placeholder_credentials() -> None:
     }
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **bad)
+
+
+def test_production_requires_real_malware_scanner() -> None:
+    with pytest.raises(ValidationError, match="TRUST_MALWARE_SCANNER"):
+        Settings(_env_file=None, **{**GOOD_PROD, "malware_scanner": "signature"})
 
 
 def test_production_rejects_http_cors_origin() -> None:
@@ -68,6 +77,26 @@ def test_secrets_are_not_exposed_in_repr() -> None:
 def test_production_identity_guards(override: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **{**GOOD_PROD, **override})
+
+
+def test_production_rejects_wildcard_allowed_hosts() -> None:
+    with pytest.raises(ValidationError, match="TRUST_ALLOWED_HOSTS"):
+        Settings(_env_file=None, **{**GOOD_PROD, "allowed_hosts": "*"})
+
+
+def test_production_requires_vault_kms_provider() -> None:
+    with pytest.raises(ValidationError, match="TRUST_VAULT_KMS_PROVIDER"):
+        Settings(_env_file=None, **{**GOOD_PROD, "vault_kms_provider": "none"})
+
+
+def test_production_requires_vault_kms_key_id() -> None:
+    with pytest.raises(ValidationError, match="TRUST_VAULT_KMS_KEY_ID"):
+        Settings(_env_file=None, **{**GOOD_PROD, "vault_kms_key_id": None})
+
+
+def test_production_requires_vault_transit_addr() -> None:
+    with pytest.raises(ValidationError, match="TRUST_VAULT_TRANSIT_ADDR"):
+        Settings(_env_file=None, **{**GOOD_PROD, "vault_transit_addr": None})
 
 
 def test_production_rejects_placeholder_pepper() -> None:

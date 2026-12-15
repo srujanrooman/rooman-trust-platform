@@ -26,8 +26,8 @@ from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
 from trust.shared.files import (
     Scanner,
     ScanVerdict,
-    SignatureScanner,
     safe_filename,
+    scanner_for,
     validate_upload,
 )
 from trust.shared.storage import tenant_key
@@ -214,7 +214,7 @@ def _upload_and_scan_file(
     key = tenant_key(principal.tenant_id, f"privacy-evidence-{evidence_id}-{clean_name}")
 
     ctx.objects.put(ctx.objects.quarantine, key, data)
-    active_scanner = scanner or SignatureScanner()
+    active_scanner = scanner or scanner_for(ctx.settings)
     try:
         verdict = active_scanner.scan(data, media_type)
     except Exception:

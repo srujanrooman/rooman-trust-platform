@@ -46,6 +46,11 @@ class Settings(BaseSettings):
 
     redis_url: str | None = None  # optional, never authoritative
 
+    # --- API rate limiting ---
+    rate_limit_enabled: bool = True
+    rate_limit_requests: int = Field(default=100, ge=1, le=100000)
+    rate_limit_window_seconds: int = Field(default=60, ge=1, le=86400)
+
     # --- Identity / tokens (Step 13) ---
     jwt_issuer: str = "rooman-trust"
     jwt_audience: str = "rooman-trust-api"
@@ -78,6 +83,10 @@ class Settings(BaseSettings):
 
     # --- Vendor onboarding (Step 14) ---
     max_upload_bytes: int = 10_485_760
+    malware_scanner: Literal["signature", "clamav"] = "signature"
+    clamav_host: str | None = None
+    clamav_port: int = Field(default=3310, ge=1, le=65535)
+    clamav_timeout_seconds: float = Field(default=10.0, gt=0, le=120)
     # Keyed hash for tax-id duplicate detection. Production must set a real secret.
     hash_pepper: SecretStr = Field(default=SecretStr("change-me-local-pepper"))
 
@@ -142,6 +151,16 @@ class Settings(BaseSettings):
         if self.mailer_backend == "smtp" and not (self.smtp_host and self.smtp_host.strip()):
             raise ValueError("TRUST_SMTP_HOST is required when TRUST_MAILER_BACKEND=smtp")
         if self.env == "production":
+            if self.malware_scanner != "clamav" or not self.clamav_host:
+                raise ValueError("production requires TRUST_MALWARE_SCANNER=clamav and TRUST_CLAMAV_HOST")
+            if "*" in self.allowed_host_list:
+                raise ValueError("production requires explicit TRUST_ALLOWED_HOSTS (wildcard '*' is forbidden)")
+            if self.vault_kms_provider != "hashicorp_transit":
+                raise ValueError("production requires TRUST_VAULT_KMS_PROVIDER=hashicorp_transit")
+            if not self.vault_kms_key_id:
+                raise ValueError("production requires TRUST_VAULT_KMS_KEY_ID")
+            if not self.vault_transit_addr:
+                raise ValueError("production requires TRUST_VAULT_TRANSIT_ADDR")
             secrets = [
                 self.database_url.get_secret_value(),
                 self.migration_database_url.get_secret_value(),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any, cast
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -33,8 +34,17 @@ def workspace_search(
     category: str = Query(default="all", max_length=32),
     limit: int = Query(default=20, ge=1, le=50),
     offset: int = Query(default=0, ge=0),
+    folder_id: uuid.UUID | None = Query(default=None),
+    status: str | None = Query(default=None, pattern="^(active|archived|trash|all)$"),
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
     return service.search_workspace(
-        get_ctx(request), p, query=q, category=category, limit=limit, offset=offset
+        get_ctx(request),
+        p,
+        query=q,
+        category=category,
+        limit=limit,
+        offset=offset,
+        folder_id=folder_id,
+        status=status,
     )
