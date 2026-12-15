@@ -30,7 +30,7 @@ def test_totp_enrollment_replay_protection_login_and_recovery_codes(api) -> None
     # Pad base32 secret to decode raw bytes
     padded = secret_b32 + "=" * (-len(secret_b32) % 8)
     raw_secret = base64.b32decode(padded)
-    totp = TOTP(raw_secret, 6, hashes.SHA1(), 30)
+    totp = TOTP(raw_secret, 6, hashes.SHA1(), 30)  # noqa: S303
     code_now = totp.generate(int(time.time())).decode("ascii")
 
     ver = api.client.post(
@@ -169,7 +169,7 @@ def test_step_up_required_on_vault_reveal_and_session_revocation(api, databases)
     # Enroll TOTP on admin -> step-up will now be required on a fresh session!
     enr = api.client.post("/api/v1/auth/mfa/totp/enroll", headers=admin.auth)
     raw_secret = base64.b32decode(enr.json()["secret"] + "=" * (-len(enr.json()["secret"]) % 8))
-    totp = TOTP(raw_secret, 6, hashes.SHA1(), 30)
+    totp = TOTP(raw_secret, 6, hashes.SHA1(), 30)  # noqa: S303
     ver = api.client.post(
         "/api/v1/auth/mfa/totp/verify",
         headers=admin.auth,
