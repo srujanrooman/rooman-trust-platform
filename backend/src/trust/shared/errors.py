@@ -60,3 +60,12 @@ class RateLimited(DomainError):
     status = 429
     code = "RATE_LIMITED"
     title = "Rate limit exceeded"
+
+    def __init__(
+        self, detail: str = "Rate limit exceeded", retry_after: float | None = None
+    ) -> None:
+        self.retry_after = retry_after
+        extra: dict[str, Any] = {}
+        if retry_after is not None:
+            extra["retry_after"] = round(retry_after, 1)
+        super().__init__(detail, **extra)

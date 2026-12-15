@@ -49,6 +49,7 @@ from trust.platform.tenancy import service as tenancy
 from trust.platform.tenancy.models import Membership, Tenant
 from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, DomainError, Forbidden, NotFound, ValidationFailed
+from trust.shared.files import scanner_for
 from trust.shared.outbox import OutboxEvent
 from trust.shared.storage import tenant_key
 
@@ -413,7 +414,9 @@ def upload_document(
         vendor_name = v.legal_name
 
     # 2) scan, then release or reject
-    verdict = SCANNER.scan(data, content_type)
+    verdict = (scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER).scan(
+        data, content_type
+    )
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         doc2 = s.get(VendorDocument, doc_id)
         assert doc2 is not None

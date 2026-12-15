@@ -29,6 +29,7 @@ from trust.modules.contracts.router import router as contracts_router
 from trust.modules.documents.events import (
     invalidation_subscription as docs_invalidation_subscription,
 )
+from trust.modules.documents.router import router as documents_router
 from trust.modules.forms.events import (
     lifecycle_subscription as forms_lifecycle_subscription,
 )
@@ -54,7 +55,7 @@ from trust.platform.identity.router import router as identity_router
 from trust.platform.security_audit.router import router as security_audit_router
 from trust.platform.sign.router import router as sign_router
 from trust.platform.tenancy.router import router as tenancy_router
-from trust.shared.errors import DomainError
+from trust.shared.errors import DomainError, RateLimited
 from trust.shared.logging import configure_logging
 from trust.shared.rate_limiter import build_redis_limiter
 from trust.shared.settings import Settings, get_settings
@@ -137,6 +138,10 @@ def create_app(
         is_upload = request.method == "POST" and (
             request.url.path.endswith("/documents")
             or (
+                request.url.path.startswith("/api/v1/documents/")
+                and request.url.path.endswith("/versions")
+            )
+            or (
                 request.url.path.startswith("/api/v1/form-submissions/")
                 and request.url.path.endswith("/attachments")
             )
@@ -217,11 +222,16 @@ def create_app(
             "correlation_id": getattr(request.state, "correlation_id", None),
             **exc.extra,
         }
-        headers: dict[str, str] | None = None
+        headers: dict[str, str] = {}
         if exc.status == 401:
-            headers = {"WWW-Authenticate": "Bearer"}
+            headers["WWW-Authenticate"] = "Bearer"
         elif exc.status == 429:
-            headers = {"Retry-After": str(exc.extra.get("retry_after") or 60)}
+            retry_after = (
+                int(exc.retry_after)
+                if isinstance(exc, RateLimited) and exc.retry_after is not None
+                else exc.extra.get("retry_after") or 60
+            )
+            headers["Retry-After"] = str(retry_after)
         return JSONResponse(
             body, status_code=exc.status, media_type="application/problem+json", headers=headers
         )
@@ -234,6 +244,8 @@ def create_app(
     app.include_router(vendors_router)
     app.include_router(contracts_router)
     app.include_router(forms_router)
+    app.include_router(documents_router)
+    app.include_router(workflow_router)
     app.include_router(vault_router)
     app.include_router(trust_ai_router)
     app.include_router(privacy_router)
@@ -243,5 +255,4 @@ def create_app(
     app.include_router(enterprise_identity_admin_router)
     app.include_router(security_audit_router)
     app.include_router(workspace_router)
-    app.include_router(workflow_router)
     return app

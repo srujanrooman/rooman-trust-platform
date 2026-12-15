@@ -1,19 +1,21 @@
 # Rooman Key Management — Self-Hosted Vault Transit Operations
 
 ## 1. Architecture & Configuration
-- **Config:** [vault.hcl](file:///infrastructure/vault/vault.hcl) (Raft integrated storage, internal TLS listener on `:8200`, Prometheus telemetry).
+- **Config:** [vault.hcl](file:///infrastructure/vault/vault.hcl) (single-node Raft) and [vault-ha-1.hcl](file:///infrastructure/vault/vault-ha-1.hcl) / `vault-ha-2.hcl` / `vault-ha-3.hcl` (3-node Raft HA with `retry_join`, internal TLS on `:8200`, cluster `:8201`, Prometheus telemetry).
 - **App Policy:** [rooman-trust-app.hcl](file:///infrastructure/vault/policies/rooman-trust-app.hcl) (least-privilege `transit/encrypt`, `transit/decrypt`, `transit/rewrap`, `transit/keys/*/rotate`, denying `sys/*`).
 - **App Environment:**
   - `TRUST_VAULT_KMS_PROVIDER=hashicorp_transit`
-  - `TRUST_VAULT_TRANSIT_URL=https://vault.internal:8200`
+  - `TRUST_VAULT_TRANSIT_ADDR=https://vault.internal:8200`
   - `TRUST_VAULT_TRANSIT_MOUNT=transit`
-  - `TRUST_VAULT_TRANSIT_KEY_PREFIX=rooman-`
+  - `TRUST_VAULT_KMS_KEY_ID=rooman-trust-vault`
+  - `TRUST_VAULT_TRANSIT_CA_CERT=/etc/ssl/certs/vault-ca.crt`
   - `TRUST_VAULT_TRANSIT_TOKEN=<app-role-or-scoped-token>` (injected via secret manager/runtime env; never committed)
 
-## 2. Initialization & Unseal
-1. Initialize Vault once (`vault operator init -key-shares=5 -key-threshold=3`).
-2. Store unseal keys and initial root token offline in separate Rooman IT custody; revoke/drop root token after provisioning the `rooman-trust-app` policy and AppRole/token.
-3. Unseal nodes after any restart (`vault operator unseal` x3).
+## 2. Initialization, Unseal & HA Recovery
+1. Initialize Vault once on node 1 (`vault operator init -key-shares=5 -key-threshold=3`, or configure auto-unseal via cloud KMS/Transit in production).
+2. Store unseal keys and initial root token offline in separate Rooman IT custody; revoke/drop root token after provisioning the `rooman-trust-app` policy and AppRole/scoped token.
+3. Unseal each Raft node after any restart (`vault operator unseal` x3 per node).
+4. **HA Failover & Node Recovery:** In 3-node Raft HA (`vault-ha-1..3`), loss of 1 node preserves quorum and triggers automatic leader election among the remaining 2 unsealed nodes. When the failed node restarts, unseal it (`vault operator unseal` x3) and verify `vault operator raft list-peers` shows all 3 nodes healthy.
 
 ## 3. Key Rotation & Rewrap
 - Trigger rotation per tenant key ring: `POST /v1/transit/keys/rooman-<tenant_id>/rotate` (or via Rooman Trust Vault admin rotation job).

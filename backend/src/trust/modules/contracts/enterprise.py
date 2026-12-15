@@ -62,7 +62,7 @@ from trust.platform.identity.passwords import hash_password, verify_password
 from trust.platform.tenancy.models import Membership
 from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, Unauthenticated, ValidationFailed
-from trust.shared.files import SignatureScanner, safe_filename
+from trust.shared.files import SignatureScanner, safe_filename, scanner_for
 from trust.shared.storage import tenant_key
 
 SCANNER = SignatureScanner()
@@ -1022,7 +1022,9 @@ def upload_obligation_evidence(
 ) -> dict[str, Any]:
     check_perm(ctx, p, "contract.edit")
     ctype = validate_contract_upload(data, ctx.settings.max_upload_bytes)
-    verdict = SCANNER.scan(data, ctype)
+    verdict = (scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER).scan(
+        data, ctype
+    )
     if not verdict.clean:
         raise ValidationFailed(f"evidence rejected by scanner: {verdict.detail}")
     name = safe_filename(filename)

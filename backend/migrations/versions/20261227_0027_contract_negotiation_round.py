@@ -1,7 +1,7 @@
 """Contract negotiation rounds: groups redlines and comments exchanged with a counterparty.
 
-Revision ID: 0022
-Revises: 0021
+Revision ID: 0027
+Revises: 0026
 Create Date: 2026-12-21 14:00:00.000000
 """
 
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql as pg
 
-revision = "0022"
-down_revision = "0021"
+revision = "0027"
+down_revision = "0026"
 branch_labels = None
 depends_on = None
 

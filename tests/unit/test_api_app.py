@@ -72,13 +72,21 @@ def test_docs_disabled_in_production() -> None:
         rabbitmq_url="amqp://u:pw@mq/",
         s3_secret_key="real",
         cors_origins="https://x.example.com",
+        allowed_hosts="x.example.com,testserver",
         app_base_url="https://x.example.com",
         jwt_private_key_pem=_pem(),
+        vault_kms_provider="hashicorp_transit",
         vault_kms_key_id="kms-key-prod-1",
+        vault_transit_addr="https://vault.internal:8200",
         require_email_verification=True,
         cookie_secure=True,
         hash_pepper="real-pepper-value",
         signature_webhook_secret="real-webhook-secret",
+        malware_scanner="clamav",
+        clamav_host="clamav.internal",
+        mailer_backend="smtp",
+        smtp_host="smtp.internal",
+        smtp_from_address="noreply@x.example.com",
     )
     c = TestClient(create_app(prod))
     assert c.get("/docs").status_code == 404

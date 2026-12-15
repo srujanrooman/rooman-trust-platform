@@ -1,8 +1,8 @@
-"""Workflow tables: workflow and workflow_task with tenant RLS.
+"""Workflow state machines and workflow-linked task columns.
 
-Revision ID: 0021
-Revises: 0020
-Create Date: 2026-12-21
+Revision ID: 0026
+Revises: 0025
+Create Date: 2026-12-26
 """
 
 from __future__ import annotations
@@ -11,10 +11,12 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0021"
-down_revision = "0020"
+revision = "0026"
+down_revision = "0025"
 branch_labels = None
 depends_on = None
+
+TENANT_CTX = "NULLIF(current_setting('app.tenant_id', true), '')::uuid"
 
 
 def upgrade() -> None:
@@ -60,54 +62,34 @@ def upgrade() -> None:
     )
     op.create_index("ix_workflow_tenant_id", "workflow", ["tenant_id"])
 
-    op.create_table(
+    op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON workflow TO trust_app")
+    op.execute("ALTER TABLE workflow ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE workflow FORCE ROW LEVEL SECURITY")
+    op.execute(
+        "CREATE POLICY tenant_isolation ON workflow "
+        f"USING (tenant_id = {TENANT_CTX}) "
+        f"WITH CHECK (tenant_id = {TENANT_CTX})"
+    )
+
+    op.add_column(
         "workflow_task",
-        sa.Column(
-            "id",
-            postgresql.UUID(as_uuid=True),
-            primary_key=True,
-            server_default=sa.text("gen_random_uuid()"),
-        ),
-        sa.Column(
-            "tenant_id",
-            postgresql.UUID(as_uuid=True),
-            sa.ForeignKey("tenant.id"),
-            nullable=False,
-        ),
         sa.Column(
             "workflow_id",
             postgresql.UUID(as_uuid=True),
             sa.ForeignKey("workflow.id", ondelete="CASCADE"),
-            nullable=False,
-        ),
-        sa.Column("name", sa.String(200), nullable=False),
-        sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("required_for_state", sa.String(50), nullable=True),
-        sa.Column("assignee_id", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column("status", sa.String(20), nullable=False, server_default="pending"),
-        sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("completed_by", postgresql.UUID(as_uuid=True), nullable=True),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            nullable=False,
-            server_default=sa.func.now(),
+            nullable=True,
         ),
     )
+    op.add_column("workflow_task", sa.Column("name", sa.String(200), nullable=True))
+    op.add_column("workflow_task", sa.Column("required_for_state", sa.String(50), nullable=True))
     op.create_index("ix_workflow_task_workflow_id", "workflow_task", ["workflow_id"])
-
-    for tbl in ("workflow", "workflow_task"):
-        op.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {tbl} TO trust_app")
-        op.execute(f"ALTER TABLE {tbl} ENABLE ROW LEVEL SECURITY")
-        op.execute(f"ALTER TABLE {tbl} FORCE ROW LEVEL SECURITY")
-        op.execute(
-            f"CREATE POLICY tenant_isolation ON {tbl} "
-            "USING (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid) "
-            "WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid)"
-        )
 
 
 def downgrade() -> None:
-    for tbl in ("workflow_task", "workflow"):
-        op.execute(f"DROP POLICY IF EXISTS tenant_isolation ON {tbl}")
-        op.drop_table(tbl)
+    op.drop_index("ix_workflow_task_workflow_id", table_name="workflow_task")
+    op.drop_column("workflow_task", "required_for_state")
+    op.drop_column("workflow_task", "name")
+    op.drop_column("workflow_task", "workflow_id")
+    op.execute("DROP POLICY IF EXISTS tenant_isolation ON workflow")
+    op.drop_index("ix_workflow_tenant_id", table_name="workflow")
+    op.drop_table("workflow")

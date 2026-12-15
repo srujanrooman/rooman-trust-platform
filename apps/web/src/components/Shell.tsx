@@ -24,6 +24,7 @@ import { trapFocusKeyDown, useBodyScrollLock, useMediaQuery } from '../shared/th
 export const NAV_ITEMS = [
   { to: '/', label: 'Dashboard' },
   { to: '/vendors', label: 'Vendors', permission: 'vendor.read' },
+  { to: '/documents', label: 'Documents', permission: 'document.read' },
   { to: '/contracts', label: 'Contracts', permission: 'contract.read' },
   {
     to: '/forms',
@@ -128,7 +129,7 @@ function navIcon(to: string) {
 }
 
 const NAV_GROUPS: { title: string; paths: string[] }[] = [
-  { title: 'Workspace', paths: ['/', '/vendors', '/contracts', '/forms'] },
+  { title: 'Workspace', paths: ['/', '/vendors', '/documents', '/contracts', '/forms'] },
   { title: 'Security & AI', paths: ['/vault', '/ai-review', '/compliance'] },
   { title: 'Administration', paths: ['/audit', '/team', '/settings'] },
 ]

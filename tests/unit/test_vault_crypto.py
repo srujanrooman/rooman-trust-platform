@@ -201,17 +201,29 @@ def test_production_refuses_env_provider_and_fails_closed_without_kms() -> None:
         rabbitmq_url="amqp://u:realpw@mq/",
         s3_secret_key="realsecretvalue",
         cors_origins="https://trust.example.com",
+        allowed_hosts="trust.example.com",
         app_base_url="https://trust.example.com",
         jwt_private_key_pem="placeholder-not-parsed-by-settings",
+        vault_kms_provider="hashicorp_transit",
+        vault_kms_key_id="kms-key-prod-1",
+        vault_transit_addr="https://vault.internal:8200",
+        vault_transit_token="hvs.prod-token",
         require_email_verification=True,
         cookie_secure=True,
         hash_pepper="real-pepper-value",
         signature_webhook_secret="real-webhook-secret",
+        malware_scanner="clamav",
+        clamav_host="clamav.internal",
+        mailer_backend="smtp",
+        smtp_host="smtp.internal",
+        smtp_from_address="noreply@trust.example.com",
     )
     provider = build_vault_key_provider(prod_settings)
     assert isinstance(provider, KmsVaultKeyProvider)
-    with pytest.raises(VaultKeyProviderUnavailable):
-        provider.active_key_ref(uuid.uuid4())
+    # active_key_ref is a local operation (no Vault call) and succeeds when configured.
+    ref = provider.active_key_ref(uuid.uuid4())
+    assert ref == f"kms:{prod_settings.vault_kms_key_id}"
+    # Encrypt actually calls Vault Transit and fails closed when unreachable.
     with pytest.raises(VaultKeyProviderUnavailable):
         encrypt_secret(provider, tenant_id=uuid.uuid4(), item_id=uuid.uuid4(), plaintext=b"x")
 

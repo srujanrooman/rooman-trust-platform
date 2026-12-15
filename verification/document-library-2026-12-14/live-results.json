@@ -1,0 +1,136 @@
+[
+  {
+    "step": "alpha register",
+    "status": 202,
+    "expected": 202,
+    "passed": true
+  },
+  {
+    "step": "alpha login",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "beta register",
+    "status": 202,
+    "expected": 202,
+    "passed": true
+  },
+  {
+    "step": "beta login",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "unauthorized list",
+    "status": 401,
+    "expected": 401,
+    "passed": true
+  },
+  {
+    "step": "create folder",
+    "status": 201,
+    "expected": 201,
+    "passed": true
+  },
+  {
+    "step": "clean upload through ClamAV",
+    "status": 201,
+    "expected": 201,
+    "passed": true
+  },
+  {
+    "step": "download from MinIO",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "cross tenant detail denied",
+    "status": 404,
+    "expected": 404,
+    "passed": true
+  },
+  {
+    "step": "cross tenant download denied",
+    "status": 404,
+    "expected": 404,
+    "passed": true
+  },
+  {
+    "step": "EICAR rejected by ClamAV",
+    "status": 422,
+    "expected": 422,
+    "passed": true
+  },
+  {
+    "step": "extraction status read",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "extraction status read",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "RabbitMQ worker extraction",
+    "status": "completed",
+    "expected": "completed",
+    "passed": true
+  },
+  {
+    "step": "workspace content search",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "content indexed and found",
+    "passed": true
+  },
+  {
+    "step": "cross tenant workspace search",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "cross tenant search hidden",
+    "passed": true
+  },
+  {
+    "step": "new version scan and storage",
+    "status": 201,
+    "expected": 201,
+    "passed": true
+  },
+  {
+    "step": "restore first version",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "move to trash",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "retention eligibility",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "restore from trash",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  }
+]

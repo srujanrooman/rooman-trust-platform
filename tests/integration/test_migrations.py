@@ -19,6 +19,7 @@ from trust.shared.settings import get_settings
 pytestmark = pytest.mark.integration
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
+DOCUMENT_0021_PERMS = {"document.read", "document.write", "document.share"}
 
 
 @contextmanager
@@ -28,7 +29,7 @@ def _disposable_postgres() -> Iterator[tuple[Engine, Config]]:
 
         container = PostgresContainer("postgres:17-alpine", driver="psycopg")
         container.start()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — Docker/runtime errors make this test unavailable
         pytest.skip(f"no Docker/PostgreSQL available for migration tests: {exc}")
 
     prev_url = os.environ.get("TRUST_MIGRATION_DATABASE_URL")
@@ -86,6 +87,59 @@ def _role_perms(engine: Engine, role_key: str) -> set[str]:
         )
 
 
+def test_0021_document_library_upgrade_downgrade_and_recovery() -> None:
+    with _disposable_postgres() as (engine, cfg):
+        command.upgrade(cfg, "0021")
+        with engine.connect() as c:
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0021"
+            for table in (
+                "library_folder",
+                "library_document",
+                "library_version",
+                "library_share",
+            ):
+                assert (
+                    c.execute(text("SELECT to_regclass(:name)"), {"name": table}).scalar_one()
+                    == table
+                )
+                assert c.execute(
+                    text(
+                        "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE oid = to_regclass(:name)"
+                    ),
+                    {"name": table},
+                ).scalar_one()
+            indexes = set(
+                c.execute(
+                    text("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'")
+                ).scalars()
+            )
+            assert {
+                "ix_library_folder_tenant_id",
+                "ix_library_folder_parent_id",
+                "ix_library_document_tenant_id",
+                "ix_library_document_folder_id",
+            } <= indexes
+
+        command.downgrade(cfg, "0020")
+        with engine.connect() as c:
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0020"
+            assert (
+                c.execute(text("SELECT to_regclass('public.library_document')")).scalar_one()
+                is None
+            )
+            assert not set(
+                c.execute(text("SELECT key FROM permission WHERE key LIKE 'document.%'")).scalars()
+            )
+
+        command.upgrade(cfg, "head")
+        with engine.connect() as c:
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0024"
+            assert (
+                c.execute(text("SELECT to_regclass('public.library_document')")).scalar_one()
+                == "library_document"
+            )
+
+
 def test_fresh_install_step_ownership_and_catalogue_parity() -> None:
     with _disposable_postgres() as (engine, cfg):
         command.upgrade(cfg, "0002")
@@ -122,9 +176,12 @@ def test_fresh_install_step_ownership_and_catalogue_parity() -> None:
         with engine.connect() as c:
             assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
             perms = set(c.execute(text("SELECT key FROM permission")).scalars())
-        assert perms == set(PERMISSIONS) - PRIVACY_0008_PERMS
+        assert perms == set(PERMISSIONS) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS
         for role_key, (_, expected) in ROLES.items():
-            assert _role_perms(engine, role_key) == set(expected) - PRIVACY_0008_PERMS, role_key
+            assert (
+                _role_perms(engine, role_key)
+                == set(expected) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS
+            ), role_key
 
 
 def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
@@ -149,7 +206,7 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0022"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0027"
             assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
             assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
             assert (
@@ -257,7 +314,10 @@ def test_0005_downgrade_to_0004_reupgrade_and_db_integrity_constraints() -> None
         assert "form.review" in _role_perms(engine, "compliance_officer")
         command.upgrade(cfg, "0006")
         for role_key, (_, expected) in ROLES.items():
-            assert _role_perms(engine, role_key) == set(expected) - PRIVACY_0008_PERMS, role_key
+            assert (
+                _role_perms(engine, role_key)
+                == set(expected) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS
+            ), role_key
 
 
 def test_trust_app_cannot_alter_or_bypass_form_submission_history() -> None:
@@ -580,9 +640,9 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
                 == "uq_retention_rule_active_key"
             )
             perms = set(c.execute(text("SELECT key FROM permission")).scalars())
-        assert perms == set(PERMISSIONS)
+        assert perms == set(PERMISSIONS) - DOCUMENT_0021_PERMS
         for role_key, (_, expected) in ROLES.items():
-            assert _role_perms(engine, role_key) == set(expected), role_key
+            assert _role_perms(engine, role_key) == set(expected) - DOCUMENT_0021_PERMS, role_key
 
         # Explicit least-privilege checks
         ta_perms = _role_perms(engine, "tenant_admin")
@@ -626,7 +686,7 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
         with engine.connect() as c:
             assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008"
         for role_key, (_, expected) in ROLES.items():
-            assert _role_perms(engine, role_key) == set(expected), role_key
+            assert _role_perms(engine, role_key) == set(expected) - DOCUMENT_0021_PERMS, role_key
 
 
 def test_0008_permission_seeding_fails_fast_on_preexisting_keys() -> None:
@@ -1320,29 +1380,33 @@ def test_0008_advisory_lock_and_retention_activation_concurrency() -> None:
         assert active_ids == [r3]
 
 
-def test_0022_contract_negotiation_round_upgrade_rls_and_downgrade() -> None:
+def test_0026_0027_workflow_and_negotiation_round_upgrade_rls_and_downgrade() -> None:
     import uuid
 
     from sqlalchemy import create_engine, inspect
     from sqlalchemy.exc import DBAPIError
 
     with _disposable_postgres() as (engine, cfg):
-        command.upgrade(cfg, "0021")
+        command.upgrade(cfg, "0025")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0021"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0025"
+            assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() is None
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
                 is None
             )
 
-        command.upgrade(cfg, "0022")
+        command.upgrade(cfg, "0027")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0022"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0027"
+            assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() == "workflow"
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
                 == "contract_negotiation_round"
             )
             insp = inspect(c)
+            wf_task_cols = {col["name"] for col in insp.get_columns("workflow_task")}
+            assert {"workflow_id", "name", "required_for_state"}.issubset(wf_task_cols)
             cols = {col["name"] for col in insp.get_columns("contract_negotiation_round")}
             assert cols == {
                 "id",
@@ -1359,13 +1423,15 @@ def test_0022_contract_negotiation_round_upgrade_rls_and_downgrade() -> None:
                 "created_at",
                 "updated_at",
             }
-            rls = c.execute(
-                text(
-                    "SELECT relrowsecurity, relforcerowsecurity FROM pg_class "
-                    "WHERE relname = 'contract_negotiation_round'"
-                )
-            ).one()
-            assert rls.relrowsecurity is True and rls.relforcerowsecurity is True
+            for tbl in ("workflow", "contract_negotiation_round"):
+                rls = c.execute(
+                    text(
+                        "SELECT relrowsecurity, relforcerowsecurity FROM pg_class "
+                        "WHERE relname = :tbl"
+                    ),
+                    {"tbl": tbl},
+                ).one()
+                assert rls.relrowsecurity is True and rls.relforcerowsecurity is True
 
         ta, tb = uuid.uuid4(), uuid.uuid4()
         va, vb = uuid.uuid4(), uuid.uuid4()
@@ -1450,17 +1516,19 @@ def test_0022_contract_negotiation_round_upgrade_rls_and_downgrade() -> None:
         finally:
             app_engine.dispose()
 
-        command.downgrade(cfg, "0021")
+        command.downgrade(cfg, "0025")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0021"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0025"
+            assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() is None
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
                 is None
             )
 
-        command.upgrade(cfg, "0022")
+        command.upgrade(cfg, "0027")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0022"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0027"
+            assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() == "workflow"
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
                 == "contract_negotiation_round"

@@ -1,0 +1,94 @@
+[
+  {
+    "step": "register",
+    "status": 202,
+    "expected": 202,
+    "passed": true
+  },
+  {
+    "step": "login",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "login with compliance fixture",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "scanner outage fails closed",
+    "status": 503,
+    "passed": true
+  },
+  {
+    "step": "scanner outage leaves no document",
+    "passed": true
+  },
+  {
+    "step": "upload after scanner recovery",
+    "status": 201,
+    "expected": 201,
+    "passed": true
+  },
+  {
+    "step": "trash",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "place legal hold",
+    "status": 201,
+    "expected": 201,
+    "passed": true
+  },
+  {
+    "step": "held deletion denied",
+    "status": 409,
+    "expected": 409,
+    "passed": true
+  },
+  {
+    "step": "release legal hold",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "future retention denied",
+    "status": 409,
+    "expected": 409,
+    "passed": true
+  },
+  {
+    "step": "expired retention eligibility",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "storage outage preserves document",
+    "status": 409,
+    "passed": true
+  },
+  {
+    "step": "document survives outage",
+    "status": 200,
+    "expected": 200,
+    "passed": true
+  },
+  {
+    "step": "delete after storage recovery",
+    "status": 204,
+    "expected": 204,
+    "passed": true
+  },
+  {
+    "step": "deleted document hidden",
+    "status": 404,
+    "expected": 404,
+    "passed": true
+  }
+]

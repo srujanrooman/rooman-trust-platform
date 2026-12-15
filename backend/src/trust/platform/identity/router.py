@@ -10,7 +10,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
 from trust.platform.authorization.models import MembershipRole, Role, RolePermission
-from trust.platform.authorization.policy import Principal
+from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.identity import devices, mfa, service
 from trust.platform.identity.auth import correlation_id_of, get_ctx, get_principal
 from trust.platform.identity.models import AppUser
@@ -308,6 +308,9 @@ def get_settings(
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
+    authorize(p, "tenant.admin")
+    if p.user_kind == "external":
+        raise Forbidden("not available to vendor accounts")
     ctx = get_ctx(request)
     with tenant_session(p.tenant_id, ctx.engine, p.user_id):
         settings = _get_settings()

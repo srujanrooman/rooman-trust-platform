@@ -35,6 +35,7 @@ from trust.shared.files import (
     ScanVerdict,
     SignatureScanner,
     safe_filename,
+    scanner_for,
     validate_upload,
 )
 from trust.shared.outbox import OutboxEvent
@@ -260,7 +261,9 @@ def upload_attachment(
     safe_name = safe_filename(filename)
     sha = hashlib.sha256(data).hexdigest()
     store = ctx.objects
-    active_scanner = scanner or SCANNER
+    active_scanner = scanner or (
+        scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER
+    )
 
     att_id = uuid.uuid4()
     key = tenant_key(p.tenant_id, f"form-{att_id}")
@@ -341,7 +344,9 @@ def retry_attachment_scan(
     """Controlled retry for a quarantined attachment after a transient scanner outage."""
     if "form.review" not in p.permissions:
         check_perm(ctx, p, "form.submit")
-    active_scanner = scanner or SCANNER
+    active_scanner = scanner or (
+        scanner_for(ctx.settings) if ctx.settings.env == "production" else SCANNER
+    )
     retry_limit_hit = False
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         att = s.execute(

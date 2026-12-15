@@ -106,3 +106,21 @@ groups:
           severity: critical
         annotations:
           summary: "Dead-letter queue contains failed worker messages"
+
+      - alert: RabbitmqDlqNonEmpty
+        expr: rabbitmq_queue_messages{queue=~".*\\.dlq"} > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "RabbitMQ dead-letter queue has unprocessed messages"
+          description: "Inspect and replay dead-lettered messages after resolving the root cause."
+
+      - alert: ClamavOrDependency503Spike
+        expr: increase(trust_http_requests_total{status="503"}[5m]) > 5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Elevated 503 Service Unavailable responses (ClamAV or DB outage)"
+          description: "More than 5 HTTP 503 responses in 5 minutes; check ClamAV and PostgreSQL health."

@@ -52,6 +52,9 @@ PERMISSIONS: dict[str, str] = {
     "privacy.inventory.manage": "Manage processing records (RoPA)",
     "privacy.evidence.manage": "Manage compliance controls and upload or verify evidence",
     "integration.manage": "Manage integrations",
+    "document.read": "Read library documents",
+    "document.write": "Manage library documents",
+    "document.share": "Share library documents",
 }
 
 _READ = [k for k in PERMISSIONS if k.endswith(".read") or k.endswith(".read_meta")]
@@ -93,6 +96,8 @@ ROLES: dict[str, tuple[str, list[str]]] = {
             "privacy.retention.manage",
             "privacy.inventory.manage",
             "privacy.evidence.manage",
+            "document.read",
+            "document.write",
         ],
     ),
     "procurement_manager": (
@@ -104,6 +109,8 @@ ROLES: dict[str, tuple[str, list[str]]] = {
             "vendor.verify",
             "vendor.document.upload",
             "contract.read",
+            "document.read",
+            "document.write",
             "contract.create",
             "contract.edit",
             "contract.submit",
@@ -122,6 +129,7 @@ ROLES: dict[str, tuple[str, list[str]]] = {
         [
             "vendor.read",
             "contract.read",
+            "document.read",
             "contract.approve",
             "vault.item.request_access",
             "workflow.task.complete",
@@ -134,6 +142,8 @@ ROLES: dict[str, tuple[str, list[str]]] = {
         [
             "vendor.read",
             "contract.read",
+            "document.read",
+            "document.write",
             "form.read",
             "form.submit",
             "vault.item.request_access",
