@@ -149,7 +149,7 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0021"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0022"
             assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
             assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
             assert (
@@ -1318,3 +1318,140 @@ def test_0008_advisory_lock_and_retention_activation_concurrency() -> None:
         assert at_a == r2
         assert at_b == r3
         assert active_ids == [r3]
+
+
+def test_0022_contract_negotiation_round_upgrade_rls_and_downgrade() -> None:
+    import uuid
+
+    from sqlalchemy import create_engine, inspect
+    from sqlalchemy.exc import DBAPIError
+
+    with _disposable_postgres() as (engine, cfg):
+        command.upgrade(cfg, "0021")
+        with engine.connect() as c:
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0021"
+            assert (
+                c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
+                is None
+            )
+
+        command.upgrade(cfg, "0022")
+        with engine.connect() as c:
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0022"
+            assert (
+                c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
+                == "contract_negotiation_round"
+            )
+            insp = inspect(c)
+            cols = {col["name"] for col in insp.get_columns("contract_negotiation_round")}
+            assert cols == {
+                "id",
+                "tenant_id",
+                "contract_id",
+                "round_no",
+                "title",
+                "status",
+                "initiated_by",
+                "initiated_by_label",
+                "summary",
+                "closed_at",
+                "closed_by",
+                "created_at",
+                "updated_at",
+            }
+            rls = c.execute(
+                text(
+                    "SELECT relrowsecurity, relforcerowsecurity FROM pg_class "
+                    "WHERE relname = 'contract_negotiation_round'"
+                )
+            ).one()
+            assert rls.relrowsecurity is True and rls.relforcerowsecurity is True
+
+        ta, tb = uuid.uuid4(), uuid.uuid4()
+        ca, cb = uuid.uuid4(), uuid.uuid4()
+        ua, ub = uuid.uuid4(), uuid.uuid4()
+        with engine.begin() as c:
+            c.execute(
+                text(
+                    "INSERT INTO tenant (id, slug, name) VALUES (:ta, 'nr-a', 'NR A'), (:tb, 'nr-b', 'NR B')"
+                ),
+                {"ta": ta, "tb": tb},
+            )
+            c.execute(
+                text(
+                    "INSERT INTO contract (id, tenant_id, title, kind, status, owner_id, current_version) "
+                    "VALUES (:ca, :ta, 'C A', 'msa', 'draft', :ua, 1), (:cb, :tb, 'C B', 'msa', 'draft', :ub, 1)"
+                ),
+                {"ca": ca, "ta": ta, "ua": ua, "cb": cb, "tb": tb, "ub": ub},
+            )
+
+        app_url = engine.url.set(username="trust_app", password="trust_app_dev_password")
+        app_engine = create_engine(app_url, future=True)
+        try:
+            with app_engine.begin() as c:
+                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(ta)})
+                c.execute(
+                    text(
+                        "INSERT INTO contract_negotiation_round "
+                        "(tenant_id, contract_id, round_no, title, initiated_by) "
+                        "VALUES (:t, :cid, 1, 'Round A1', :u)"
+                    ),
+                    {"t": ta, "cid": ca, "u": ua},
+                )
+            with app_engine.begin() as c:
+                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(tb)})
+                c.execute(
+                    text(
+                        "INSERT INTO contract_negotiation_round "
+                        "(tenant_id, contract_id, round_no, title, initiated_by) "
+                        "VALUES (:t, :cid, 1, 'Round B1', :u)"
+                    ),
+                    {"t": tb, "cid": cb, "u": ub},
+                )
+                assert (
+                    c.execute(text("SELECT count(*) FROM contract_negotiation_round")).scalar() == 1
+                )
+                assert (
+                    c.execute(
+                        text(
+                            "SELECT count(*) FROM contract_negotiation_round WHERE tenant_id = :t"
+                        ),
+                        {"t": ta},
+                    ).scalar()
+                    == 0
+                )
+                updated = c.execute(
+                    text(
+                        "UPDATE contract_negotiation_round SET title = 'Tamper' WHERE tenant_id = :t"
+                    ),
+                    {"t": ta},
+                ).rowcount
+                assert updated == 0
+            with pytest.raises(DBAPIError), app_engine.begin() as c:
+                c.execute(text("SELECT set_config('app.tenant_id', :t, true)"), {"t": str(ta)})
+                c.execute(
+                    text(
+                        "INSERT INTO contract_negotiation_round "
+                        "(tenant_id, contract_id, round_no, title, initiated_by) "
+                        "VALUES (:t, :cid, 2, 'Cross', :u)"
+                    ),
+                    {"t": tb, "cid": cb, "u": ub},
+                )
+        finally:
+            app_engine.dispose()
+
+        command.downgrade(cfg, "0021")
+        with engine.connect() as c:
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0021"
+            assert (
+                c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
+                is None
+            )
+
+        command.upgrade(cfg, "0022")
+        with engine.connect() as c:
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0022"
+            assert (
+                c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
+                == "contract_negotiation_round"
+            )

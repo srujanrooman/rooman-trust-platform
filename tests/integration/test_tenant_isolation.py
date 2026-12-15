@@ -33,7 +33,7 @@ def _audit(session, tid: uuid.UUID) -> None:  # type: ignore[no-untyped-def]
 
 def test_migration_applied_and_runtime_role_is_unprivileged(databases) -> None:  # type: ignore[no-untyped-def]
     with databases.owner.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0021"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0022"
         role = c.execute(
             text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname='trust_app'")
         ).one()
@@ -57,6 +57,7 @@ def test_rls_enabled_and_forced_on_all_tenant_tables(databases) -> None:  # type
         "contract_party",
         "contract_clause",
         "contract_comment",
+        "contract_negotiation_round",
         "contract_approval",
         "signature_request",
         "contract_obligation",

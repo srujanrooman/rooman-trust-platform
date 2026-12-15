@@ -622,3 +622,102 @@ def test_human_only_and_four_eyes_author_block(api) -> None:  # type: ignore[no-
         execution.send_for_signature(ctx, ai_principal, uuid.UUID(cid))
     with pytest.raises(Forbidden):
         service.review_suggestion(ctx, ai_principal, uuid.uuid4(), "accept")
+
+
+def test_negotiation_rounds_api_and_tenant_isolation(api) -> None:  # type: ignore[no-untyped-def]
+    admin_a = api.signup("NR API A")
+    admin_b = api.signup("NR API B")
+    vid, vu = _onboard_active_vendor(api, admin_a)
+    cid = _create_contract(api, admin_a, vid)["id"]
+
+    # Initially empty
+    r0 = api.client.get(f"/api/v1/contracts/{cid}/negotiation-rounds", headers=admin_a.auth)
+    assert r0.status_code == 200 and r0.json()["items"] == []
+
+    # External vendor accounts are forbidden from negotiation rounds -> 403
+    assert (
+        api.client.get(f"/api/v1/contracts/{cid}/negotiation-rounds", headers=vu.auth).status_code
+        == 403
+    )
+    assert (
+        api.client.post(
+            f"/api/v1/contracts/{cid}/negotiation-rounds",
+            headers=vu.auth,
+            json={"title": "Vendor Attempt"},
+        ).status_code
+        == 403
+    )
+
+    # Invalid title -> 422
+    bad = api.client.post(
+        f"/api/v1/contracts/{cid}/negotiation-rounds",
+        headers=admin_a.auth,
+        json={"title": "   "},
+    )
+    assert bad.status_code == 422
+
+    # Create round -> 201
+    created = api.client.post(
+        f"/api/v1/contracts/{cid}/negotiation-rounds",
+        headers=admin_a.auth,
+        json={"title": "Redline Round 1"},
+    )
+    assert created.status_code == 201
+    body = created.json()
+    assert body["round_no"] == 1 and body["status"] == "open" and body["title"] == "Redline Round 1"
+
+    # List returns created round
+    r1 = api.client.get(f"/api/v1/contracts/{cid}/negotiation-rounds", headers=admin_a.auth)
+    assert r1.status_code == 200 and len(r1.json()["items"]) == 1
+
+    # Close round -> 200; closing again -> 409; missing round -> 404
+    closed = api.client.post(
+        f"/api/v1/contracts/{cid}/negotiation-rounds/1/close",
+        headers=admin_a.auth,
+        json={"summary": "Agreed on liability cap"},
+    )
+    assert closed.status_code == 200
+    assert closed.json()["status"] == "closed"
+    assert closed.json()["summary"] == "Agreed on liability cap"
+
+    again = api.client.post(
+        f"/api/v1/contracts/{cid}/negotiation-rounds/1/close",
+        headers=admin_a.auth,
+        json={},
+    )
+    assert again.status_code == 409
+
+    missing_round = api.client.post(
+        f"/api/v1/contracts/{cid}/negotiation-rounds/99/close",
+        headers=admin_a.auth,
+        json={},
+    )
+    assert missing_round.status_code == 404
+
+    # Cross-tenant isolation -> 404; invalid UUID -> 422; missing contract -> 404
+    assert (
+        api.client.get(
+            f"/api/v1/contracts/{cid}/negotiation-rounds", headers=admin_b.auth
+        ).status_code
+        == 404
+    )
+    assert (
+        api.client.post(
+            f"/api/v1/contracts/{cid}/negotiation-rounds",
+            headers=admin_b.auth,
+            json={"title": "Hijack"},
+        ).status_code
+        == 404
+    )
+    assert (
+        api.client.get(
+            "/api/v1/contracts/not-a-uuid/negotiation-rounds", headers=admin_a.auth
+        ).status_code
+        == 422
+    )
+    assert (
+        api.client.get(
+            f"/api/v1/contracts/{uuid.uuid4()}/negotiation-rounds", headers=admin_a.auth
+        ).status_code
+        == 404
+    )
