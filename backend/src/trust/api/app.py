@@ -59,6 +59,7 @@ from trust.platform.identity.router import router as identity_router
 from trust.platform.identity.saml_router import router as saml_router
 from trust.platform.security_audit.router import router as security_audit_router
 from trust.platform.sign.router import router as sign_router
+from trust.platform.tenancy.region_router import router as region_router
 from trust.platform.tenancy.router import router as tenancy_router
 from trust.shared.errors import DomainError, RateLimited
 from trust.shared.logging import configure_logging
@@ -202,6 +203,7 @@ def create_app(
     app.include_router(identity_router)
     app.include_router(saml_router)
     app.include_router(tenancy_router)
+    app.include_router(region_router)
     app.include_router(audit_router)
     app.include_router(admin_router)
     app.include_router(vendors_router)
