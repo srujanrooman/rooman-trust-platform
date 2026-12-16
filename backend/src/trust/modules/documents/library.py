@@ -400,6 +400,40 @@ def restore(
         return _view(d)
 
 
+def checkout_document(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> dict[str, Any]:
+    """Check out an active document to prevent concurrent version edits by other users."""
+    authorize(p, "document.write")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        d = _doc(s, p, doc_id, write=True)
+        if d.status != "active":
+            raise Conflict("document is not active")
+        _ensure_not_checked_out_by_other(d, p)
+        if d.checked_out_by is None:
+            d.checked_out_by = p.user_id
+            d.checked_out_at = datetime.now(UTC)
+            d.updated_at = datetime.now(UTC)
+            s.flush()
+            _audit(s, p, "library.document.checked_out", d.id)
+        return _view(d)
+
+
+def checkin_document(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> dict[str, Any]:
+    """Check in a checked-out document (holder or tenant.admin)."""
+    authorize(p, "document.write")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        d = _doc(s, p, doc_id, write=True)
+        if d.checked_out_by is None:
+            return _view(d)
+        if d.checked_out_by != p.user_id and "tenant.admin" not in p.permissions:
+            raise Forbidden("document is checked out by another user")
+        d.checked_out_by = None
+        d.checked_out_at = None
+        d.updated_at = datetime.now(UTC)
+        s.flush()
+        _audit(s, p, "library.document.checked_in", d.id)
+        return _view(d)
+
+
 def share(
     ctx: PlatformContext, p: Principal, doc_id: uuid.UUID, user_id: uuid.UUID, permission: str
 ) -> dict[str, Any]:
