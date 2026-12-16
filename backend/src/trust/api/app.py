@@ -56,6 +56,7 @@ from trust.platform.enterprise_identity.router import scim_router
 from trust.platform.identity.mailer import Mailer
 from trust.platform.identity.oidc import JwksProvider
 from trust.platform.identity.router import router as identity_router
+from trust.platform.identity.saml_router import router as saml_router
 from trust.platform.security_audit.router import router as security_audit_router
 from trust.platform.sign.router import router as sign_router
 from trust.platform.tenancy.router import router as tenancy_router
@@ -199,6 +200,7 @@ def create_app(
 
     app.include_router(health_router)
     app.include_router(identity_router)
+    app.include_router(saml_router)
     app.include_router(tenancy_router)
     app.include_router(audit_router)
     app.include_router(admin_router)

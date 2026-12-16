@@ -55,7 +55,29 @@ The backend workspace search now supports library document discovery:
 - Result deduplication, default excludes trash
 - 10 workspace search tests in `tests/integration/test_document_library.py`
 
-### 2a. Session Completed: Tue Dec 15 2026 — Tasks A-04, D-02, A-05, A-01, and A-02
+### 2a. Session Completed: Tue Dec 15 2026 — Tasks A-04, D-02, A-05, A-01, A-02, B-03, B-05, B-01, B-02
+
+**Task B-02 — SAML 2.0 Enterprise Identity** (80h) ✅ COMPLETED
+
+New files:
+- `backend/migrations/versions/20261229_0029_saml_identity.py` — Migration 0029: `saml_idp_config`, `saml_identity`, `saml_authn_request` tables with RLS
+- `backend/src/trust/platform/identity/saml_models.py` — SamlIdpConfig, SamlIdentity, SamlAuthnRequest models
+- `backend/src/trust/platform/identity/saml_service.py` — SAML service: SP metadata generation, XML-DSig signature verification (RSA-SHA256/ECDSA-SHA256), SAML response parsing, condition validation, IdP CRUD, AuthnRequest generation, ACS processing with JIT provisioning
+- `backend/src/trust/platform/identity/saml_router.py` — 9 API endpoints: `/api/v1/auth/saml/metadata`, `/api/v1/auth/saml/auth`, `/api/v1/auth/saml/acs`, `/api/v1/auth/saml/slo`, `/api/v1/auth/saml/idps` (CRUD), `/api/v1/auth/saml/idps/{id}/identities`
+- `tests/unit/test_saml_service.py` — 8 unit tests
+
+Modified files:
+- `backend/src/trust/api/app.py` — Registered saml_router
+
+Features:
+- SP metadata generation with EntityDescriptor and SPSSODescriptor
+- SAMLResponse validation: XML-DSig signature (RSA-SHA256, ECDSA-SHA256), conditions (NotBefore/NotOnOrAfter with clock skew tolerance)
+- Attribute extraction from SAML assertions
+- JIT (Just-In-Time) user provisioning with configurable attribute mapping
+- IdP configuration CRUD (tenant.admin only)
+- AuthN request generation for SP-initiated SSO
+- All queries run in tenant-scoped RLS transactions
+
 
 **Task A-01 — Complete Workflow Management Module (24h) ✅ COMPLETED**
 
@@ -219,7 +241,7 @@ The user provided a full task breakdown. Here is the priority-ordered summary:
 | ID | Task | Effort | Status |
 |----|------|--------|--------|
 | B-01 | Billing and Subscription Management | 120h | ✅ COMPLETED (backend) |
-| B-02 | SAML 2.0 Enterprise Identity | 80h | Completely pending |
+| B-02 | SAML 2.0 Enterprise Identity | 80h | ✅ COMPLETED (backend) |
 | B-03 | General Notification Center | 48h | ✅ COMPLETED |
 | B-04 | Multi-region and Data Residency | 120h | Completely pending |
 | B-05 | SOC 2 / ISO 27001 Compliance Reports | 32h | ✅ COMPLETED |
@@ -391,7 +413,7 @@ python3 -m pytest tests/unit/test_documents.py tests/unit/test_clamav_scanner.py
 | ID | Task | Effort | Owner |
 |----|------|--------|-------|
 | B-01 | Billing and Subscription Management | 120h | ✅ COMPLETED (backend) |
-| B-02 | SAML 2.0 Enterprise Identity | 80h | Identity / Backend |
+| B-02 | SAML 2.0 Enterprise Identity | 80h | ✅ COMPLETED (backend) |
 | B-04 | Multi-region and Data Residency | 120h | Architect / Backend |
 | B-06 | Security Anomaly Detection / UEBA | 48h | Security / Backend |
 | B-07 | Document Version Management | 32h | Full-stack |
