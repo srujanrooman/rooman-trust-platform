@@ -17,6 +17,7 @@ from trust.modules.contracts import analysis
 from trust.modules.contracts._common import (
     InvalidTransition,
     audit_event,
+    caller_roles,
     check_perm,
     emit_event,
     is_external,
@@ -53,7 +54,6 @@ from trust.modules.contracts.models import (
     VendorEligibilityCache,
 )
 from trust.platform.authorization.catalogue import ROLES
-from trust.platform.authorization.models import MembershipRole, Role
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
 from trust.platform.identity.mailer import Email
@@ -1036,18 +1036,6 @@ def transition(
         return _contract_view(c)
 
 
-def _caller_roles(s: Session, membership_id: uuid.UUID) -> set[str]:
-    return set(
-        s.execute(
-            select(Role.key)
-            .join(MembershipRole, MembershipRole.role_id == Role.id)
-            .where(MembershipRole.membership_id == membership_id)
-        )
-        .scalars()
-        .all()
-    )
-
-
 def approve_stage(
     ctx: PlatformContext,
     p: Principal,
@@ -1091,7 +1079,7 @@ def approve_stage(
         else:
             current_stage = pending[0]
 
-        roles = _caller_roles(s, p.membership_id)
+        roles = caller_roles(s, p.membership_id)
         is_delegate = current_stage.delegated_to_user_id == p.user_id
         if (
             not is_delegate

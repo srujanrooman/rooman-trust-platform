@@ -96,6 +96,10 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         log.info("startup", extra={"ctx": {"env": s.env, "version": __version__}})
         yield
+        collab_hub = getattr(app.state, "collab_hub", None)
+        if collab_hub is not None:
+            with contextlib.suppress(Exception):
+                await collab_hub.close()
         limiter = getattr(app.state, "rate_limiter", None)
         if limiter is not None and hasattr(limiter.redis, "close"):
             with contextlib.suppress(Exception):

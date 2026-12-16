@@ -4,6 +4,8 @@
 **Audit Date:** 2026-12-16  
 **Companion Report:** [rooman-trust-contracts-feature-parity.md](file:///c:/Users/Srujan%20Gowda%20N/Downloads/Rooman_Trust_Master_Package_v1.4/rooman-trust-platform/docs/audits/rooman-trust-contracts-feature-parity.md)
 
+> **Remediation update (2026-12-16):** Sections 1.1–1.8 and the four broken workflows in section 2 (delegation URL, hidden negotiation rounds, blank editor, AI policy values) are addressed by the P0 work — see [contracts-p0-security-remediation.md](contracts-p0-security-remediation.md). `SignPortalPage` fields and raw-UUID inputs (section 2) remain open (P1).
+
 ---
 
 ## 1. Critical Security, Authorization & Data Integrity Defects

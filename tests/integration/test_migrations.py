@@ -135,7 +135,7 @@ def test_0021_document_library_upgrade_downgrade_and_recovery() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0028"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0029"
             assert (
                 c.execute(text("SELECT to_regclass('public.library_document')")).scalar_one()
                 == "library_document"
@@ -208,7 +208,7 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0028"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0029"
             assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
             assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
             assert (
@@ -1535,3 +1535,44 @@ def test_0027_0028_workflow_and_negotiation_round_upgrade_rls_and_downgrade() ->
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
                 == "contract_negotiation_round"
             )
+
+
+def test_0029_grants_delete_on_contract_approval_only_and_is_reversible() -> None:
+    """0004 left trust_app without DELETE, yet re-submitting a contract deletes stage rows."""
+
+    def can_delete(c, table: str) -> bool:  # type: ignore[no-untyped-def]
+        return bool(
+            c.execute(
+                text("SELECT has_table_privilege('trust_app', :t, 'DELETE')"), {"t": table}
+            ).scalar()
+        )
+
+    with _disposable_postgres() as (engine, cfg):
+        command.upgrade(cfg, "0028")
+        with engine.connect() as c:
+            assert can_delete(c, "contract_approval") is False  # the reported defect
+
+        command.upgrade(cfg, "0029")
+        with engine.connect() as c:
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0029"
+            assert can_delete(c, "contract_approval") is True
+            # least privilege: no other 0004 table was widened
+            for table in ("contract", "contract_version", "contract_comment", "signature_request"):
+                assert can_delete(c, table) is False
+
+        command.downgrade(cfg, "0028")
+        with engine.connect() as c:
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0028"
+            assert can_delete(c, "contract_approval") is False
+
+        command.upgrade(cfg, "head")
+        with engine.connect() as c:
+            assert can_delete(c, "contract_approval") is True
+
+
+def test_alembic_history_has_a_single_head_0029() -> None:
+    from alembic.script import ScriptDirectory
+
+    cfg = Config(str(BACKEND / "alembic.ini"))
+    cfg.set_main_option("script_location", str(BACKEND / "migrations"))
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["0029"]

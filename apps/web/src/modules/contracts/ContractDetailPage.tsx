@@ -397,7 +397,7 @@ export function ContractDetailPage() {
                 Complete renewal
               </button>
             )}
-            {can('contract.delegate') && (
+            {c.status === 'pending_approval' && !isVendorSide && can('contract.approve') && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <input
                   aria-label="Delegate approval stage number"
@@ -725,7 +725,7 @@ export function ContractDetailPage() {
         <div className="mb-6 rounded border bg-white p-4 text-sm">
           <h2 className="mb-2 font-medium flex items-center justify-between gap-2">
             Negotiation Rounds
-            {can('contract.edit') && (
+            {editable && can('contract.edit') && (
               <button
                 type="button"
                 className="text-xs underline"
@@ -735,7 +735,7 @@ export function ContractDetailPage() {
               </button>
             )}
           </h2>
-          {can('contract.edit') && showNewRoundForm && (
+          {editable && can('contract.edit') && showNewRoundForm && (
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -776,7 +776,7 @@ export function ContractDetailPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-1">
-                    {r.status === 'open' && can('contract.edit') && (
+                    {r.status === 'open' && editable && can('contract.edit') && (
                       <button
                         type="button"
                         className="text-xs underline"

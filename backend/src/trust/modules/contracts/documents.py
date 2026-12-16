@@ -9,16 +9,35 @@ import zipfile
 from typing import Any
 from xml.etree import ElementTree as ET
 
+import nh3
+
 from trust.shared.errors import ValidationFailed
 from trust.shared.files import PayloadTooLarge, UnsupportedMedia, validate_upload
 
 DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 _MAX_DOCX_XML_BYTES = 10 * 1024 * 1024
-_SCRIPT_TAG_RE = re.compile(
-    r"<\s*(script|iframe|object|embed|style)[^>]*>.*?<\s*/\s*\1\s*>", re.I | re.S
-)
-_EVENT_ATTR_RE = re.compile(r"\s+on[a-z]+\s*=\s*(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.I)
-_JS_URL_RE = re.compile(r"(href|src)\s*=\s*([\"'])\s*javascript:[^\"']*\2", re.I)
+
+# --- Rich-HTML sanitization policy (single trusted entry point: ``sanitize_rich_html``) -------
+# Parser-based allowlist (nh3 / Rust ``ammonia``): anything not listed here is removed.
+# * tags: only document-formatting elements; no script/style/iframe/object/embed/svg/math/form/img
+# * attributes: ``href``/``title`` on links and ``colspan``/``rowspan`` on cells only; there is
+#   deliberately no ``style``/``class``/``id`` attribute, so no CSS can be smuggled in
+# * URL schemes: http, https and mailto only (``javascript:``, ``data:``, ``vbscript:`` dropped);
+#   relative and protocol-relative (``//host``) URLs are denied too
+_RICH_HTML_MAX_CHARS = 250_000
+_RICH_HTML_TAGS = frozenset(
+    {
+        "a", "b", "blockquote", "br", "code", "div", "em", "h1", "h2", "h3", "h4", "h5", "h6",
+        "hr", "i", "li", "mark", "ol", "p", "pre", "s", "span", "strike", "strong", "sub",
+        "sup", "table", "tbody", "td", "tfoot", "th", "thead", "tr", "u", "ul",
+    }
+)  # fmt: skip
+_RICH_HTML_ATTRIBUTES = {
+    "a": {"href", "title"},
+    "td": {"colspan", "rowspan"},
+    "th": {"colspan", "rowspan"},
+}
+_RICH_HTML_URL_SCHEMES = frozenset({"http", "https", "mailto"})
 
 PREDEFINED_TEMPLATES: tuple[dict[str, Any], ...] = (
     {
@@ -316,11 +335,21 @@ def build_pdf_bytes(title: str, lines: list[str]) -> bytes:
 
 
 def sanitize_rich_html(raw_html: str) -> str:
-    """Strip executable tags, inline event handlers, and javascript: URLs from rich HTML."""
-    cleaned = _SCRIPT_TAG_RE.sub("", raw_html)
-    cleaned = _EVENT_ATTR_RE.sub("", cleaned)
-    cleaned = _JS_URL_RE.sub(r'\1="#"', cleaned)
-    return cleaned[:250_000]
+    """Return ``raw_html`` reduced to the contract-formatting allowlist (see policy above).
+
+    Input is capped *before* parsing so a cut can never leave a half-open tag in the output.
+    Script/style bodies are removed with their tags, comments are dropped and links are forced
+    to ``rel="noopener noreferrer"``.
+    """
+    return nh3.clean(
+        (raw_html or "")[:_RICH_HTML_MAX_CHARS],
+        tags=set(_RICH_HTML_TAGS),
+        attributes={k: set(v) for k, v in _RICH_HTML_ATTRIBUTES.items()},
+        url_schemes=set(_RICH_HTML_URL_SCHEMES),
+        link_rel="noopener noreferrer",
+        url_relative="deny",
+        strip_comments=True,
+    )
 
 
 def validate_contract_document(body_text: str, *, contract_type: str | None = None) -> list[str]:

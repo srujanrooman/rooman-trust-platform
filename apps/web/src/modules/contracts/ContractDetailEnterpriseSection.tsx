@@ -41,6 +41,8 @@ export function ContractDetailEnterpriseSection({
   currentText?: string
 }) {
   const { can } = useAuth()
+  // Mirrors the server's MUTABLE_STATUSES: redlines, custom fields and the draft are frozen otherwise.
+  const mutable = ['draft', 'in_review', 'changes_requested', 'renewing'].includes(status)
   const qc = useQueryClient()
   const [err, setErr] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -206,7 +208,11 @@ export function ContractDetailEnterpriseSection({
 
       {can('contract.edit') &&
         ['draft', 'in_review', 'changes_requested', 'renewing'].includes(status) && (
-          <RichContractEditor contractId={contractId} initialText={currentText} onSaved={refreshAll} />
+          <RichContractEditor
+            contractId={contractId}
+            initialText={currentText}
+            onSaved={refreshAll}
+          />
         )}
 
       <Card title="Document Export, DOCX Import, Lifecycle Letters & AI Helpers">
@@ -352,7 +358,7 @@ export function ContractDetailEnterpriseSection({
                 >
                   {r.status}
                 </Badge>
-                {r.status === 'pending' && can('contract.edit') && (
+                {r.status === 'pending' && mutable && can('contract.edit') && (
                   <>
                     <Button
                       size="sm"
@@ -373,7 +379,7 @@ export function ContractDetailEnterpriseSection({
             </li>
           ))}
         </ul>
-        {can('contract.edit') && (
+        {mutable && can('contract.edit') && (
           <form
             onSubmit={(e: FormEvent) => {
               e.preventDefault()
@@ -494,7 +500,7 @@ export function ContractDetailEnterpriseSection({
         </ul>
       </Card>
 
-      {can('contract.edit') && (
+      {mutable && can('contract.edit') && (
         <Card title="Metadata & Custom Fields">
           <form
             onSubmit={(e: FormEvent) => {

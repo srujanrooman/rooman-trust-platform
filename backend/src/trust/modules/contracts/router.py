@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
+import time
 import uuid
 from datetime import date
 from decimal import Decimal
@@ -19,11 +22,42 @@ from fastapi import (
     WebSocketDisconnect,
 )
 from pydantic import BaseModel, EmailStr, Field
+from starlette.concurrency import run_in_threadpool
 
 from trust.modules.contracts import enterprise, execution, service, templates
+from trust.modules.contracts._common import InvalidTransition
+from trust.modules.contracts.collab import (
+    CollabConn,
+    CollabHub,
+    authorize_collab,
+    build_collab_hub,
+)
+from trust.modules.contracts.documents import sanitize_rich_html
+from trust.modules.contracts.enterprise_schemas import (
+    AiDraftIn,
+    AiSimplifyIn,
+    AutosaveIn,
+    CollaboratorIn,
+    CustomFieldsIn,
+    DelegateApprovalIn,
+    ExtendContractIn,
+    ExternalCommentIn,
+    ExternalRedlineIn,
+    LetterIn,
+    NegotiationRoundCloseIn,
+    NegotiationRoundCreateIn,
+    NotificationPreferencesIn,
+    RedlineDecisionIn,
+    RedlineIn,
+    RetentionPurgeIn,
+    ShareAccessIn,
+    ShareLinkCreateIn,
+    TemplatePreviewIn,
+    WitnessAttestIn,
+)
 from trust.platform.authorization.policy import Principal
 from trust.platform.identity.auth import correlation_id_of, get_ctx, get_principal
-from trust.shared.errors import ValidationFailed
+from trust.shared.errors import Unauthenticated, ValidationFailed
 
 router = APIRouter(prefix="/api/v1", tags=["contracts"])
 
@@ -187,12 +221,11 @@ def seed_predefined_templates(
 @router.post("/contract-templates/{template_id}/preview")
 def preview_template(
     template_id: uuid.UUID,
-    body: dict[str, Any],
+    body: TemplatePreviewIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    raw_vars = body.get("variables") or {}
-    variables = {str(k): str(v) for k, v in raw_vars.items()} if isinstance(raw_vars, dict) else {}
+    variables = {k: str(v) for k, v in body.variables.items()}
     return enterprise.render_preview(get_ctx(request), p, template_id, variables)
 
 
@@ -403,44 +436,44 @@ def get_contract_notification_preferences(
 
 @router.put("/contracts/notification-preferences")
 def update_contract_notification_preferences(
-    body: dict[str, Any], request: Request, p: Principal = Depends(get_principal)
+    body: NotificationPreferencesIn, request: Request, p: Principal = Depends(get_principal)
 ) -> dict[str, Any]:
     return enterprise.get_or_update_preferences(
         get_ctx(request),
         p,
-        email_enabled=body.get("email_enabled"),
-        in_app_enabled=body.get("in_app_enabled"),
-        renewal_days_before=body.get("renewal_days_before"),
-        obligation_days_before=body.get("obligation_days_before"),
-        approval_reminders=body.get("approval_reminders"),
+        email_enabled=body.email_enabled,
+        in_app_enabled=body.in_app_enabled,
+        renewal_days_before=body.renewal_days_before,
+        obligation_days_before=body.obligation_days_before,
+        approval_reminders=body.approval_reminders,
     )
 
 
 @router.post("/contracts/ai/draft")
 def ai_draft_contract(
-    body: dict[str, Any], request: Request, p: Principal = Depends(get_principal)
+    body: AiDraftIn, request: Request, p: Principal = Depends(get_principal)
 ) -> dict[str, Any]:
     return enterprise.ai_draft_contract(
         get_ctx(request),
         p,
-        contract_type=str(body.get("contract_type", "msa")),
-        title=str(body.get("title", "")),
-        key_terms=str(body.get("key_terms", "")),
+        contract_type=body.contract_type,
+        title=body.title,
+        key_terms=body.key_terms,
     )
 
 
 @router.post("/contracts/retention/purge")
 def purge_contracts_retention(
-    body: dict[str, Any] | None = None,
+    body: RetentionPurgeIn | None = None,
     request: Request = None,  # type: ignore[assignment]
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    payload = body or {}
+    payload = body or RetentionPurgeIn()
     return enterprise.purge_expired_contracts(
         get_ctx(request),
         p,
-        older_than_days=int(payload.get("older_than_days", 365)),
-        dry_run=bool(payload.get("dry_run", True)),
+        older_than_days=payload.older_than_days,
+        dry_run=payload.dry_run,
     )
 
 
@@ -598,7 +631,7 @@ def approve_stage(
 def delegate_approval(
     contract_id: uuid.UUID,
     stage_no: int,
-    body: dict[str, Any],
+    body: DelegateApprovalIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
@@ -607,8 +640,8 @@ def delegate_approval(
         p,
         contract_id,
         stage_no,
-        to_user_id=uuid.UUID(str(body["to_user_id"])),
-        reason=body.get("reason"),
+        to_user_id=body.to_user_id,
+        reason=body.reason,
     )
 
 
@@ -769,7 +802,7 @@ def list_ai_suggestions(
 @router.put("/contracts/{contract_id}/autosave")
 def autosave_contract(
     contract_id: uuid.UUID,
-    body: dict[str, Any],
+    body: AutosaveIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
@@ -777,10 +810,10 @@ def autosave_contract(
         get_ctx(request),
         p,
         contract_id,
-        body_text=str(body.get("body_text", "")),
-        rich_html=body.get("rich_html"),
-        summary=body.get("summary"),
-        expected_content_sha256=body.get("expected_content_sha256"),
+        body_text=body.body_text,
+        rich_html=body.rich_html,
+        summary=body.summary,
+        expected_content_sha256=body.expected_content_sha256,
     )
 
 
@@ -837,29 +870,23 @@ def list_contract_collaborators(
 @router.post("/contracts/{contract_id}/collaborators", status_code=201)
 def assign_contract_collaborator(
     contract_id: uuid.UUID,
-    body: dict[str, Any],
+    body: CollaboratorIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
     return enterprise.assign_collaborator(
-        get_ctx(request),
-        p,
-        contract_id,
-        user_id=uuid.UUID(str(body["user_id"])),
-        role=str(body.get("role", "reviewer")),
+        get_ctx(request), p, contract_id, user_id=body.user_id, role=body.role
     )
 
 
 @router.put("/contracts/{contract_id}/custom-fields")
 def update_contract_custom_fields(
     contract_id: uuid.UUID,
-    body: dict[str, Any],
+    body: CustomFieldsIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    raw_fields = body.get("custom_fields")
-    fields = dict(raw_fields) if isinstance(raw_fields, dict) else dict(body)
-    return enterprise.update_custom_fields(get_ctx(request), p, contract_id, fields)
+    return enterprise.update_custom_fields(get_ctx(request), p, contract_id, body.fields())
 
 
 @router.get("/contracts/{contract_id}/redlines")
@@ -872,7 +899,7 @@ def list_contract_redlines(
 @router.post("/contracts/{contract_id}/redlines", status_code=201)
 def create_contract_redline(
     contract_id: uuid.UUID,
-    body: dict[str, Any],
+    body: RedlineIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
@@ -880,10 +907,10 @@ def create_contract_redline(
         get_ctx(request),
         p,
         contract_id,
-        section_label=str(body.get("section_label", "Body")),
-        original_text=str(body.get("original_text", "")),
-        proposed_text=str(body.get("proposed_text", "")),
-        rationale=body.get("rationale"),
+        section_label=body.section_label,
+        original_text=body.original_text,
+        proposed_text=body.proposed_text,
+        rationale=body.rationale,
     )
 
 
@@ -891,13 +918,11 @@ def create_contract_redline(
 def decide_contract_redline(
     contract_id: uuid.UUID,
     redline_id: uuid.UUID,
-    body: dict[str, Any],
+    body: RedlineDecisionIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    return enterprise.decide_redline(
-        get_ctx(request), p, contract_id, redline_id, str(body.get("decision", ""))
-    )
+    return enterprise.decide_redline(get_ctx(request), p, contract_id, redline_id, body.decision)
 
 
 @router.get("/contracts/{contract_id}/activity")
@@ -917,7 +942,7 @@ def list_contract_share_links(
 @router.post("/contracts/{contract_id}/share-links", status_code=201)
 def create_contract_share_link(
     contract_id: uuid.UUID,
-    body: dict[str, Any],
+    body: ShareLinkCreateIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
@@ -925,11 +950,11 @@ def create_contract_share_link(
         get_ctx(request),
         p,
         contract_id,
-        recipient_email=str(body["recipient_email"]),
-        recipient_name=str(body["recipient_name"]),
-        permission=str(body.get("permission", "comment")),
-        expires_in_days=int(body.get("expires_in_days", 7)),
-        password=body.get("password"),
+        recipient_email=str(body.recipient_email),
+        recipient_name=body.recipient_name,
+        permission=body.permission,
+        expires_in_days=body.expires_in_days,
+        password=body.password,
     )
 
 
@@ -946,41 +971,39 @@ def revoke_contract_share_link(
 @router.post("/contract-shares/{token}/access")
 def access_external_contract_share(
     token: str,
-    body: dict[str, Any] | None = None,
+    body: ShareAccessIn | None = None,
     request: Request = None,  # type: ignore[assignment]
 ) -> dict[str, Any]:
-    pw = (body or {}).get("password")
+    pw = body.password if body else None
     return enterprise.access_shared_contract(get_ctx(request), token, pw)
 
 
 @router.post("/contract-shares/{token}/comments", status_code=201)
 def external_share_add_comment(
-    token: str, body: dict[str, Any], request: Request
+    token: str, body: ExternalCommentIn, request: Request
 ) -> dict[str, Any]:
-    return enterprise.external_share_comment(
-        get_ctx(request), token, str(body.get("body", "")), body.get("password")
-    )
+    return enterprise.external_share_comment(get_ctx(request), token, body.body, body.password)
 
 
 @router.post("/contract-shares/{token}/redlines", status_code=201)
 def external_share_add_redline(
-    token: str, body: dict[str, Any], request: Request
+    token: str, body: ExternalRedlineIn, request: Request
 ) -> dict[str, Any]:
     return enterprise.external_share_redline(
         get_ctx(request),
         token,
-        section_label=str(body.get("section_label", "Body")),
-        original_text=str(body.get("original_text", "")),
-        proposed_text=str(body.get("proposed_text", "")),
-        rationale=body.get("rationale"),
-        password=body.get("password"),
+        section_label=body.section_label,
+        original_text=body.original_text,
+        proposed_text=body.proposed_text,
+        rationale=body.rationale,
+        password=body.password,
     )
 
 
 @router.post("/contracts/{contract_id}/extend")
 def extend_contract(
     contract_id: uuid.UUID,
-    body: dict[str, Any],
+    body: ExtendContractIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
@@ -988,8 +1011,8 @@ def extend_contract(
         get_ctx(request),
         p,
         contract_id,
-        extension_days=int(body.get("extension_days", 0)),
-        reason=body.get("reason"),
+        extension_days=body.extension_days,
+        reason=body.reason,
     )
 
 
@@ -997,12 +1020,12 @@ def extend_contract(
 def generate_contract_letter(
     contract_id: uuid.UUID,
     kind: str,
-    body: dict[str, Any] | None = None,
-    fmt: str = Query("pdf"),
+    body: LetterIn | None = None,
+    fmt: str = Query("pdf", max_length=10),
     request: Request = None,  # type: ignore[assignment]
     p: Principal = Depends(get_principal),
 ) -> Response:
-    reason = str((body or {}).get("reason", ""))
+    reason = body.reason if body else ""
     data, name, ctype = enterprise.generate_lifecycle_letter(
         get_ctx(request), p, contract_id, kind=kind, fmt=fmt, reason=reason
     )
@@ -1041,18 +1064,18 @@ def ai_recommend_contract_clauses(
 @router.post("/contracts/{contract_id}/ai/simplify")
 def ai_simplify_contract(
     contract_id: uuid.UUID,
-    body: dict[str, Any] | None = None,
+    body: AiSimplifyIn | None = None,
     request: Request = None,  # type: ignore[assignment]
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    text = (body or {}).get("text")
+    text = body.text if body else None
     return enterprise.ai_simplify_language(get_ctx(request), p, contract_id, text)
 
 
 @router.post("/contracts/{contract_id}/witness-attest")
 def attest_contract_witness(
     contract_id: uuid.UUID,
-    body: dict[str, Any],
+    body: WitnessAttestIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
@@ -1060,9 +1083,9 @@ def attest_contract_witness(
         get_ctx(request),
         p,
         contract_id,
-        witness_name=str(body.get("witness_name", "")),
-        witness_email=str(body.get("witness_email", "")),
-        statement=str(body.get("statement", "")),
+        witness_name=body.witness_name,
+        witness_email=str(body.witness_email),
+        statement=body.statement,
     )
 
 
@@ -1081,16 +1104,11 @@ def list_negotiation_rounds(
 @router.post("/contracts/{contract_id}/negotiation-rounds", status_code=201)
 def create_negotiation_round(
     contract_id: uuid.UUID,
-    body: dict[str, Any],
+    body: NegotiationRoundCreateIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    return enterprise.create_negotiation_round(
-        get_ctx(request),
-        p,
-        contract_id,
-        title=str(body.get("title", "")),
-    )
+    return enterprise.create_negotiation_round(get_ctx(request), p, contract_id, title=body.title)
 
 
 @router.post("/contracts/{contract_id}/negotiation-rounds/{round_no}/close")
@@ -1098,20 +1116,32 @@ def close_negotiation_round(
     contract_id: uuid.UUID,
     round_no: int,
     request: Request,
-    body: dict[str, Any] | None = None,
+    body: NegotiationRoundCloseIn | None = None,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    payload = body or {}
     return enterprise.close_negotiation_round(
         get_ctx(request),
         p,
         contract_id,
         round_no,
-        summary=payload.get("summary"),
+        summary=body.summary if body else None,
     )
 
 
-_COLLAB_ROOMS: dict[str, list[tuple[WebSocket, str]]] = {}
+_COLLAB_MAX_FRAME_CHARS = 600_000
+_COLLAB_MAX_MALFORMED = 5
+# A successful edit authorization is reused for this long, so keystroke-rate draft_sync frames do
+# not each cost several DB round-trips. A revoked role/status therefore takes effect within it.
+_COLLAB_AUTHZ_TTL_SECONDS = 5.0
+
+
+def _collab_hub(websocket: WebSocket) -> CollabHub:
+    """One hub per process, created lazily and closed from the application lifespan."""
+    hub: CollabHub | None = getattr(websocket.app.state, "collab_hub", None)
+    if hub is None:
+        hub = build_collab_hub(websocket.app.state.ctx.settings.redis_url)
+        websocket.app.state.collab_hub = hub
+    return hub
 
 
 @router.websocket("/contracts/{contract_id}/collab")
@@ -1120,55 +1150,82 @@ async def contract_collab_ws(
     contract_id: uuid.UUID,
     token: str = Query(...),
 ) -> None:
-    """Real-time collaborative presence and live draft sync scoped by tenant and contract."""
-    from trust.platform.identity.auth import authenticate_bearer_token
+    """Live co-authoring: presence for readers, ``draft_sync`` only for editors.
 
+    Close codes: 4403 forbidden (no access, external user, or a viewer sending ``draft_sync``),
+    4401 session ended, 1003 repeated malformed frames, 1009 oversized frame.
+    """
     ctx = websocket.app.state.ctx
     try:
-        p = authenticate_bearer_token(ctx, token, f"ws-{contract_id}")
-        service.get_contract(ctx, p, contract_id)
+        p = await run_in_threadpool(authorize_collab, ctx, token, contract_id, require_edit=False)
     except Exception:  # noqa: BLE001 - reject unauthorized or cross-tenant WS connections
         await websocket.close(code=4403)
         return
 
     await websocket.accept()
-    room_key = f"{p.tenant_id}:{contract_id}"
-    room = _COLLAB_ROOMS.setdefault(room_key, [])
-    uid = str(p.user_id)
-    room.append((websocket, uid))
+    hub = _collab_hub(websocket)
+    room = f"{p.tenant_id}:{contract_id}"
+    conn = CollabConn(websocket, str(p.user_id))
+    await hub.join(room, conn)
+    malformed = 0
+    edit_authorized_until = 0.0
 
-    async def broadcast(payload: dict[str, Any], *, skip: WebSocket | None = None) -> None:
-        import logging
+    async def reject(code: str) -> None:
+        with contextlib.suppress(Exception):
+            await websocket.send_json({"type": "error", "code": code})
 
-        for peer, _ in list(room):
-            if peer is skip:
-                continue
-            try:
-                await peer.send_json(payload)
-            except Exception:  # noqa: BLE001 - drop stale peer silently
-                logging.getLogger("trust.contracts").debug("collab peer send failed", exc_info=True)
-
-    await broadcast({"type": "presence", "active_users": [u for _, u in room]})
     try:
         while True:
-            msg = await websocket.receive_json()
-            if isinstance(msg, dict) and msg.get("type") == "draft_sync":
-                await broadcast(
-                    {
-                        "type": "draft_sync",
-                        "user_id": uid,
-                        "body_text": str(msg.get("body_text", ""))[:200_000],
-                        "rich_html": str(msg.get("rich_html", ""))[:250_000],
-                    },
-                    skip=websocket,
-                )
-    except WebSocketDisconnect:
+            raw = await websocket.receive_text()
+            if len(raw) > _COLLAB_MAX_FRAME_CHARS:
+                await websocket.close(code=1009)
+                return
+            try:
+                msg = json.loads(raw)
+            except ValueError:
+                msg = None
+            body_text = msg.get("body_text", "") if isinstance(msg, dict) else None
+            rich_html = msg.get("rich_html", "") if isinstance(msg, dict) else None
+            if (
+                not isinstance(msg, dict)
+                or msg.get("type") != "draft_sync"
+                or not isinstance(body_text, str)
+                or not isinstance(rich_html, str)
+            ):
+                malformed += 1
+                await reject("invalid_message")
+                if malformed >= _COLLAB_MAX_MALFORMED:
+                    await websocket.close(code=1003)
+                    return
+                continue
+            malformed = 0
+            if time.monotonic() >= edit_authorized_until:
+                try:
+                    # Permissions and status are read fresh from the DB (not from the token).
+                    await run_in_threadpool(
+                        authorize_collab, ctx, token, contract_id, require_edit=True
+                    )
+                except InvalidTransition:
+                    await reject("contract_not_editable")
+                    continue
+                except Unauthenticated:
+                    await websocket.close(code=4401)
+                    return
+                except Exception:  # noqa: BLE001 - Forbidden, NotFound, anything else: deny
+                    await websocket.close(code=4403)
+                    return
+                edit_authorized_until = time.monotonic() + _COLLAB_AUTHZ_TTL_SECONDS
+            await hub.publish(
+                room,
+                {
+                    "type": "draft_sync",
+                    "user_id": conn.user_id,
+                    "body_text": body_text[:200_000],
+                    "rich_html": sanitize_rich_html(rich_html),
+                },
+                origin=conn,
+            )
+    except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
-        if room_key in _COLLAB_ROOMS:
-            _COLLAB_ROOMS[room_key] = [
-                (w, u) for w, u in _COLLAB_ROOMS[room_key] if w is not websocket
-            ]
-            await broadcast(
-                {"type": "presence", "active_users": [u for _, u in _COLLAB_ROOMS[room_key]]}
-            )
+        await hub.leave(room, conn)

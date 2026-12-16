@@ -12,6 +12,10 @@ RELATIONSHIP_KINDS = frozenset({"original", "amendment", "renewal", "extension"}
 
 EDITABLE_STATUSES = frozenset({"draft", "in_review", "changes_requested"})
 
+# Statuses in which the working draft (text, redlines, custom fields, negotiation rounds) may still
+# change: the editable set plus a renewal in progress. Everything else is frozen for tampering.
+MUTABLE_STATUSES = EDITABLE_STATUSES | frozenset({"renewing"})
+
 # Statuses visible to an external vendor user bound to the contract's vendor_id.
 # Internal drafts, internal review notes and pending-approval internals stay hidden.
 VENDOR_VISIBLE_STATUSES = frozenset(
