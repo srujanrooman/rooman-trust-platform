@@ -1,10 +1,10 @@
 /** Notification Center inbox page. */
 
-import { useQuery, useMutation, useQueryClient, useState } from 'react'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { apiFetch, ApiError } from '../../services/api'
-import { useAuth } from '../../services/auth'
-import { Alert, Badge, Button, Card, Input, Table, Td, Th, TableContainer } from '../../shared/theme'
+import { ApiError } from '../../services/api'
+import { Alert, Badge, Button, Card, StatCard, Table, Td, Th, TableContainer } from '../../shared/theme'
 import {
   listNotifications,
   getUnreadCount,
@@ -17,10 +17,9 @@ import {
 const PAGE_LIMIT = 50
 
 export function NotificationInbox() {
-  const { can } = useAuth()
   const qc = useQueryClient()
 
-  const [statusFilter, setStatusFilter] = useState<string>('')
+  const [statusFilter] = useState<string>('')
   const [kindFilter, setKindFilter] = useState<string>('')
   const [offset, setOffset] = useState(0)
   const [feedback, setFeedback] = useState<string | null>(null)
@@ -65,7 +64,7 @@ export function NotificationInbox() {
 
   const markAllReadMut = useMutation({
     mutationFn: markAllRead,
-    onSuccess: (result) => {
+    onSuccess: (result: { marked_read: number }) => {
       setFeedback(`Marked ${result.marked_read} notification(s) as read.`)
       setFeedbackTone('success')
       void qc.invalidateQueries({ queryKey: ['notifications'] })
@@ -137,7 +136,7 @@ export function NotificationInbox() {
           </div>
         </div>
         <div className="mt-4 flex gap-6 text-xs">
-          <StatCard label="Unread" value={unreadCount} hint="requires attention" accent={unreadCount > 0 ? 'orange' : 'green'} />
+          <StatCard label="Unread" value={unreadCount} hint="requires attention" accent={unreadCount > 0 ? 'warning' : 'success'} />
           <StatCard label="Total" value={notifications.length} hint="all notifications" accent="blue" />
         </div>
       </Card>

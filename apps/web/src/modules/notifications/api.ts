@@ -1,6 +1,6 @@
 /** Notification Center API client. */
 
-import { apiFetch, ApiError } from '../../services/api'
+import { apiFetch } from '../../services/api'
 
 export interface Notification {
   id: string

@@ -58,6 +58,7 @@ from trust.platform.identity.oidc import JwksProvider
 from trust.platform.identity.router import router as identity_router
 from trust.platform.identity.saml_router import router as saml_router
 from trust.platform.security_audit.router import router as security_audit_router
+from trust.platform.security_audit.ueba_router import router as ueba_router
 from trust.platform.sign.router import router as sign_router
 from trust.platform.tenancy.region_router import router as region_router
 from trust.platform.tenancy.router import router as tenancy_router
@@ -222,5 +223,6 @@ def create_app(
     app.include_router(scim_router)
     app.include_router(enterprise_identity_admin_router)
     app.include_router(security_audit_router)
+    app.include_router(ueba_router)
     app.include_router(workspace_router)
     return app

@@ -37,7 +37,7 @@ def upgrade() -> None:
         sa.Column("date_from", sa.DateTime(timezone=True), nullable=True),
         sa.Column("date_to", sa.DateTime(timezone=True), nullable=True),
         sa.Column("row_count", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("content_bytes", postgresql.LargeBinary(), nullable=True),
+        sa.Column("content_bytes", sa.LargeBinary(), nullable=True),
         sa.Column("content_type", sa.String(64), nullable=True),
         sa.Column("generated_by", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("generated_at", sa.DateTime(timezone=True), server_default=sa.func.now()),

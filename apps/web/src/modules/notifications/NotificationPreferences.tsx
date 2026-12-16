@@ -1,10 +1,10 @@
 /** Notification preferences page — per-kind delivery settings. */
 
-import { useQuery, useMutation, useQueryClient, useState } from 'react'
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../services/api'
-import { useAuth } from '../../services/auth'
-import { Alert, Badge, Button, Card, Input } from '../../shared/theme'
+import { Alert, Badge, Button, Card } from '../../shared/theme'
 import { listPreferences, updatePreference, type Preference, type PreferenceUpdate } from './api'
 
 export function NotificationPreferences() {
@@ -19,7 +19,6 @@ export function NotificationPreferences() {
   })
 
   const preferences: Preference[] = query.data ?? []
-  const isLoading = query.isFetching
   const isError = query.isError
   const error = query.error as ApiError | null
 
