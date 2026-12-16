@@ -159,3 +159,85 @@ def test_ai_cloud_provider_adapter_mocked_http_and_policy_guard() -> None:
     )
     assert resp.provider_id == "cloud-openai"
     assert resp.parsed_json == {"findings": []}
+
+
+# --- P0-05: parser-based allowlist sanitizer -----------------------------------------------
+
+XSS_VECTORS = [
+    "<script>alert(1)</script>",
+    "<SCRIPT SRC=//evil.example/x.js></SCRIPT>",
+    "<scr<script>ipt>alert(1)</scr</script>ipt>",
+    "<img src=x onerror=alert(1)>",
+    "<svg onload=alert(1)>",
+    "<svg><script>alert(1)</script></svg>",
+    "<math><mtext><style><img src=x onerror=alert(1)></style></mtext></math>",
+    '<iframe src="https://evil.example"></iframe>',
+    "<object data=javascript:alert(1)></object>",
+    "<embed src=javascript:alert(1)>",
+    '<a href="javascript:alert(1)">x</a>',
+    '<a href="JaVaScRiPt:alert(1)">x</a>',
+    '<a href="jav&#x09;ascript:alert(1)">x</a>',
+    '<a href="&#106;avascript:alert(1)">x</a>',
+    '<a href="vbscript:msgbox(1)">x</a>',
+    '<a href="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==">x</a>',
+    '<p style="background:url(javascript:alert(1))">x</p>',
+    '<p style="expression(alert(1))">x</p>',
+    '<form action="https://evil.example"><input name=pw></form>',
+    '<base href="https://evil.example/">',
+    '<meta http-equiv="refresh" content="0;url=https://evil.example">',
+    '<link rel="stylesheet" href="https://evil.example/x.css">',
+    "<style>@import 'https://evil.example/x.css';</style>",
+    '<div onmouseover="alert(1)">x</div>',
+    "<body onload=alert(1)>",
+    '<a href="//evil.example/phish">x</a>',
+    "<!--[if IE]><script>alert(1)</script><![endif]-->",
+]
+
+
+@pytest.mark.parametrize("vector", XSS_VECTORS)
+def test_sanitizer_neutralizes_xss_vectors(vector: str) -> None:
+    out = sanitize_rich_html(vector)
+    lowered = out.lower()
+    for needle in (
+        "<script", "<iframe", "<object", "<embed", "<svg", "<math", "<form", "<input", "<style",
+        "<link", "<meta", "<base", "<img", "javascript:", "vbscript:", "data:", "onerror",
+        "onload", "onmouseover", "style=", "expression(", "//evil",
+    ):  # fmt: skip
+        assert needle not in lowered, f"{needle!r} survived in {out!r}"
+
+
+def test_sanitizer_preserves_supported_contract_formatting() -> None:
+    html = (
+        "<h3>1. Term</h3><p>This <b>Agreement</b> is <i>binding</i> and <u>final</u>.</p>"
+        "<ul><li>Payment</li><li>Liability</li></ul><ol><li>One</li></ol>"
+        "<blockquote>Quoted</blockquote><br>"
+        '<table><thead><tr><th colspan="2">Fees</th></tr></thead>'
+        "<tbody><tr><td>A</td><td>B</td></tr></tbody></table>"
+        '<a href="https://rooman.example/terms" title="Terms">terms</a>'
+        '<a href="mailto:legal@rooman.example">mail</a>'
+    )
+    out = sanitize_rich_html(html)
+    for fragment in (
+        "<h3>1. Term</h3>", "<b>Agreement</b>", "<i>binding</i>", "<u>final</u>",
+        "<ul><li>Payment</li><li>Liability</li></ul>", "<ol><li>One</li></ol>",
+        "<blockquote>Quoted</blockquote>", '<th colspan="2">Fees</th>',
+        "<td>A</td><td>B</td>", 'href="https://rooman.example/terms"',
+        'href="mailto:legal@rooman.example"',
+    ):  # fmt: skip
+        assert fragment in out, fragment
+    assert out.count('rel="noopener noreferrer"') == 2  # forced on every link
+
+
+def test_sanitizer_is_idempotent_and_safe_on_edge_inputs() -> None:
+    once = sanitize_rich_html("<p>a &amp; b &lt;c&gt;</p><script>x</script>")
+    assert sanitize_rich_html(once) == once
+    assert once == "<p>a &amp; b &lt;c&gt;</p>"
+    assert sanitize_rich_html("") == ""
+    assert sanitize_rich_html("plain text only") == "plain text only"
+
+
+def test_sanitizer_caps_input_before_parsing_so_no_half_open_tag_survives() -> None:
+    big = "<p>" + ("x" * 249_990) + '</p><a href="javascript:alert(1)">tail</a>' * 10
+    out = sanitize_rich_html(big)
+    assert "javascript:" not in out
+    assert out.count("<") == out.count(">")  # nothing truncated mid-tag

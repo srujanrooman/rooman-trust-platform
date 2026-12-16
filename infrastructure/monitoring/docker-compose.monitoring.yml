@@ -67,6 +67,15 @@ services:
       DATA_SOURCE_PASS: ${POSTGRES_PASSWORD:-postgres}
     networks: [backend]
 
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    command:
+      - "--path.rootfs=/host"
+    pid: host
+    volumes:
+      - "/:/host:ro,rslave"
+    networks: [backend]
+
 volumes:
   prometheus_data:
   grafana_data:

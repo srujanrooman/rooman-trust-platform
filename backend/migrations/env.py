@@ -5,6 +5,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine, pool
 
+import trust.modules.workflow.models  # noqa: F401
 import trust.platform.audit.models  # noqa: F401
 import trust.platform.tenancy.models  # noqa: F401
 import trust.shared.outbox  # noqa: F401

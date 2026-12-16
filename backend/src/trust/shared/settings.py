@@ -183,8 +183,10 @@ class Settings(BaseSettings):
                 raise ValueError("production requires TRUST_JWT_PRIVATE_KEY_PEM")
             if not (self.require_email_verification and self.cookie_secure):
                 raise ValueError("production requires email verification and secure cookies")
-            if self.mailer_backend == "file":
-                raise ValueError("production must not use the file mailer")
+            if self.mailer_backend != "smtp":
+                # "log" writes verification/reset links (tokens) into logs and delivers nothing;
+                # "file" is a developer mailbox. Production requires real SMTP delivery.
+                raise ValueError("production requires TRUST_MAILER_BACKEND=smtp (real delivery)")
         return self
 
 

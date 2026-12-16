@@ -305,7 +305,7 @@ export function Shell() {
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-15 items-center justify-between gap-4 border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)]/95 px-4 backdrop-blur md:px-8">
+          <header className="sticky top-0 z-30 flex h-15 items-center justify-between gap-4 border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] px-4 shadow-xs md:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <button
                 ref={menuButtonRef}

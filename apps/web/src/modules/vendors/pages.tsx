@@ -385,6 +385,7 @@ export function VendorDetailPage() {
     action.error ?? save.error ?? upload.error ?? verify.error ?? review.error ?? invite.error
 
   const internalActions: [string, string, string][] = [
+    ['submit-internal', 'Submit for review', 'vendor.manage'],
     ['start-review', 'Start review', 'vendor.verify'],
     ['request-changes', 'Request changes', 'vendor.verify'],
     ['reject', 'Reject', 'vendor.verify'],

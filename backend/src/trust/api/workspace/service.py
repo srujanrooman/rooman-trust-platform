@@ -288,6 +288,27 @@ def get_workspace_dashboard(ctx: PlatformContext, p: Principal) -> dict[str, Any
                         }
                     )
 
+        if "vendor.read" in perms:
+            # Tenant scoping is enforced by the RLS-bound tenant_session; no cross-tenant rows.
+            by_status = dict(
+                s.execute(select(Vendor.status, func.count()).group_by(Vendor.status)).all()
+            )
+            by_risk = dict(
+                s.execute(
+                    select(Vendor.risk_tier, func.count())
+                    .where(Vendor.risk_tier.is_not(None))
+                    .group_by(Vendor.risk_tier)
+                ).all()
+            )
+            result["vendors"] = {
+                "total": int(sum(by_status.values())),
+                "active": int(by_status.get("active", 0)),
+                "pending_reviews": int(
+                    by_status.get("submitted", 0) + by_status.get("in_review", 0)
+                ),
+                "risk_distribution": {str(k): int(v) for k, v in by_risk.items()},
+            }
+
         if "vendor.read" in perms or "form.read" in perms or "contract.read" in perms:
             v_docs_count = (
                 s.scalar(select(func.count()).select_from(VendorDocument)) or 0
@@ -579,7 +600,7 @@ def search_workspace(
             # Combine, dedupe by ID, preserving order (metadata first, then content-only)
             seen = set()
             all_hits = []
-            for d in list(meta_hits) + content_hits:
+            for d in list(meta_hits) + list(content_hits):
                 if d.id not in seen:
                     seen.add(d.id)
                     all_hits.append(d)
@@ -606,7 +627,7 @@ def search_workspace(
                 )
 
         if cat in ("all", "documents") and "vendor.read" in perms:
-            for vendor_doc in s.scalars(
+            for vd in s.scalars(
                 select(VendorDocument)
                 .where(
                     or_(
@@ -620,11 +641,11 @@ def search_workspace(
                 hits.append(
                     {
                         "category": "documents",
-                        "id": str(vendor_doc.id),
-                        "title": vendor_doc.filename,
-                        "subtitle": vendor_doc.doc_type,
-                        "status": vendor_doc.status,
-                        "url": f"/vendors/{vendor_doc.vendor_id}",
+                        "id": str(vd.id),
+                        "title": vd.filename,
+                        "subtitle": vd.doc_type,
+                        "status": vd.status,
+                        "url": f"/vendors/{vd.vendor_id}",
                     }
                 )
 

@@ -467,6 +467,9 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
         api.client.websocket_connect(f"/api/v1/contracts/{cid}/collab?token={admin.token}") as ws1,
         api.client.websocket_connect(f"/api/v1/contracts/{cid}/collab?token={app2.token}") as ws2,
     ):
+        # By this point the contract is executed: live draft sync is refused (frozen), the sender
+        # is told why, and nothing is broadcast. Positive live-edit paths on an editable contract
+        # are covered in test_contracts_p0_security.py.
         ws1.send_json(
             {
                 "type": "draft_sync",
@@ -474,10 +477,10 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
                 "rich_html": "<p>Live</p>",
             }
         )
-        frames = [ws2.receive_json(), ws2.receive_json()]
-        assert any(
-            f.get("type") == "draft_sync" and f.get("body_text") == "Live edit" for f in frames
-        )
+        assert ws1.receive_json()["type"] == "presence"
+        assert ws1.receive_json()["type"] == "presence"
+        assert ws1.receive_json() == {"type": "error", "code": "contract_not_editable"}
+        assert ws2.receive_json()["type"] == "presence"
     with (
         pytest.raises(Exception),  # noqa: B017 - WebSocketDisconnect on 4403
         api.client.websocket_connect(f"/api/v1/contracts/{cid}/collab?token={other.token}"),

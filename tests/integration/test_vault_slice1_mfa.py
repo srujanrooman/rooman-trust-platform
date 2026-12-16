@@ -158,7 +158,9 @@ def test_step_up_required_on_vault_reveal_and_session_revocation(api, databases)
 
     with databases.owner.begin() as c:
         c.execute(
-            text("UPDATE app_user SET is_platform_admin = true WHERE id = :u"),
+            text(
+                "UPDATE app_user SET is_platform_admin = true, email_verified = true WHERE id = :u"
+            ),
             {"u": uuid.UUID(admin.user_id)},
         )
         mid = c.execute(
@@ -186,11 +188,12 @@ def test_step_up_required_on_vault_reveal_and_session_revocation(api, databases)
     fresh_headers = {"Authorization": f"Bearer {fresh.json()['access_token']}"}
 
     # Grant admin reveal via second user or platform recovery grant
-    api.client.post(
+    assigned = api.client.post(
         f"/api/v1/platform/tenants/{admin.tenant_id}/members/{mid}/vault-revealer",
         headers=fresh_headers,
         json={"justification": "Assign vault revealer for step-up test"},
     )
+    assert assigned.status_code == 200, assigned.text
     rec = api.client.post(
         f"/api/v1/platform/tenants/{admin.tenant_id}/vault-recovery-grant",
         headers=fresh_headers,

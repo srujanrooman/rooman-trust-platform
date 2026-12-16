@@ -16,6 +16,7 @@ DOC_TYPES = frozenset(REQUIREMENTS) | {"other"}
 # action -> (allowed from-states, resulting state)
 TRANSITIONS: dict[str, tuple[frozenset[str], str]] = {
     "submit": (frozenset({"onboarding", "changes_requested"}), "submitted"),
+    "submit-internal": (frozenset({"draft", "changes_requested"}), "submitted"),
     "start-review": (frozenset({"submitted"}), "in_review"),
     "request-changes": (frozenset({"in_review"}), "changes_requested"),
     "reject": (frozenset({"in_review"}), "rejected"),
@@ -26,6 +27,7 @@ TRANSITIONS: dict[str, tuple[frozenset[str], str]] = {
 }
 ACTION_PERMISSION: dict[str, str] = {
     "submit": "vendor.submit",
+    "submit-internal": "vendor.manage",
     "start-review": "vendor.verify",
     "request-changes": "vendor.verify",
     "reject": "vendor.verify",

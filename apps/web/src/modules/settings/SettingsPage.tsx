@@ -1,10 +1,8 @@
-/** Tenant settings page. */
-
-import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type FormEvent } from 'react'
 import { apiFetch, ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
-import { Alert, Badge, Button, Card, Input } from '../../shared/theme'
+import { Alert, Button, Card, Input, PageHeader, Select } from '../../shared/theme'
 
 interface TenantCurrent {
   id: string
@@ -17,194 +15,173 @@ interface TenantCurrent {
   ai_routing_policy: string
 }
 
-interface SettingsUpdate {
-  vendor_four_eyes?: boolean
-  contract_four_eyes?: boolean
-  contract_approval_threshold?: number
-  ai_routing_policy?: string
-}
-
 export function SettingsPage() {
   const { can } = useAuth()
   const qc = useQueryClient()
-  const isAdmin = can('tenant.admin')
+  const canManage = can('tenant.admin')
 
-  const [feedback, setFeedback] = useState<string | null>(null)
-  const [feedbackTone, setFeedbackTone] = useState<'success' | 'danger'>('success')
-
-  const query = useQuery({
-    queryKey: ['tenant-current'],
+  const tenantQ = useQuery({
+    queryKey: ['tenant', 'current'],
     queryFn: () => apiFetch<TenantCurrent>('/api/v1/tenants/current'),
-    enabled: isAdmin,
   })
 
-  const tenant: TenantCurrent | null = query.data ?? null
-  const isLoading = query.isFetching
-  const isError = query.isError
-  const error = query.error as ApiError | null
+  const [vendorFourEyes, setVendorFourEyes] = useState(true)
+  const [contractFourEyes, setContractFourEyes] = useState(true)
+  const [threshold, setThreshold] = useState('0')
+  const [aiRoutingPolicy, setAiRoutingPolicy] = useState('private_only')
+  const [savedMsg, setSavedMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (tenantQ.data) {
+      setVendorFourEyes(tenantQ.data.vendor_four_eyes)
+      setContractFourEyes(tenantQ.data.contract_four_eyes)
+      setThreshold(String(tenantQ.data.contract_approval_threshold ?? 0))
+      setAiRoutingPolicy(
+        tenantQ.data.ai_routing_policy === 'cloud_allowed' ? 'cloud_allowed' : 'private_only',
+      )
+    }
+  }, [tenantQ.data])
 
   const saveMut = useMutation({
-    mutationFn: async (updates: SettingsUpdate) => {
-      const res = await apiFetch<{ ok: true }>('/api/v1/tenants/current/settings', {
+    mutationFn: () =>
+      apiFetch<TenantCurrent>('/api/v1/tenants/current/settings', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      })
-      return res
-    },
+        body: JSON.stringify({
+          vendor_four_eyes: vendorFourEyes,
+          contract_four_eyes: contractFourEyes,
+          contract_approval_threshold: Number(threshold) || 0,
+          ai_routing_policy: aiRoutingPolicy,
+        }),
+      }),
     onSuccess: () => {
-      setFeedback('Settings saved.')
-      setFeedbackTone('success')
-      void qc.invalidateQueries({ queryKey: ['tenant-current'] })
-    },
-    onError: (err: unknown) => {
-      setFeedback(err instanceof ApiError ? err.message : 'Save failed.')
-      setFeedbackTone('danger')
+      setSavedMsg('Tenant governance settings saved.')
+      qc.invalidateQueries({ queryKey: ['tenant', 'current'] })
     },
   })
 
-  const saving = saveMut.isPending
-
-  if (!isAdmin) {
+  if (!canManage) {
     return (
-      <Card padded>
-        <Alert tone="danger">
-          You do not have permission to view tenant settings ({'tenant.admin'} required).
+      <div className="space-y-4">
+        <PageHeader
+          eyebrow="Rooman Trust · Settings"
+          title="Organization Settings"
+          description="Tenant governance and approval controls."
+        />
+        <Alert tone="warning" title="Admin permission required">
+          Only users with <code>tenant.admin</code> can modify organization settings.
         </Alert>
-      </Card>
+      </div>
     )
   }
 
-  if (isError) {
-    return (
-      <Card padded>
-        <Alert tone="danger">
-          {error instanceof ApiError ? error.message : 'Failed to load settings.'}
-        </Alert>
-      </Card>
-    )
-  }
-
-  if (!tenant || isLoading) {
-    return (
-      <Card padded>
-        <p className="text-xs text-[var(--color-ink-muted)]">Loading settings…</p>
-      </Card>
-    )
-  }
-
-  const toggle = (key: 'vendor_four_eyes' | 'contract_four_eyes') => {
-    if (!tenant) return
-    const next: SettingsUpdate = { [key]: !tenant[key] }
-    saveMut.mutate(next)
-    setFeedback(`Updating ${key.replace(/_/g, ' ')}…`)
-    setFeedbackTone('success')
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    setSavedMsg(null)
+    saveMut.mutate()
   }
 
   return (
-    <div className="space-y-4">
-      <Card padded>
-        <h2 className="text-sm font-semibold text-[var(--color-ink)]">Tenant Settings</h2>
-        <p className="text-xs text-[var(--color-ink-muted)]">
-          Configure tenant-level behavior. Requires tenant administrator privileges.
-        </p>
-      </Card>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Rooman Trust · Settings"
+        title="Organization Settings"
+        description="Configure tenant-scoped approval rules and AI routing policy."
+      />
 
-      {feedback && (
-        <Alert tone={feedbackTone} className="mb-3">
-          {feedback}
+      {tenantQ.isLoading && (
+        <p className="text-sm text-[var(--color-ink-muted)]">Loading settings…</p>
+      )}
+
+      {tenantQ.isError && (
+        <Alert tone="danger" title="Unable to load organization settings">
+          {tenantQ.error instanceof ApiError ? tenantQ.error.message : 'Request failed.'}
         </Alert>
       )}
 
-      <Card padded>
-        <h3 className="text-xs font-semibold text-[var(--color-ink-muted)] mb-4">
-          Approval &amp; Workflow
-        </h3>
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-sm text-[var(--color-ink)]">Vendor four-eyes approval</span>
-              <p className="text-xs text-[var(--color-ink-muted)]">
-                Requires a second approver for vendor onboarding.
-              </p>
+      {savedMsg && (
+        <Alert tone="success" title="Updated">
+          {savedMsg}
+        </Alert>
+      )}
+
+      {saveMut.isError && (
+        <Alert tone="danger" title="Save failed">
+          {saveMut.error instanceof ApiError ? saveMut.error.message : 'Failed to update settings.'}
+        </Alert>
+      )}
+
+      {tenantQ.data && (
+        <Card className="max-w-2xl p-6">
+          <div className="mb-5 border-b border-[var(--color-border)] pb-4 text-sm">
+            <div className="font-semibold text-[var(--color-ink)]">{tenantQ.data.name}</div>
+            <div className="text-xs text-[var(--color-ink-muted)]">
+              Slug: <code>{tenantQ.data.slug}</code> · Status: <code>{tenantQ.data.status}</code>
             </div>
-            <Badge tone={tenant.vendor_four_eyes ? 'success' : 'neutral'}>
-              {tenant.vendor_four_eyes ? 'On' : 'Off'}
-            </Badge>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => toggle('vendor_four_eyes')}
-              disabled={saving}
-            >
-              {saving ? '…' : 'Toggle'}
-            </Button>
           </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-sm text-[var(--color-ink)]">Contract four-eyes approval</span>
-              <p className="text-xs text-[var(--color-ink-muted)]">
-                Requires a second approver for contract execution.
-              </p>
-            </div>
-            <Badge tone={tenant.contract_four_eyes ? 'success' : 'neutral'}>
-              {tenant.contract_four_eyes ? 'On' : 'Off'}
-            </Badge>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => toggle('contract_four_eyes')}
-              disabled={saving}
-            >
-              {saving ? '…' : 'Toggle'}
-            </Button>
-          </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-sm text-[var(--color-ink)]">Contract approval threshold</span>
-              <p className="text-xs text-[var(--color-ink-muted)]">
-                Minimum approval threshold for contracts.
-              </p>
-            </div>
+
+          <form onSubmit={onSubmit} className="space-y-5">
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={vendorFourEyes}
+                onChange={(e) => setVendorFourEyes(e.target.checked)}
+                className="mt-1"
+              />
+              <span>
+                <span className="block font-medium text-[var(--color-ink)]">
+                  Vendor four-eyes approval
+                </span>
+                <span className="text-xs text-[var(--color-ink-muted)]">
+                  Require a different reviewer to approve vendor onboarding than the
+                  creator/verifier.
+                </span>
+              </span>
+            </label>
+
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={contractFourEyes}
+                onChange={(e) => setContractFourEyes(e.target.checked)}
+                className="mt-1"
+              />
+              <span>
+                <span className="block font-medium text-[var(--color-ink)]">
+                  Contract four-eyes approval
+                </span>
+                <span className="text-xs text-[var(--color-ink-muted)]">
+                  Require independent approval before contract execution.
+                </span>
+              </span>
+            </label>
+
             <Input
               label="Contract approval threshold"
               type="number"
+              min={0}
               step="0.01"
-              min="0"
-              value={tenant.contract_approval_threshold.toString()}
-              onChange={(e) => {
-                if (tenant) {
-                  saveMut.mutate({ contract_approval_threshold: parseFloat(e.target.value) || 0 })
-                }
-              }}
-              disabled={saving}
+              value={threshold}
+              onChange={(e) => setThreshold(e.target.value)}
+              hint="Contracts above this monetary value require formal approval."
             />
-          </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <span className="text-sm text-[var(--color-ink)]">AI routing policy</span>
-              <p className="text-xs text-[var(--color-ink-muted)]">
-                Default AI model routing policy.
-              </p>
+
+            <Select
+              label="Trust AI routing policy"
+              value={aiRoutingPolicy}
+              onChange={(e) => setAiRoutingPolicy(e.target.value)}
+            >
+              <option value="private_only">Private only (Rooman Ollama, no cloud)</option>
+              <option value="cloud_allowed">Cloud allowed (after PII/secret redaction)</option>
+            </Select>
+
+            <div className="pt-2">
+              <Button type="submit" disabled={saveMut.isPending}>
+                {saveMut.isPending ? 'Saving…' : 'Save settings'}
+              </Button>
             </div>
-            <Input
-              label="AI routing policy"
-              value={tenant.ai_routing_policy}
-              onChange={(e) => {
-                if (tenant) {
-                  saveMut.mutate({ ai_routing_policy: e.target.value })
-                }
-              }}
-              disabled={saving}
-              placeholder="default"
-            />
-          </div>
-        </div>
-      </Card>
-
-      {saving && <Alert tone="info">Saving settings…</Alert>}
-
-      {feedback && !saving && <Alert tone={feedbackTone}>{feedback}</Alert>}
+          </form>
+        </Card>
+      )}
     </div>
   )
 }

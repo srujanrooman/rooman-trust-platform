@@ -9,7 +9,7 @@ import signal
 import sys
 import time
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import FrameType
 from typing import Any
 
@@ -17,7 +17,7 @@ import pika
 import pika.exceptions
 from botocore.exceptions import BotoCoreError, ClientError
 from pika.adapters.blocking_connection import BlockingChannel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import Engine
 
 from trust.modules.contracts.events import CONSUMER_NAME as CONTRACTS_CONSUMER
@@ -38,6 +38,7 @@ from trust.shared.logging import configure_logging
 from trust.shared.outbox import EventEnvelope, OutboxEvent, consume_idempotent
 from trust.shared.settings import get_settings
 from trust.shared.storage import ObjectStore
+from trust.workers.metrics import WorkerMetrics, start_metrics_server
 
 log = logging.getLogger("trust.worker")
 
@@ -360,6 +361,52 @@ def roundtrip_check() -> bool:
         conn.close()
 
 
+def collect_queue_metrics(engine: Engine, ch: BlockingChannel, metrics: WorkerMetrics) -> None:
+    """Collect RabbitMQ queue depths and unpublished/stuck outbox counts."""
+    depths: dict[str, int] = {}
+    for q in (
+        QUEUE,
+        DLQ,
+        CONTRACTS_QUEUE,
+        CONTRACTS_DLQ,
+        FORMS_QUEUE,
+        FORMS_DLQ,
+        DOCUMENTS_QUEUE,
+        DOCUMENTS_DLQ,
+    ):
+        try:
+            res = ch.queue_declare(q, durable=True, passive=True)
+            depths[q] = int(res.method.message_count or 0)
+        except Exception:  # noqa: BLE001 - metrics must never crash worker
+            depths[q] = -1
+    metrics.set_queue_depths(depths, rabbitmq_up=ch.is_open)
+
+    pending = 0
+    stuck = 0
+    cutoff = datetime.now(UTC) - timedelta(minutes=5)
+    with unscoped_session(engine) as s:
+        tenant_ids = list(s.execute(select(Tenant.id).where(Tenant.status == "active")).scalars())
+    for tid in tenant_ids:
+        with tenant_session(tid, engine) as s:
+            pending += int(
+                s.execute(
+                    select(func.count())
+                    .select_from(OutboxEvent)
+                    .where(OutboxEvent.published_at.is_(None))
+                ).scalar()
+                or 0
+            )
+            stuck += int(
+                s.execute(
+                    select(func.count())
+                    .select_from(OutboxEvent)
+                    .where(OutboxEvent.published_at.is_(None), OutboxEvent.created_at < cutoff)
+                ).scalar()
+                or 0
+            )
+    metrics.set_outbox_stats(pending=pending, stuck=stuck)
+
+
 def _extract_retry_count(props: Any) -> int:
     headers = getattr(props, "headers", None) or {}
     try:
@@ -371,6 +418,8 @@ def _extract_retry_count(props: Any) -> int:
 def run() -> None:
     configure_logging()
     engine = get_engine()
+    metrics = WorkerMetrics()
+    metrics_server = start_metrics_server(metrics)
     running = True
     active_channel: BlockingChannel | None = None
 
@@ -386,120 +435,172 @@ def run() -> None:
 
     backoff = 1.0
     last_sweep = 0.0
-    while running:
-        conn: pika.BlockingConnection | None = None
-        try:
-            conn = connect()
-            ch = conn.channel()
-            active_channel = ch
-            declare_topology(ch)
-            ch.confirm_delivery()
-            ch.basic_qos(prefetch_count=10)
-            backoff = 1.0
+    try:
+        while running:
+            conn: pika.BlockingConnection | None = None
+            try:
+                conn = connect()
+                ch = conn.channel()
+                active_channel = ch
+                declare_topology(ch)
+                ch.confirm_delivery()
+                ch.basic_qos(prefetch_count=10)
+                backoff = 1.0
 
-            def on_bootstrap(
-                channel: BlockingChannel, method: pika.spec.Basic.Deliver, _p: object, body: bytes
-            ) -> None:
-                log.info("bootstrap message", extra={"ctx": {"bytes": len(body)}})
-                channel.basic_ack(method.delivery_tag or 0)
-
-            def on_contracts(
-                channel: BlockingChannel, method: pika.spec.Basic.Deliver, _p: object, body: bytes
-            ) -> None:
-                try:
-                    process_contracts_delivery(engine, body)
+                def on_bootstrap(
+                    channel: BlockingChannel,
+                    method: pika.spec.Basic.Deliver,
+                    _p: object,
+                    body: bytes,
+                ) -> None:
+                    t0 = time.perf_counter()
+                    log.info("bootstrap message", extra={"ctx": {"bytes": len(body)}})
                     channel.basic_ack(method.delivery_tag or 0)
-                except Exception:
-                    log.exception("contracts consumer error")
-                    channel.basic_nack(method.delivery_tag or 0, requeue=False)
+                    metrics.record_job(QUEUE, success=True, duration_s=time.perf_counter() - t0)
 
-            def on_forms(
-                channel: BlockingChannel, method: pika.spec.Basic.Deliver, _p: object, body: bytes
-            ) -> None:
-                try:
-                    process_forms_delivery(engine, body)
-                    channel.basic_ack(method.delivery_tag or 0)
-                except Exception:
-                    log.exception("forms consumer error")
-                    channel.basic_nack(method.delivery_tag or 0, requeue=False)
-
-            def on_documents(
-                channel: BlockingChannel,
-                method: pika.spec.Basic.Deliver,
-                props: pika.BasicProperties,
-                body: bytes,
-            ) -> None:
-                attempt = _extract_retry_count(props)
-                try:
-                    process_documents_delivery(engine, body, attempt=attempt)
-                    channel.basic_ack(method.delivery_tag or 0)
-                except TransientExtractionError as exc:
-                    next_attempt = attempt + 1
-                    log.warning(
-                        "transient document extraction error; scheduling retry",
-                        extra={
-                            "ctx": {
-                                "attempt": attempt,
-                                "next_attempt": next_attempt,
-                                "error": str(exc),
-                            }
-                        },
-                    )
-                    headers = dict(getattr(props, "headers", None) or {})
-                    headers["x-retry-count"] = next_attempt
-                    channel.basic_publish(
-                        "",
-                        DOCUMENTS_QUEUE,
-                        body,
-                        properties=pika.BasicProperties(
-                            delivery_mode=2,
-                            content_type="application/json",
-                            message_id=getattr(props, "message_id", None),
-                            correlation_id=getattr(props, "correlation_id", None),
-                            headers=headers,
-                        ),
-                    )
-                    channel.basic_ack(method.delivery_tag or 0)
-                except Exception:
-                    log.exception("documents consumer error")
-                    channel.basic_nack(method.delivery_tag or 0, requeue=False)
-
-            ch.basic_consume(QUEUE, on_bootstrap)
-            ch.basic_consume(CONTRACTS_QUEUE, on_contracts)
-            ch.basic_consume(FORMS_QUEUE, on_forms)
-            ch.basic_consume(DOCUMENTS_QUEUE, on_documents)
-            log.info(
-                "worker started",
-                extra={"ctx": {"queues": [QUEUE, CONTRACTS_QUEUE, FORMS_QUEUE, DOCUMENTS_QUEUE]}},
-            )
-            while running:
-                publish_pending_outbox(engine, ch)
-                now_mono = time.monotonic()
-                if now_mono - last_sweep >= 60.0:
-                    last_sweep = now_mono
+                def on_contracts(
+                    channel: BlockingChannel,
+                    method: pika.spec.Basic.Deliver,
+                    _p: object,
+                    body: bytes,
+                ) -> None:
+                    t0 = time.perf_counter()
                     try:
-                        run_periodic_contract_sweeps(engine)
-                    except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
-                        log.exception("periodic contract sweep error")
+                        process_contracts_delivery(engine, body)
+                        channel.basic_ack(method.delivery_tag or 0)
+                        metrics.record_job(
+                            CONTRACTS_QUEUE, success=True, duration_s=time.perf_counter() - t0
+                        )
+                    except Exception:
+                        log.exception("contracts consumer error")
+                        channel.basic_nack(method.delivery_tag or 0, requeue=False)
+                        metrics.record_job(
+                            CONTRACTS_QUEUE, success=False, duration_s=time.perf_counter() - t0
+                        )
+
+                def on_forms(
+                    channel: BlockingChannel,
+                    method: pika.spec.Basic.Deliver,
+                    _p: object,
+                    body: bytes,
+                ) -> None:
+                    t0 = time.perf_counter()
                     try:
-                        run_periodic_security_sweeps(engine)
-                    except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
-                        log.exception("periodic security sweep error")
-                conn.process_data_events(time_limit=1.0)
-        except (pika.exceptions.AMQPError, OSError) as exc:
-            if not running:
-                break
-            log.warning(
-                "rabbitmq connection lost; reconnecting",
-                extra={"ctx": {"backoff_s": backoff, "error": str(exc)}},
-            )
-            time.sleep(backoff)
-            backoff = min(backoff * 2.0, 30.0)
-        finally:
-            active_channel = None
-            if conn is not None and conn.is_open:
-                with contextlib.suppress(Exception):
-                    conn.close()
+                        process_forms_delivery(engine, body)
+                        channel.basic_ack(method.delivery_tag or 0)
+                        metrics.record_job(
+                            FORMS_QUEUE, success=True, duration_s=time.perf_counter() - t0
+                        )
+                    except Exception:
+                        log.exception("forms consumer error")
+                        channel.basic_nack(method.delivery_tag or 0, requeue=False)
+                        metrics.record_job(
+                            FORMS_QUEUE, success=False, duration_s=time.perf_counter() - t0
+                        )
+
+                def on_documents(
+                    channel: BlockingChannel,
+                    method: pika.spec.Basic.Deliver,
+                    props: pika.BasicProperties,
+                    body: bytes,
+                ) -> None:
+                    t0 = time.perf_counter()
+                    attempt = _extract_retry_count(props)
+                    try:
+                        process_documents_delivery(engine, body, attempt=attempt)
+                        channel.basic_ack(method.delivery_tag or 0)
+                        metrics.record_job(
+                            DOCUMENTS_QUEUE, success=True, duration_s=time.perf_counter() - t0
+                        )
+                    except TransientExtractionError as exc:
+                        next_attempt = attempt + 1
+                        log.warning(
+                            "transient document extraction error; scheduling retry",
+                            extra={
+                                "ctx": {
+                                    "attempt": attempt,
+                                    "next_attempt": next_attempt,
+                                    "error": str(exc),
+                                }
+                            },
+                        )
+                        headers = dict(getattr(props, "headers", None) or {})
+                        headers["x-retry-count"] = next_attempt
+                        channel.basic_publish(
+                            "",
+                            DOCUMENTS_QUEUE,
+                            body,
+                            properties=pika.BasicProperties(
+                                delivery_mode=2,
+                                content_type="application/json",
+                                message_id=getattr(props, "message_id", None),
+                                correlation_id=getattr(props, "correlation_id", None),
+                                headers=headers,
+                            ),
+                        )
+                        channel.basic_ack(method.delivery_tag or 0)
+                        metrics.record_job(
+                            DOCUMENTS_QUEUE,
+                            success=False,
+                            duration_s=time.perf_counter() - t0,
+                            retried=True,
+                        )
+                    except Exception:
+                        log.exception("documents consumer error")
+                        channel.basic_nack(method.delivery_tag or 0, requeue=False)
+                        metrics.record_job(
+                            DOCUMENTS_QUEUE, success=False, duration_s=time.perf_counter() - t0
+                        )
+
+                ch.basic_consume(QUEUE, on_bootstrap)
+                ch.basic_consume(CONTRACTS_QUEUE, on_contracts)
+                ch.basic_consume(FORMS_QUEUE, on_forms)
+                ch.basic_consume(DOCUMENTS_QUEUE, on_documents)
+                log.info(
+                    "worker started",
+                    extra={
+                        "ctx": {"queues": [QUEUE, CONTRACTS_QUEUE, FORMS_QUEUE, DOCUMENTS_QUEUE]}
+                    },
+                )
+                while running:
+                    publish_pending_outbox(engine, ch)
+                    now_mono = time.monotonic()
+                    if now_mono - last_sweep >= 60.0:
+                        last_sweep = now_mono
+                        try:
+                            collect_queue_metrics(engine, ch, metrics)
+                        except Exception:  # noqa: BLE001 - metrics errors must not crash worker loop
+                            log.exception("queue metrics collection error")
+                        try:
+                            run_periodic_contract_sweeps(engine)
+                        except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
+                            log.exception("periodic contract sweep error")
+                        try:
+                            sec_res = run_periodic_security_sweeps(engine)
+                            for _ in range(sec_res.get("alerts_retried", 0)):
+                                metrics.record_job(
+                                    "security.alerts", success=True, duration_s=0.0, retried=True
+                                )
+                        except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
+                            log.exception("periodic security sweep error")
+                    conn.process_data_events(time_limit=1.0)
+            except (pika.exceptions.AMQPError, OSError) as exc:
+                if not running:
+                    break
+                log.warning(
+                    "rabbitmq connection lost; reconnecting",
+                    extra={"ctx": {"backoff_s": backoff, "error": str(exc)}},
+                )
+                time.sleep(backoff)
+                backoff = min(backoff * 2.0, 30.0)
+            finally:
+                active_channel = None
+                if conn is not None and conn.is_open:
+                    with contextlib.suppress(Exception):
+                        conn.close()
+    finally:
+        metrics.up = 0
+        metrics_server.shutdown()
 
 
 def run_periodic_contract_sweeps(engine: Engine) -> dict[str, int]:

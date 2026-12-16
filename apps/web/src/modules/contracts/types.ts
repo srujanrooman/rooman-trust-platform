@@ -179,3 +179,18 @@ export interface VersionCompare {
   removed_lines: number
   diff: string[]
 }
+
+export interface ContractNegotiationRound {
+  id: string
+  contract_id: string
+  round_no: number
+  title: string
+  status: string
+  initiated_by: string
+  initiated_by_label: string | null
+  summary: string | null
+  closed_at: string | null
+  closed_by: string | null
+  created_at: string
+  updated_at: string
+}

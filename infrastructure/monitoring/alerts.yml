@@ -58,6 +58,55 @@ groups:
         annotations:
           summary: "Local Ollama inference service is unreachable"
 
+      - alert: HostHighDiskUsage
+        expr: (1 - (node_filesystem_avail_bytes{fstype!~"tmpfs|overlay"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay"})) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host filesystem usage above 85%"
+
+      - alert: HostHighMemoryUsage
+        expr: (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 0.90
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host memory usage above 90%"
+
+      - alert: RoomanTrustWorkerDown
+        expr: up{job="rooman-trust-worker"} == 0 or trust_worker_up == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Rooman Trust worker is down"
+          description: "Worker metrics endpoint or process is unreachable for >1m."
+
+      - alert: RoomanTrustWorkerQueueBacklog
+        expr: sum(trust_worker_queue_depth) > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "RabbitMQ queue backlog exceeds 100 messages"
+
+      - alert: RoomanTrustWorkerStuckJobs
+        expr: trust_worker_outbox_stuck > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Unpublished outbox events stuck for >5m"
+
+      - alert: RoomanTrustWorkerDlqMessages
+        expr: sum(trust_worker_queue_depth{queue=~".*\\.dlq"}) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Dead-letter queue contains failed worker messages"
+
       - alert: RabbitmqDlqNonEmpty
         expr: rabbitmq_queue_messages{queue=~".*\\.dlq"} > 0
         for: 2m

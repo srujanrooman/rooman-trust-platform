@@ -1,187 +1,211 @@
-/** Audit event listing page with CSV/JSON export. */
-
-import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ApiError } from '../../services/api'
+import { useState } from 'react'
+import { apiFetch, ApiError } from '../../services/api'
 import { useAuth } from '../../services/auth'
 import {
   Alert,
   Badge,
   Button,
-  Card,
-  StatCard,
+  Input,
+  PageHeader,
+  Select,
   Table,
+  TableContainer,
   Td,
   Th,
-  TableContainer,
 } from '../../shared/theme'
-import {
-  exportAuditEventsToCsv,
-  exportAuditEventsToJson,
-  listAuditEvents,
-  type AuditEvent,
-} from './api'
 
-const PAGE_LIMIT = 50
+interface AuditEventItem {
+  id: string
+  occurred_at: string
+  actor_id: string | null
+  action: string
+  resource_kind: string
+  resource_id: string | null
+  outcome: string
+  metadata: Record<string, unknown>
+}
+
+interface AuditEventsResponse {
+  total?: number
+  limit?: number
+  offset?: number
+  items: AuditEventItem[]
+}
+
+const PAGE_SIZE = 25
 
 export function AuditPage() {
   const { can } = useAuth()
   const canRead = can('audit.read')
 
-  const [actionFilter, setActionFilter] = useState('')
-  const [offset, setOffset] = useState(0)
-  const [feedback, setFeedback] = useState<string | null>(null)
-  const [feedbackTone, setFeedbackTone] = useState<'success' | 'danger'>('success')
-  const [exporting, setExporting] = useState(false)
+  const [page, setPage] = useState(0)
+  const [action, setAction] = useState('')
+  const [resourceKind, setResourceKind] = useState('')
 
-  const query = useQuery({
-    queryKey: ['audit-events', { actionFilter, offset }],
-    queryFn: () => listAuditEvents({ limit: PAGE_LIMIT, action: actionFilter || undefined }),
+  const auditQ = useQuery({
+    queryKey: ['audit', 'events', page, action, resourceKind],
+    queryFn: () => {
+      const params = new URLSearchParams({
+        limit: String(PAGE_SIZE),
+        offset: String(page * PAGE_SIZE),
+      })
+      if (action.trim()) params.set('action', action.trim())
+      if (resourceKind) params.set('resource_kind', resourceKind)
+      return apiFetch<AuditEventsResponse>(`/api/v1/audit-events?${params.toString()}`)
+    },
     enabled: canRead,
   })
 
-  const events: AuditEvent[] = query.data?.items ?? []
-  const isLoading = query.isFetching
-  const isError = query.isError
-  const error = query.error as ApiError | null
-
-  const openCount = events.filter((e) => e.outcome === 'success').length
-  const failedCount = events.filter((e) => e.outcome !== 'success').length
-
-  const handleExport = (format: 'csv' | 'json') => {
-    setExporting(true)
-    try {
-      if (format === 'csv') {
-        exportAuditEventsToCsv(events)
-      } else {
-        exportAuditEventsToJson(events)
-      }
-      setFeedback(`Exported ${events.length} audit events as ${format.toUpperCase()}.`)
-      setFeedbackTone('success')
-    } catch {
-      setFeedback('Export failed.')
-      setFeedbackTone('danger')
-    } finally {
-      setExporting(false)
-    }
-  }
-
   if (!canRead) {
     return (
-      <Card padded>
-        <Alert tone="danger">
-          You do not have permission to view audit events ({'audit.read'} required).
+      <div className="space-y-4">
+        <PageHeader
+          eyebrow="Rooman Trust · Audit"
+          title="Audit Log"
+          description="Immutable tenant audit trail."
+        />
+        <Alert tone="warning" title="Permission required">
+          Your role does not include <code>audit.read</code>.
         </Alert>
-      </Card>
+      </div>
     )
   }
 
-  if (isError) {
-    return (
-      <Card padded>
-        <Alert tone="danger">
-          {error instanceof ApiError ? error.message : 'Failed to load audit events.'}
-        </Alert>
-      </Card>
-    )
-  }
+  const events = auditQ.data?.items ?? []
+  const total = auditQ.data?.total ?? events.length
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   return (
-    <div className="space-y-4">
-      <Card padded>
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--color-ink)]">Audit Trail</h2>
-            <p className="text-xs text-[var(--color-ink-muted)]">
-              Immutable audit trail for this workspace. Server enforces tenant isolation.
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => handleExport('csv')}
-              disabled={exporting || events.length === 0}
-            >
-              {exporting ? 'Exporting…' : 'Export CSV'}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => handleExport('json')}
-              disabled={exporting || events.length === 0}
-            >
-              Export JSON
-            </Button>
-          </div>
-        </div>
-        <div className="mt-4 flex gap-6 text-xs">
-          <StatCard label="Total events" value={events.length} hint="all outcomes" accent="blue" />
-          <StatCard label="Successful" value={openCount} hint="outcome=success" accent="success" />
-          <StatCard label="Failed" value={failedCount} hint="outcome≠success" accent="danger" />
-        </div>
-      </Card>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Rooman Trust · Audit"
+        title="Audit Log"
+        description="Tenant-scoped audit trail of authentication, governance, and module actions."
+      />
 
-      {feedback && (
-        <Alert tone={feedbackTone} className="mb-3">
-          {feedback}
-        </Alert>
-      )}
-
-      <Card padded>
-        <div className="flex items-center gap-3 mb-3">
-          <input
-            type="text"
-            placeholder="Filter by action (e.g. library.document.created)"
-            value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
-            className="border border-[var(--color-border)] rounded-[var(--radius-field)] px-3 py-1.5 text-sm text-[var(--color-ink)] focus:outline-none focus:ring-1 focus:ring-[#2D7A3E]"
-          />
-          <Button variant="secondary" size="sm" onClick={() => setOffset(0)} disabled={isLoading}>
+      <div className="grid gap-3 sm:grid-cols-3 items-end">
+        <Input
+          label="Filter by exact action"
+          placeholder="e.g. vendor.created, auth.login"
+          value={action}
+          onChange={(e) => {
+            setAction(e.target.value)
+            setPage(0)
+          }}
+        />
+        <Select
+          label="Resource kind"
+          value={resourceKind}
+          onChange={(e) => {
+            setResourceKind(e.target.value)
+            setPage(0)
+          }}
+        >
+          <option value="">All resources</option>
+          <option value="vendor">vendor</option>
+          <option value="contract">contract</option>
+          <option value="form">form</option>
+          <option value="vault_item">vault_item</option>
+          <option value="workflow">workflow</option>
+          <option value="tenant">tenant</option>
+          <option value="user">user</option>
+        </Select>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setAction('')
+              setResourceKind('')
+              setPage(0)
+            }}
+          >
+            Reset filters
+          </Button>
+          <Button variant="secondary" onClick={() => auditQ.refetch()}>
             Refresh
           </Button>
         </div>
+      </div>
+
+      {auditQ.isError && (
+        <Alert tone="danger" title="Failed to load audit events">
+          {auditQ.error instanceof ApiError ? auditQ.error.message : 'Unable to fetch audit trail.'}
+        </Alert>
+      )}
+
+      {auditQ.isLoading ? (
+        <p className="text-sm text-[var(--color-ink-muted)]">Loading audit events…</p>
+      ) : events.length === 0 ? (
+        <p className="text-sm text-[var(--color-ink-muted)]">
+          No audit events match the current filter.
+        </p>
+      ) : (
         <TableContainer>
           <Table>
             <thead>
               <tr>
-                <Th>Occurred at</Th>
+                <Th>Occurred</Th>
                 <Th>Action</Th>
-                <Th>Resource kind</Th>
-                <Th>Resource ID</Th>
-                <Th>Actor ID</Th>
+                <Th>Resource</Th>
                 <Th>Outcome</Th>
+                <Th>Actor</Th>
               </tr>
             </thead>
             <tbody>
-              {events.map((e) => (
-                <tr key={e.id}>
-                  <Td>{new Date(e.occurred_at).toLocaleString()}</Td>
-                  <Td className="font-mono text-xs">{e.action}</Td>
-                  <Td className="text-xs">{e.resource_kind}</Td>
-                  <Td className="text-xs">{e.resource_id ?? '—'}</Td>
-                  <Td className="text-xs">{e.actor_id ?? '—'}</Td>
+              {events.map((ev) => (
+                <tr key={ev.id}>
+                  <Td className="whitespace-nowrap text-xs text-[var(--color-ink-muted)]">
+                    {new Date(ev.occurred_at).toLocaleString()}
+                  </Td>
+                  <Td className="font-mono text-xs">{ev.action}</Td>
+                  <Td className="text-xs">
+                    <span>{ev.resource_kind}</span>
+                    {ev.resource_id ? (
+                      <span className="ml-1 font-mono text-[var(--color-ink-muted)]">
+                        {ev.resource_id.slice(0, 8)}
+                      </span>
+                    ) : null}
+                  </Td>
                   <Td>
-                    <Badge tone={e.outcome === 'success' ? 'success' : 'danger'}>{e.outcome}</Badge>
+                    <Badge tone={ev.outcome === 'success' ? 'success' : 'warning'}>
+                      {ev.outcome}
+                    </Badge>
+                  </Td>
+                  <Td className="font-mono text-xs text-[var(--color-ink-muted)]">
+                    {ev.actor_id ? ev.actor_id.slice(0, 8) : 'system'}
                   </Td>
                 </tr>
               ))}
-              {events.length === 0 && (
-                <tr>
-                  <Td colSpan={6} className="text-[var(--color-ink-muted)] text-xs">
-                    No audit events recorded yet.
-                  </Td>
-                </tr>
-              )}
             </tbody>
           </Table>
         </TableContainer>
-        {events.length === PAGE_LIMIT && (
-          <p className="mt-2 text-xs text-[var(--color-ink-muted)]">
-            Showing first {PAGE_LIMIT} events. Use the action filter to narrow results.
-          </p>
-        )}
-      </Card>
+      )}
+
+      <div className="flex items-center justify-between text-xs text-[var(--color-ink-muted)]">
+        <span>
+          Showing {events.length} of {total} event{total === 1 ? '' : 's'} (page {page + 1} of{' '}
+          {totalPages})
+        </span>
+        <div className="flex gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={page === 0}
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+          >
+            Previous
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={page + 1 >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
+          >
+            Next
+          </Button>
+        </div>
+      </div>
     </div>
   )
 }

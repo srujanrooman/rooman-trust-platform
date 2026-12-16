@@ -590,8 +590,10 @@ def transition(
     if action not in TRANSITIONS:
         raise NotFound("unknown action")
     _check(ctx, p, ACTION_PERMISSION[action])
-    if (action == "submit") != _is_external(p):
-        # Vendors may only submit; internal staff may not submit on a vendor's behalf.
+    if action == "submit" and not _is_external(p):
+        # External submit is reserved for vendor accounts; internal staff use submit-internal.
+        raise Forbidden("this action is not available to your account type")
+    if action != "submit" and _is_external(p):
         raise Forbidden("this action is not available to your account type")
     if action in REASON_REQUIRED and not (reason and reason.strip()):
         raise ValidationFailed("a reason is required for this action")
@@ -604,7 +606,7 @@ def transition(
         items = _items(s, vendor_id)
         contact = _primary_contact(s, vendor_id)
 
-        if action == "submit":
+        if action in ("submit", "submit-internal"):
             missing = [
                 k
                 for k, ok in (

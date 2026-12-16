@@ -21,7 +21,7 @@ class FakeRedis:
     """In-memory fake Redis sorted-set client for testing."""
 
     def __init__(self) -> None:
-        self._data: dict[str, dict[float, str]] = {}
+        self._data: dict[str, dict[str, float]] = {}
         self._should_fail = False
 
     def ping(self) -> None:
@@ -35,11 +35,11 @@ class FakeRedis:
         entries = self._data.get(key, {})
         if not entries:
             return []
-        sorted_items = sorted(entries.items(), key=lambda x: x[0])
-        result = [(k, v) for k, v in sorted_items[start : stop + 1]]
+        sorted_items = sorted(entries.items(), key=lambda x: x[1])
+        result = sorted_items[start : stop + 1]
         if withscores:
-            return [(member, score) for score, member in result]
-        return [member for _, member in result]
+            return result
+        return [member for member, _ in result]
 
     def close(self) -> None:
         pass
@@ -54,15 +54,14 @@ class FakePipeline:
             raise ConnectionError("redis down")
         data = self._redis._data.setdefault(key, {})
         for member, score in mapping.items():
-            data[score] = member
+            data[member] = score
 
     def zremrangebyscore(self, key: str, min_score: float, max_score: float) -> None:
         data = self._redis._data.get(key)
-        if data is None:
+        if not data:
             return
-        to_remove = [s for s in data if min_score <= s <= max_score]
-        for s in to_remove:
-            del data[s]
+        for m in [m for m, s in data.items() if min_score <= s <= max_score]:
+            del data[m]
 
     def zcard(self, key: str) -> int:
         return len(self._redis._data.get(key, {}))
