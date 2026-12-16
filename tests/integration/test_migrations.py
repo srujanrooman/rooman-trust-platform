@@ -135,7 +135,7 @@ def test_0021_document_library_upgrade_downgrade_and_recovery() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0029"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0035"
             assert (
                 c.execute(text("SELECT to_regclass('public.library_document')")).scalar_one()
                 == "library_document"
@@ -208,7 +208,7 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0029"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0035"
             assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
             assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
             assert (
@@ -1382,25 +1382,25 @@ def test_0008_advisory_lock_and_retention_activation_concurrency() -> None:
         assert active_ids == [r3]
 
 
-def test_0027_0028_workflow_and_negotiation_round_upgrade_rls_and_downgrade() -> None:
+def test_0033_0034_workflow_and_negotiation_round_upgrade_rls_and_downgrade() -> None:
     import uuid
 
     from sqlalchemy import create_engine, inspect
     from sqlalchemy.exc import DBAPIError
 
     with _disposable_postgres() as (engine, cfg):
-        command.upgrade(cfg, "0026")
+        command.upgrade(cfg, "0032")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0026"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0032"
             assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() is None
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
                 is None
             )
 
-        command.upgrade(cfg, "0028")
+        command.upgrade(cfg, "0034")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0028"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0034"
             assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() == "workflow"
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
@@ -1518,18 +1518,18 @@ def test_0027_0028_workflow_and_negotiation_round_upgrade_rls_and_downgrade() ->
         finally:
             app_engine.dispose()
 
-        command.downgrade(cfg, "0026")
+        command.downgrade(cfg, "0032")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0026"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0032"
             assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() is None
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
                 is None
             )
 
-        command.upgrade(cfg, "0028")
+        command.upgrade(cfg, "0034")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0028"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0034"
             assert c.execute(text("SELECT to_regclass('public.workflow')")).scalar() == "workflow"
             assert (
                 c.execute(text("SELECT to_regclass('public.contract_negotiation_round')")).scalar()
@@ -1537,7 +1537,7 @@ def test_0027_0028_workflow_and_negotiation_round_upgrade_rls_and_downgrade() ->
             )
 
 
-def test_0029_grants_delete_on_contract_approval_only_and_is_reversible() -> None:
+def test_0035_grants_delete_on_contract_approval_only_and_is_reversible() -> None:
     """0004 left trust_app without DELETE, yet re-submitting a contract deletes stage rows."""
 
     def can_delete(c, table: str) -> bool:  # type: ignore[no-untyped-def]
@@ -1548,21 +1548,21 @@ def test_0029_grants_delete_on_contract_approval_only_and_is_reversible() -> Non
         )
 
     with _disposable_postgres() as (engine, cfg):
-        command.upgrade(cfg, "0028")
+        command.upgrade(cfg, "0034")
         with engine.connect() as c:
             assert can_delete(c, "contract_approval") is False  # the reported defect
 
-        command.upgrade(cfg, "0029")
+        command.upgrade(cfg, "0035")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0029"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0035"
             assert can_delete(c, "contract_approval") is True
             # least privilege: no other 0004 table was widened
             for table in ("contract", "contract_version", "contract_comment", "signature_request"):
                 assert can_delete(c, table) is False
 
-        command.downgrade(cfg, "0028")
+        command.downgrade(cfg, "0034")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0028"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0034"
             assert can_delete(c, "contract_approval") is False
 
         command.upgrade(cfg, "head")
@@ -1570,9 +1570,9 @@ def test_0029_grants_delete_on_contract_approval_only_and_is_reversible() -> Non
             assert can_delete(c, "contract_approval") is True
 
 
-def test_alembic_history_has_a_single_head_0029() -> None:
+def test_alembic_history_has_a_single_head_0035() -> None:
     from alembic.script import ScriptDirectory
 
     cfg = Config(str(BACKEND / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND / "migrations"))
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["0029"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["0035"]

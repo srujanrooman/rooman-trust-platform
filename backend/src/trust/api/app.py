@@ -19,6 +19,7 @@ from trust.api.ai_wiring import build_ai_gateway
 from trust.api.health import router as health_router
 from trust.api.integrations_router import router as integrations_router
 from trust.api.workspace.router import router as workspace_router
+from trust.modules.billing.router import router as billing_router
 from trust.modules.contracts.events import (
     sign_subscription as contracts_sign_subscription,
 )
@@ -38,6 +39,9 @@ from trust.modules.forms.events import (
 )
 from trust.modules.forms.router import router as forms_router
 from trust.modules.notifications.router import router as notifications_router
+from trust.modules.privacy_compliance.compliance_reports_router import (
+    router as compliance_reports_router,
+)
 from trust.modules.privacy_compliance.router import router as privacy_router
 from trust.modules.trust_ai.router import router as trust_ai_router
 from trust.modules.vault.router import router as vault_router
@@ -53,8 +57,11 @@ from trust.platform.enterprise_identity.router import scim_router
 from trust.platform.identity.mailer import Mailer
 from trust.platform.identity.oidc import JwksProvider
 from trust.platform.identity.router import router as identity_router
+from trust.platform.identity.saml_router import router as saml_router
 from trust.platform.security_audit.router import router as security_audit_router
+from trust.platform.security_audit.ueba_router import router as ueba_router
 from trust.platform.sign.router import router as sign_router
+from trust.platform.tenancy.region_router import router as region_router
 from trust.platform.tenancy.router import router as tenancy_router
 from trust.shared.errors import DomainError, RateLimited
 from trust.shared.logging import configure_logging
@@ -251,22 +258,27 @@ def create_app(
 
     app.include_router(health_router)
     app.include_router(identity_router)
+    app.include_router(saml_router)
     app.include_router(tenancy_router)
+    app.include_router(region_router)
     app.include_router(audit_router)
     app.include_router(admin_router)
     app.include_router(vendors_router)
     app.include_router(contracts_router)
     app.include_router(forms_router)
+    app.include_router(billing_router)
     app.include_router(documents_router)
     app.include_router(workflow_router)
     app.include_router(notifications_router)
     app.include_router(vault_router)
     app.include_router(trust_ai_router)
     app.include_router(privacy_router)
+    app.include_router(compliance_reports_router)
     app.include_router(sign_router)
     app.include_router(integrations_router)
     app.include_router(scim_router)
     app.include_router(enterprise_identity_admin_router)
     app.include_router(security_audit_router)
+    app.include_router(ueba_router)
     app.include_router(workspace_router)
     return app

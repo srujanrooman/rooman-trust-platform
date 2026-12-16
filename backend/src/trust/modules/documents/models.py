@@ -122,6 +122,11 @@ class LibraryDocument(Base):
     extracted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     extraction_chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     extraction_page_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Check-out lock fields
+    checked_out_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("app_user.id"), nullable=True
+    )
+    checked_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class LibraryVersion(Base):
@@ -139,6 +144,7 @@ class LibraryVersion(Base):
     sha256: Mapped[str] = mapped_column(String(64))
     content_type: Mapped[str] = mapped_column(String(100))
     size_bytes: Mapped[int] = mapped_column(Integer)
+    version_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("app_user.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

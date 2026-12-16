@@ -22,22 +22,22 @@
 | P0-01 WebSocket | No | New `collab.py`: `contract.edit` + editable-status check on **every** `draft_sync` (DB re-read, cached 5 s per connection), external users refused, tenant/RLS scoped, rich HTML sanitized, malformed/oversized frames handled (error frame, 1003 after 5, 1009), 4403/4401 close codes, Redis pub/sub fan-out + Redis presence hash with in-memory fallback. Client: 4403 handling, error frames, 300 ms debounce. |
 | P0-02 Share leak | No | `access_shared_contract` returns only `is_external` comments and redlines; internal author labels/rationale no longer exposed. |
 | P0-03 Delegation | URL fix only | Caller must hold the stage `required_role`, `tenant_admin`, or be the current delegate (same policy as `approve_stage`). Delegate must be an active internal member **of this tenant**, hold `contract.approve`, and not be the caller. Success audit enriched; denial audit written in a separate transaction **after** the failed one is released. |
-| P0-04 Grants + guards | No | Migration `0029` grants `DELETE` on `contract_approval` only. `MUTABLE_STATUSES` (editable + `renewing`) enforced on create/decide redline, external redline, custom fields, create/close negotiation round (HTTP 409 `CONTRACT_NOT_EDITABLE`). UI hides those controls on frozen contracts. |
+| P0-04 Grants + guards | No | Migration `0035` grants `DELETE` on `contract_approval` only. `MUTABLE_STATUSES` (editable + `renewing`) enforced on create/decide redline, external redline, custom fields, create/close negotiation round (HTTP 409 `CONTRACT_NOT_EDITABLE`). UI hides those controls on frozen contracts. |
 | P0-05 Sanitizer | No | `sanitize_rich_html` now uses `nh3` with an explicit allowlist (see §4); applied to autosave, WebSocket, and version restore. |
 | P0-06 Schemas | No | New `enterprise_schemas.py`; **zero** `dict[str, Any]` request bodies remain in `contracts/router.py` (20 endpoints). |
 | P0-07 Preview | No | `render_preview` rejects external users (403). Editor preload fixed (see §1). |
 
 ## 3. Files changed
 
-Backend: `api/app.py`, `modules/contracts/{_common,catalogue,documents,enterprise,router,service}.py`, **new** `collab.py`, `enterprise_schemas.py`, `migrations/versions/20261229_0029_contract_approval_delete_grant.py`, `pyproject.toml` (+`nh3`, dev `fakeredis`), `requirements.lock` (+`nh3`, `redis`, `fakeredis`).
+Backend: `api/app.py`, `modules/contracts/{_common,catalogue,documents,enterprise,router,service}.py`, **new** `collab.py`, `enterprise_schemas.py`, `migrations/versions/20270103_0035_contract_approval_delete_grant.py`, `pyproject.toml` (+`nh3`, dev `fakeredis`), `requirements.lock` (+`nh3`, `redis`, `fakeredis`).
 Frontend: `ContractDetailPage.tsx`, `ContractDetailEnterpriseSection.tsx`, `RichContractEditor.tsx`.
-Tests: **new** `tests/integration/test_contracts_p0_security.py` (15), `tests/unit/test_contracts_collab_hub.py` (7), `apps/web/src/modules/contracts/p0.test.tsx` (7), `apps/web/src/modules/settings/SettingsPage.test.tsx` (2); extended `test_contracts_documents.py` (+31 sanitizer cases), `test_migrations.py` (+2, head → `0029`); updated `test_contracts_enterprise.py`, `test_tenant_isolation.py`.
+Tests: **new** `tests/integration/test_contracts_p0_security.py` (15), `tests/unit/test_contracts_collab_hub.py` (7), `apps/web/src/modules/contracts/p0.test.tsx` (7), `apps/web/src/modules/settings/SettingsPage.test.tsx` (2); extended `test_contracts_documents.py` (+31 sanitizer cases), `test_migrations.py` (+2, head → `0035`); updated `test_contracts_enterprise.py`, `test_tenant_isolation.py`.
 
 ## 4. Sanitizer policy
 Tags: `a b blockquote br code div em h1–h6 hr i li mark ol p pre s span strike strong sub sup table tbody td tfoot th thead tr u ul`. Attributes: `a[href,title]`, `td/th[colspan,rowspan]` — no `style`/`class`/`id`, so no CSS. URL schemes `http`, `https`, `mailto`; relative and `//host` URLs denied. `script`/`style` bodies, comments, SVG/MathML, forms, frames, images removed. Links forced to `rel="noopener noreferrer"`. Input is capped **before** parsing so no half-open tag can survive.
 
 ## 5. Database migration
-`0029` (revises `0028`): `GRANT DELETE ON contract_approval TO trust_app`; downgrade revokes it. Historical `0004` untouched. Verified on real PostgreSQL 17: privilege absent at `0028`, present at `0029`, other `0004` tables not widened, downgrade reverses it. Alembic has a single head `0029`.
+`0035` (revises `0034`; renumbered from 0027–0029 when merging `main`, whose own migrations now occupy 0027–0032): `GRANT DELETE ON contract_approval TO trust_app`; downgrade revokes it. Historical `0004` untouched. Verified on real PostgreSQL 17: privilege absent at `0034`, present at `0035`, other `0004` tables not widened, downgrade reverses it. Alembic has a single head `0035`.
 
 ## 6. Test execution (this machine, real PostgreSQL 17 via Docker)
 
@@ -52,7 +52,7 @@ Tags: `a b blockquote br code div em h1–h6 hr i li mark ol p pre s span strike
 | `lint-imports` | 4 kept, 0 broken |
 | `check_no_secrets.py` | ok |
 | `eslint`, `tsc`, `prettier --check` | clean |
-| Alembic heads | `['0029']` |
+| Alembic heads | `['0035']` |
 
 Notes: unit and integration directories share file basenames, so they must run as separate pytest invocations (as `make test` does). With default parallelism, 7–11 unrelated frontend tests (documents/forms/privacy) timed out at 5 s while Docker and other containers were loading the machine; they pass at `--maxWorkers=2`. Not a regression from this change, but CI timing on a loaded runner could hit the same flake.
 

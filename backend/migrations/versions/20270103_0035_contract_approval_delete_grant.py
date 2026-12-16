@@ -9,8 +9,8 @@ Least privilege: only ``contract_approval`` is widened. Row-level security (tena
 applies to the new privilege, and the application refuses to delete a version that already has an
 approved stage. Historical migration 0004 is deliberately left untouched.
 
-Revision ID: 0029
-Revises: 0028
+Revision ID: 0035
+Revises: 0034
 Create Date: 2026-12-29 09:00:00.000000
 """
 
@@ -18,8 +18,8 @@ from __future__ import annotations
 
 from alembic import op
 
-revision = "0029"
-down_revision = "0028"
+revision = "0035"
+down_revision = "0034"
 branch_labels = None
 depends_on = None
 

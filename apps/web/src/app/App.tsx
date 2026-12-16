@@ -42,6 +42,8 @@ import { RetentionPage } from '../modules/privacy_compliance/RetentionPage'
 import { VendorDetailPage, VendorsPage } from '../modules/vendors/pages'
 import { DocumentLibraryPage } from '../modules/documents/DocumentLibraryPage'
 import { AuditPage } from '../modules/audit/AuditPage'
+import { NotificationInbox } from '../modules/notifications/NotificationInbox'
+import { NotificationPreferences } from '../modules/notifications/NotificationPreferences'
 import { SettingsPage } from '../modules/settings/SettingsPage'
 import { MembersPage } from '../modules/identity/MembersPage'
 import { EnterpriseIdentityPage } from '../modules/identity/EnterpriseIdentityPage'
@@ -95,6 +97,8 @@ export const routes: RouteObject[] = [
       { path: 'compliance/retention', element: <RetentionPage /> },
       { path: 'compliance/inventory', element: <InventoryPage /> },
       { path: 'audit', element: <AuditPage /> },
+      { path: 'notifications', element: <NotificationInbox /> },
+      { path: 'notifications/preferences', element: <NotificationPreferences /> },
       { path: 'settings', element: <SettingsPage /> },
       ...NAV_ITEMS.filter(
         (n) =>
@@ -108,6 +112,8 @@ export const routes: RouteObject[] = [
             '/ai-review',
             '/compliance',
             '/audit',
+            '/notifications',
+            '/notifications/preferences',
             '/settings',
           ].includes(n.to),
       ).map((n) => ({

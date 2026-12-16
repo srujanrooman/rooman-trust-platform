@@ -17,6 +17,7 @@ from trust.platform.identity.auth import get_ctx, get_principal
 router = APIRouter(prefix="/api/v1/documents", tags=["documents"])
 UPLOAD_FILE = File(...)
 FOLDER_FORM = Form(None)
+VERSION_NOTE_FORM = Form(None)
 
 
 class FolderIn(BaseModel):
@@ -142,10 +143,18 @@ async def upload_version(
     doc_id: uuid.UUID,
     request: Request,
     file: UploadFile = UPLOAD_FILE,
+    version_note: str | None = VERSION_NOTE_FORM,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
     data = await file.read(get_ctx(request).settings.max_upload_bytes + 1)
-    return library.upload(get_ctx(request), p, file.filename or "document", data, doc_id=doc_id)
+    return library.upload(
+        get_ctx(request),
+        p,
+        file.filename or "document",
+        data,
+        doc_id=doc_id,
+        version_note=version_note,
+    )
 
 
 @router.get("/{doc_id}/versions")
@@ -160,6 +169,20 @@ def restore(
     doc_id: uuid.UUID, version_no: int, request: Request, p: Principal = Depends(get_principal)
 ) -> dict[str, Any]:
     return library.restore(get_ctx(request), p, doc_id, version_no)
+
+
+@router.post("/{doc_id}/checkout")
+def checkout(
+    doc_id: uuid.UUID, request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    return library.checkout_document(get_ctx(request), p, doc_id)
+
+
+@router.post("/{doc_id}/checkin")
+def checkin(
+    doc_id: uuid.UUID, request: Request, p: Principal = Depends(get_principal)
+) -> dict[str, Any]:
+    return library.checkin_document(get_ctx(request), p, doc_id)
 
 
 @router.get("/{doc_id}/download")

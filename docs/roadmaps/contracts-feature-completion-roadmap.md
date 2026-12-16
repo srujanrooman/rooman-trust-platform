@@ -4,7 +4,7 @@
 **Audit Baseline:** `50 / 144` Fully Implemented (`34.72%` strict parity), `70` Partially Implemented, `3` Backend Only, `21` Missing  
 **Date:** 2026-12-16  
 
-> **P0 status (2026-12-16):** ROAD-P0-01 … P0-07 are implemented and verified locally (uncommitted). See [contracts-p0-security-remediation.md](../audits/contracts-p0-security-remediation.md) for files, tests, migration `0029` and remaining limitations.
+> **P0 status (2026-12-16):** ROAD-P0-01 … P0-07 are implemented and verified locally (uncommitted). See [contracts-p0-security-remediation.md](../audits/contracts-p0-security-remediation.md) for files, tests, migration `0035` and remaining limitations.
 
 ---
 

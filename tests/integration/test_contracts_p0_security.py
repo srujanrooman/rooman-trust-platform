@@ -305,7 +305,7 @@ def test_delegation_validates_delegate_and_stage(api) -> None:  # type: ignore[n
 
 
 def test_trust_app_can_rebuild_approval_stages_on_resubmission(api) -> None:  # type: ignore[no-untyped-def]
-    """Re-submitting deletes the old stage rows: needs DELETE on contract_approval (0029)."""
+    """Re-submitting deletes the old stage rows: needs DELETE on contract_approval (0035)."""
     admin = api.signup(org="Rebuild Org")
     vid, _ = _onboard_active_vendor(api, admin, "Rebuild Vendor")
     cid = _new_contract(api, admin, vid)

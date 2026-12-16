@@ -60,6 +60,8 @@ def _view(d: LibraryDocument) -> dict[str, Any]:
         "owner_id": str(d.owner_id),
         "status": d.status,
         "current_version": d.current_version,
+        "checked_out_by": str(d.checked_out_by) if d.checked_out_by else None,
+        "checked_out_at": d.checked_out_at.isoformat() if d.checked_out_at else None,
         "deleted_at": d.deleted_at.isoformat() if d.deleted_at else None,
         "trashed_by": str(d.trashed_by) if d.trashed_by else None,
         "restored_at": d.restored_at.isoformat() if d.restored_at else None,
@@ -254,6 +256,11 @@ def get_document(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> dict[
         return _view(_doc(s, p, doc_id))
 
 
+def _ensure_not_checked_out_by_other(d: LibraryDocument, p: Principal) -> None:
+    if d.checked_out_by is not None and d.checked_out_by != p.user_id:
+        raise Conflict("document is checked out by another user")
+
+
 def upload(
     ctx: PlatformContext,
     p: Principal,
@@ -261,6 +268,7 @@ def upload(
     data: bytes,
     folder_id: uuid.UUID | None = None,
     doc_id: uuid.UUID | None = None,
+    version_note: str | None = None,
 ) -> dict[str, Any]:
     authorize(p, "document.write")
     content_type = validate_upload(data, ctx.settings.max_upload_bytes)
@@ -281,6 +289,7 @@ def upload(
                 d = _doc(s, p, doc_id, write=True)
                 if d.status != "active":
                     raise Conflict("document is not active")
+                _ensure_not_checked_out_by_other(d, p)
                 version_no = (
                     s.execute(
                         select(func.max(LibraryVersion.version_no)).where(
@@ -315,6 +324,7 @@ def upload(
                     sha256=digest,
                     content_type=content_type,
                     size_bytes=len(data),
+                    version_note=version_note.strip() if version_note else None,
                     created_by=p.user_id,
                 )
             )
@@ -360,6 +370,7 @@ def update(
     authorize(p, "document.write")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         d = _doc(s, p, doc_id, write=True)
+        _ensure_not_checked_out_by_other(d, p)
         if name is not None:
             d.name = safe_filename(name)
         if description is not None:
@@ -387,6 +398,8 @@ def versions(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> list[dict
                 "sha256": v.sha256,
                 "content_type": v.content_type,
                 "size_bytes": v.size_bytes,
+                "version_note": v.version_note,
+                "created_by": str(v.created_by),
                 "created_at": v.created_at.isoformat(),
             }
             for v in s.execute(
@@ -426,6 +439,7 @@ def restore(
     authorize(p, "document.write")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         d = _doc(s, p, doc_id, write=True)
+        _ensure_not_checked_out_by_other(d, p)
         v = s.execute(
             select(LibraryVersion).where(
                 LibraryVersion.document_id == doc_id, LibraryVersion.version_no == version_no
@@ -440,12 +454,47 @@ def restore(
         return _view(d)
 
 
+def checkout_document(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> dict[str, Any]:
+    """Check out an active document to prevent concurrent version edits by other users."""
+    authorize(p, "document.write")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        d = _doc(s, p, doc_id, write=True)
+        if d.status != "active":
+            raise Conflict("document is not active")
+        _ensure_not_checked_out_by_other(d, p)
+        if d.checked_out_by is None:
+            d.checked_out_by = p.user_id
+            d.checked_out_at = datetime.now(UTC)
+            d.updated_at = datetime.now(UTC)
+            s.flush()
+            _audit(s, p, "library.document.checked_out", d.id)
+        return _view(d)
+
+
+def checkin_document(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> dict[str, Any]:
+    """Check in a checked-out document (holder or tenant.admin)."""
+    authorize(p, "document.write")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        d = _doc(s, p, doc_id, write=True)
+        if d.checked_out_by is None:
+            return _view(d)
+        if d.checked_out_by != p.user_id and "tenant.admin" not in p.permissions:
+            raise Forbidden("document is checked out by another user")
+        d.checked_out_by = None
+        d.checked_out_at = None
+        d.updated_at = datetime.now(UTC)
+        s.flush()
+        _audit(s, p, "library.document.checked_in", d.id)
+        return _view(d)
+
+
 def share(
     ctx: PlatformContext, p: Principal, doc_id: uuid.UUID, user_id: uuid.UUID, permission: str
 ) -> dict[str, Any]:
     authorize(p, "document.share")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         d = _doc(s, p, doc_id, write=True)
+        _ensure_not_checked_out_by_other(d, p)
         if d.owner_id != p.user_id and "tenant.admin" not in p.permissions:
             raise Forbidden("only the owner can share")
         member = s.execute(
@@ -493,6 +542,7 @@ def revoke_share(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID, user_id:
     authorize(p, "document.share")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         d = _doc(s, p, doc_id, write=True)
+        _ensure_not_checked_out_by_other(d, p)
         if d.owner_id != p.user_id and "tenant.admin" not in p.permissions:
             raise Forbidden("only the owner can revoke sharing")
         s.execute(
@@ -545,6 +595,7 @@ def trash_document(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> dic
     authorize(p, "document.write")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         d = _doc(s, p, doc_id, write=True)
+        _ensure_not_checked_out_by_other(d, p)
         if d.owner_id != p.user_id and "tenant.admin" not in p.permissions:
             raise Forbidden("only the owner can trash")
         if d.status == "trash":
@@ -564,6 +615,7 @@ def restore_document(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> d
     authorize(p, "document.write")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         d = _doc(s, p, doc_id, write=True)
+        _ensure_not_checked_out_by_other(d, p)
         if d.owner_id != p.user_id and "tenant.admin" not in p.permissions:
             raise Forbidden("only the owner can restore")
         if d.status != "trash":
@@ -848,6 +900,7 @@ def retry_extraction(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> d
     authorize(p, "document.write")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         d = _doc(s, p, doc_id, write=True)
+        _ensure_not_checked_out_by_other(d, p)
         if d.owner_id != p.user_id and "tenant.admin" not in p.permissions:
             raise Forbidden("only the owner can retry extraction")
         if d.status != "active":
