@@ -11,7 +11,6 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 from trust.modules.contracts.ai_adapter import apply_contract_ai_result
 from trust.modules.contracts.analysis import RuleBasedContractAnalyzer
 from trust.modules.contracts.doc_access import (

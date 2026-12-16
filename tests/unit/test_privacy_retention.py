@@ -7,7 +7,6 @@ import uuid
 from dataclasses import dataclass
 
 import pytest
-
 from trust.modules.privacy_compliance.retention import (
     _assessment_affected_by_rule,
     activate_retention_rule,

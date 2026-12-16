@@ -3,7 +3,6 @@ from unittest.mock import patch
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519
-
 from trust.modules.vault.credentials import rotate_ssh_key_on_host
 from trust.shared.errors import ValidationFailed
 

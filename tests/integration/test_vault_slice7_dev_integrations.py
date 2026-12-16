@@ -9,11 +9,11 @@ from pathlib import Path
 
 import httpx
 import pytest
-from tests.integration.conftest import PASSWORD, Api
-from tests.integration.test_vault import _make_platform_admin, _membership_id
-
 from trust.modules.vault.credentials import rotate_with_adapter
 from trust.platform.authorization.policy import Principal
+
+from tests.integration.conftest import PASSWORD, Api
+from tests.integration.test_vault import _make_platform_admin, _membership_id
 
 # Add local workspace packages so tests run without editable pip install
 ROOT = Path(__file__).resolve().parents[2]

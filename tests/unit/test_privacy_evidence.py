@@ -5,7 +5,6 @@ from __future__ import annotations
 import uuid
 
 import pytest
-
 from trust.modules.privacy_compliance.evidence import validate_external_evidence_ref
 from trust.shared.errors import ValidationFailed
 

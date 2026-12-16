@@ -7,7 +7,6 @@ from contextlib import contextmanager
 from unittest.mock import MagicMock
 
 import pytest
-
 from trust.modules.vault import _common, grants, service
 from trust.modules.vault._common import normalize_pagination
 from trust.modules.vault.router import VaultItemCreateIn

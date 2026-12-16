@@ -156,6 +156,8 @@ def detect_anomalies(
 
         anomalies = []
         for event in recent_events:
+            if event.actor_id is None:
+                continue
             key = (event.actor_id, event.action)
             baseline = baseline_map.get(key)
             if baseline is None:
@@ -182,13 +184,13 @@ def detect_anomalies(
                 severity = "high" if z_score >= 5.0 else "medium"
                 anomaly = UebaAnomaly(
                     tenant_id=p.tenant_id,
-                    user_id=event.user_id,
+                    user_id=event.actor_id,
                     anomaly_type=f"unusual_{event.action}",
                     severity=severity,
                     score=min(z_score, 10.0),
                     confidence=min(z_score / 10.0, 1.0),
                     description=(
-                        f"User {event.user_id} had {event_count} '{event.action}' events "
+                        f"User {event.actor_id} had {event_count} '{event.action}' events "
                         f"in {lookback_days} days (baseline mean: {baseline.metric_value_mean:.1f}, "
                         f"stddev: {baseline.metric_value_stddev:.1f}, z-score: {z_score:.2f})"
                     ),

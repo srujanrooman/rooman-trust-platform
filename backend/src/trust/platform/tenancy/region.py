@@ -10,6 +10,7 @@ Provides:
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -19,7 +20,7 @@ from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
 
 
-def _now():
+def _now() -> datetime:
     from datetime import UTC, datetime
 
     return datetime.now(UTC)

@@ -7,13 +7,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from sqlalchemy import text
-from tests.integration.conftest import PASSWORD, Account, Api
-
 from trust.modules.vault import grants, service
 from trust.modules.vault.crypto import EnvVaultKeyProvider, VaultCryptoError
 from trust.platform.authorization.policy import Principal
 from trust.shared.db import tenant_session
 from trust.shared.errors import Forbidden, SessionInvalid
+
+from tests.integration.conftest import PASSWORD, Account, Api
 
 pytestmark = pytest.mark.integration
 

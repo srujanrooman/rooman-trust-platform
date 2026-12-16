@@ -10,7 +10,6 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-
 from trust.modules.forms import enterprise, payments, retention
 from trust.modules.privacy_compliance import holds as privacy_holds
 from trust.platform.authorization.policy import Principal
@@ -335,7 +334,6 @@ def test_webhook_connection_pinning_tls_sni_host_redirects_and_proxy_bypass(
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
     from cryptography.x509.oid import NameOID
-
     from trust.modules.forms.models import FormWebhook, FormWebhookDelivery
     from trust.platform.integrations import service as int_svc
     from trust.platform.integrations.models import (

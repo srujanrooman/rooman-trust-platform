@@ -6,7 +6,6 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-
 from trust.shared.errors import RateLimited
 from trust.shared.rate_limit import (
     RateLimitExceeded,

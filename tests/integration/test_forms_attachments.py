@@ -7,7 +7,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from sqlalchemy import text
-
 from trust.modules.forms import attachments, service, submissions
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import build_context

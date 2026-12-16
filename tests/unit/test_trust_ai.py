@@ -6,7 +6,6 @@ import uuid
 from decimal import Decimal
 
 import pytest
-
 from trust.modules.trust_ai.gateway import (
     compute_request_fingerprint,
     validate_model_output,

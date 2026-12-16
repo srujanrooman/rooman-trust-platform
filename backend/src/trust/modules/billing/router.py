@@ -18,7 +18,7 @@ router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
 
 def _ctx(request: Request) -> PlatformContext:
-    return request.app.state.ctx
+        return request.app.state.ctx
 
 
 # --- Plan schemas ---

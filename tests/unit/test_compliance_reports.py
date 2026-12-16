@@ -7,7 +7,6 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 from trust.modules.privacy_compliance.compliance_reports import (
     FRAMEWORKS,
     REPORT_FORMATS,
@@ -230,7 +229,6 @@ def test_generate_report_with_date_range(
 def test_generate_report_requires_privacy_read(
     fake_session: FakeSession, ctx: Any, mock_tenant_session: Any
 ) -> None:
-    from trust.shared.errors import Forbidden
 
     p_no_perm = Principal(
         user_id="user-2",

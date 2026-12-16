@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 from trust.platform.authorization.policy import Principal
 from trust.platform.tenancy import region as region_service
 from trust.platform.tenancy.models import Region, Tenant
-from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
+from trust.shared.errors import Conflict, Forbidden, NotFound
 
 
 class FakeScalars:
@@ -382,7 +380,6 @@ def test_check_residency_no_region_assigned(fake_session: FakeSession, ctx: Any,
 
 
 def test_get_tenant_region_code(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
-    import uuid as _uuid
 
     region = region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
     tenant = Tenant(

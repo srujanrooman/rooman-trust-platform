@@ -8,7 +8,6 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select, text
-
 from trust.modules.privacy_compliance.controls import create_control
 from trust.modules.privacy_compliance.evidence import (
     get_evidence,
