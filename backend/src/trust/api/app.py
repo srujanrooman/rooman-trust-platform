@@ -18,6 +18,7 @@ from trust.api.ai_wiring import build_ai_gateway
 from trust.api.health import router as health_router
 from trust.api.integrations_router import router as integrations_router
 from trust.api.workspace.router import router as workspace_router
+from trust.modules.billing.router import router as billing_router
 from trust.modules.contracts.events import (
     sign_subscription as contracts_sign_subscription,
 )
@@ -37,6 +38,9 @@ from trust.modules.forms.events import (
 )
 from trust.modules.forms.router import router as forms_router
 from trust.modules.notifications.router import router as notifications_router
+from trust.modules.privacy_compliance.compliance_reports_router import (
+    router as compliance_reports_router,
+)
 from trust.modules.privacy_compliance.router import router as privacy_router
 from trust.modules.trust_ai.router import router as trust_ai_router
 from trust.modules.vault.router import router as vault_router
@@ -201,12 +205,14 @@ def create_app(
     app.include_router(vendors_router)
     app.include_router(contracts_router)
     app.include_router(forms_router)
+    app.include_router(billing_router)
     app.include_router(documents_router)
     app.include_router(workflow_router)
     app.include_router(notifications_router)
     app.include_router(vault_router)
     app.include_router(trust_ai_router)
     app.include_router(privacy_router)
+    app.include_router(compliance_reports_router)
     app.include_router(sign_router)
     app.include_router(integrations_router)
     app.include_router(scim_router)
