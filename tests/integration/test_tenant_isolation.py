@@ -5,6 +5,7 @@ import uuid
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
+
 from trust.shared.db import tenant_session, unscoped_session
 
 pytestmark = pytest.mark.integration

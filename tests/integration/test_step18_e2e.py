@@ -9,6 +9,19 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
+from tests.integration.conftest import PASSWORD, Account, Api
+from tests.integration.test_ai_hardening import _seed_prompt
+from tests.integration.test_contracts_ai import (
+    _create_contract_with_doc,
+    _onboard_active_vendor,
+    _seed_contract_prompts,
+)
+from tests.integration.test_forms_ai import (
+    _create_published_form,
+    _create_submission_with_attachment,
+)
+from tests.integration.test_vendors_ai import _seed_vendor_prompts
+
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.documents.access import MultiModuleDocumentAccessPort
 from trust.modules.documents.service import extract_and_index_document
@@ -24,19 +37,6 @@ from trust.platform.context import build_context
 from trust.shared.ai_ports import ActorSnapshot
 from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.settings import Settings
-
-from tests.integration.conftest import PASSWORD, Account, Api
-from tests.integration.test_ai_hardening import _seed_prompt
-from tests.integration.test_contracts_ai import (
-    _create_contract_with_doc,
-    _onboard_active_vendor,
-    _seed_contract_prompts,
-)
-from tests.integration.test_forms_ai import (
-    _create_published_form,
-    _create_submission_with_attachment,
-)
-from tests.integration.test_vendors_ai import _seed_vendor_prompts
 
 pytestmark = pytest.mark.integration
 

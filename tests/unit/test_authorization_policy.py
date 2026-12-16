@@ -1,6 +1,7 @@
 import uuid
 
 import pytest
+
 from trust.platform.authorization.policy import (
     Principal,
     ResourceContext,

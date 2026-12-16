@@ -2,7 +2,6 @@ import logging
 from pathlib import Path
 
 import pytest
-
 from infrastructure.monitoring.render_alertmanager import render_alertmanager_config  # type: ignore[import-not-found]
 
 

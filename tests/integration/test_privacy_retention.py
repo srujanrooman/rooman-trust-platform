@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select, text
+
 from trust.modules.privacy_compliance.assessments import (
     create_deletion_assessment,
     get_deletion_assessment,

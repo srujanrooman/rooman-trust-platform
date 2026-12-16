@@ -4,9 +4,9 @@ import uuid
 from typing import Any
 
 import pytest
-from trust.shared.files import EICAR
-
 from tests.integration.conftest import Api
+
+from trust.shared.files import EICAR
 
 pytestmark = pytest.mark.integration
 
@@ -1659,6 +1659,7 @@ def test_document_extraction_transient_failure_retry_and_dedup(
     import json
 
     from sqlalchemy import text
+
     from trust.workers.runner import (
         DOCUMENTS_CONSUMER,
         MAX_DOCUMENT_EXTRACTION_RETRIES,

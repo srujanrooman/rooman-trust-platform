@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import InternalError, ProgrammingError
+
 from trust.modules.privacy_compliance.dsar import (
     close_privacy_request,
     complete_privacy_request,
