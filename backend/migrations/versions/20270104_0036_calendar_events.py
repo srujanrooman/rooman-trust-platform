@@ -1,8 +1,8 @@
 """Standalone calendar events table with RLS.
 
-Revision ID: 0033
-Revises: 0032
-Create Date: 2026-12-31
+Revision ID: 0036
+Revises: 0035
+Create Date: 2027-01-04
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0033"
-down_revision = "0032"
+revision = "0036"
+down_revision = "0035"
 branch_labels = None
 depends_on = None
 

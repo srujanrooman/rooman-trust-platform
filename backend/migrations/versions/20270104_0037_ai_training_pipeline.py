@@ -1,8 +1,8 @@
 """AI Fine-tuning and Model Training Pipeline tables (B-09).
 
-Revision ID: 0034
-Revises: 0033
-Create Date: 2026-12-31
+Revision ID: 0037
+Revises: 0036
+Create Date: 2027-01-04
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision = "0034"
-down_revision = "0033"
+revision = "0037"
+down_revision = "0036"
 branch_labels = None
 depends_on = None
 
