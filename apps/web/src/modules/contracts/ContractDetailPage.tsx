@@ -268,8 +268,7 @@ export function ContractDetailPage() {
       toUserId: string
       reason: string
     }) =>
-      postJson(`/api/v1/contracts/${id}/actions/delegate`, {
-        stage_no: stageNo,
+      postJson(`/api/v1/contracts/${id}/approvals/${stageNo}/delegate`, {
         to_user_id: toUserId,
         reason,
       }),
@@ -722,7 +721,7 @@ export function ContractDetailPage() {
       )}
 
       {/* Negotiation rounds */}
-      {!isVendorSide && (negotiationRounds.data?.items.length ?? 0) > 0 && can('contract.read') && (
+      {!isVendorSide && can('contract.read') && (
         <div className="mb-6 rounded border bg-white p-4 text-sm">
           <h2 className="mb-2 font-medium flex items-center justify-between gap-2">
             Negotiation Rounds
@@ -756,8 +755,11 @@ export function ContractDetailPage() {
               </Button>
             </form>
           )}
+          {(negotiationRounds.data?.items.length ?? 0) === 0 && (
+            <p className="text-xs text-[var(--color-ink-muted)]">No negotiation rounds yet.</p>
+          )}
           <ul className="space-y-2">
-            {negotiationRounds.data!.items.map((r) => (
+            {(negotiationRounds.data?.items ?? []).map((r) => (
               <li key={r.id} className="rounded border p-2">
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -977,6 +979,9 @@ export function ContractDetailPage() {
           contractId={c.id}
           status={c.status}
           versionNo={c.current_version_no}
+          currentText={
+            c.versions?.find((v) => v.version_no === c.current_version_no)?.body_text ?? ''
+          }
         />
       )}
     </section>

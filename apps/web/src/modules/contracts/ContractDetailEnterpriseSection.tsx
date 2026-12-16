@@ -33,10 +33,12 @@ export function ContractDetailEnterpriseSection({
   contractId,
   status,
   versionNo,
+  currentText = '',
 }: {
   contractId: string
   status: string
   versionNo: number
+  currentText?: string
 }) {
   const { can } = useAuth()
   const qc = useQueryClient()
@@ -204,7 +206,7 @@ export function ContractDetailEnterpriseSection({
 
       {can('contract.edit') &&
         ['draft', 'in_review', 'changes_requested', 'renewing'].includes(status) && (
-          <RichContractEditor contractId={contractId} initialText="" onSaved={refreshAll} />
+          <RichContractEditor contractId={contractId} initialText={currentText} onSaved={refreshAll} />
         )}
 
       <Card title="Document Export, DOCX Import, Lifecycle Letters & AI Helpers">

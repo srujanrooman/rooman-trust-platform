@@ -28,7 +28,7 @@ export function SettingsPage() {
   const [vendorFourEyes, setVendorFourEyes] = useState(true)
   const [contractFourEyes, setContractFourEyes] = useState(true)
   const [threshold, setThreshold] = useState('0')
-  const [aiRoutingPolicy, setAiRoutingPolicy] = useState('local_only')
+  const [aiRoutingPolicy, setAiRoutingPolicy] = useState('private_only')
   const [savedMsg, setSavedMsg] = useState<string | null>(null)
 
   useEffect(() => {
@@ -36,7 +36,9 @@ export function SettingsPage() {
       setVendorFourEyes(tenantQ.data.vendor_four_eyes)
       setContractFourEyes(tenantQ.data.contract_four_eyes)
       setThreshold(String(tenantQ.data.contract_approval_threshold ?? 0))
-      setAiRoutingPolicy(tenantQ.data.ai_routing_policy || 'local_only')
+      setAiRoutingPolicy(
+        tenantQ.data.ai_routing_policy === 'cloud_allowed' ? 'cloud_allowed' : 'private_only',
+      )
     }
   }, [tenantQ.data])
 
@@ -168,9 +170,8 @@ export function SettingsPage() {
               value={aiRoutingPolicy}
               onChange={(e) => setAiRoutingPolicy(e.target.value)}
             >
-              <option value="local_only">Local only (Rooman Ollama)</option>
-              <option value="local_first">Local first with optional cloud fallback</option>
-              <option value="disabled">Disabled</option>
+              <option value="private_only">Private only (Rooman Ollama, no cloud)</option>
+              <option value="cloud_allowed">Cloud allowed (after PII/secret redaction)</option>
             </Select>
 
             <div className="pt-2">
