@@ -57,8 +57,11 @@ def _b64decode(data: str) -> bytes:
 
 
 def _parse_saml_xml(xml_b64: str) -> ET.Element:
-    raw = _b64decode(xml_b64)
-    return ET.fromstring(raw)  # noqa: S314 - SAML responses are XML-DSig signed and signature-verified before processing
+    try:
+        raw = _b64decode(xml_b64)
+        return ET.fromstring(raw)  # noqa: S314 - SAML responses are XML-DSig signed and signature-verified before processing
+    except Exception as exc:
+        raise ValidationFailed(f"Invalid SAML XML: {exc}") from exc
 
 
 def _find_elements(root: ET.Element, tag: str, ns: str = SAML_NS) -> list[ET.Element]:

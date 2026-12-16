@@ -11,6 +11,7 @@ from defusedxml import ElementTree as ET
 from trust.platform.identity.saml_service import (
     _b64decode,
     _parse_saml_response,
+    _parse_saml_xml,
     _sign_relay_state,
     _validate_saml_conditions,
     _verify_relay_state,
@@ -171,3 +172,12 @@ def test_acs_rejects_signed_out_without_relay_state() -> None:
     b64 = base64.b64encode(saml_xml.encode("utf-8")).decode()
     with pytest.raises(ValidationFailed, match="RelayState"):
         process_acs_response(MagicMock(), None, b64, relay_state=None)
+
+
+def test_parse_saml_xml_malformed_returns_validation_failed() -> None:
+    with pytest.raises(ValidationFailed, match="Invalid SAML XML"):
+        _parse_saml_xml("!!!not-base64!!!")
+
+    bad_xml_b64 = base64.b64encode(b"<Response><unclosed>").decode()
+    with pytest.raises(ValidationFailed, match="Invalid SAML XML"):
+        _parse_saml_xml(bad_xml_b64)
