@@ -21,7 +21,6 @@ import argparse
 import sys
 
 from sqlalchemy import create_engine, select
-
 from trust.platform.audit.service import record_platform_event, record_tenant_event
 from trust.platform.authorization.models import MembershipRole, Role
 from trust.platform.identity.models import AppUser

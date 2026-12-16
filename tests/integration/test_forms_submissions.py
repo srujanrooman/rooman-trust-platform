@@ -7,7 +7,6 @@ import uuid
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
-
 from trust.modules.forms import service, submissions
 from trust.modules.forms.models import FormSubmission, FormSubmissionHistory
 from trust.platform.audit.models import AuditEvent

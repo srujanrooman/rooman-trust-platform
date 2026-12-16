@@ -1,7 +1,6 @@
 import uuid
 
 import pytest
-
 from trust.shared.storage import tenant_key
 
 

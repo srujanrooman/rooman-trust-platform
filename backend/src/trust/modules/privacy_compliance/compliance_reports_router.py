@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/v1/privacy/compliance-reports", tags=["complianc
 
 
 def _ctx(request: Request) -> PlatformContext:
-    return request.app.state.ctx
+        return request.app.state.ctx
 
 
 class ReportCreateIn(BaseModel):

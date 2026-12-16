@@ -6,6 +6,7 @@ import uuid
 
 import pytest
 from sqlalchemy import text
+
 from tests.integration.conftest import PASSWORD
 
 pytestmark = pytest.mark.integration

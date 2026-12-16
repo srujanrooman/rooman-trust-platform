@@ -38,7 +38,7 @@ router = APIRouter(prefix="/api/v1/auth/saml", tags=["saml"])
 
 
 def _ctx(request: Request) -> PlatformContext:
-    return request.app.state.ctx
+        return request.app.state.ctx
 
 
 # --- Metadata ---

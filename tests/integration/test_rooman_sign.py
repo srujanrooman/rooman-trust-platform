@@ -9,9 +9,6 @@ import uuid
 import pytest
 from pypdf import PdfReader
 from sqlalchemy import select
-from tests.integration.conftest import Api
-from tests.integration.test_contracts import _onboard_active_vendor
-
 from trust.modules.contracts.events import SIGN_CONSUMER_NAME, handle_sign_event
 from trust.modules.contracts.models import Contract, SignatureRequest
 from trust.platform.audit.models import AuditEvent
@@ -20,6 +17,9 @@ from trust.platform.sign.service import verify_signer_otp
 from trust.shared.db import tenant_session
 from trust.shared.errors import ValidationFailed
 from trust.shared.outbox import EventEnvelope, consume_idempotent
+
+from tests.integration.conftest import Api
+from tests.integration.test_contracts import _onboard_active_vendor
 
 pytestmark = pytest.mark.integration
 

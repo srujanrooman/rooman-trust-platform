@@ -16,7 +16,7 @@ import copy
 import hashlib
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from xml.etree import ElementTree as ET
 
 from cryptography.hazmat.primitives import hashes
@@ -24,16 +24,12 @@ from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.x509 import load_pem_x509_certificate
 from sqlalchemy import select as sa_select
 
+from trust.platform.audit.service import record_tenant_event
 from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.context import PlatformContext
 from trust.platform.identity.models import AppUser
 from trust.platform.identity.saml_models import SamlAuthnRequest, SamlIdpConfig
-from trust.platform.identity.service import (
-    IssuedSession,
-    _issue,
-    create_session,
-    record_tenant_event,
-)
+from trust.platform.identity.service import IssuedSession, _issue, create_session
 from trust.platform.tenancy.models import Membership, Tenant
 from trust.shared.db import tenant_session, user_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
@@ -130,9 +126,9 @@ def _verify_xml_signature(root: ET.Element, cert_pem: str) -> None:
     is_ec = isinstance(public_key, ec.EllipticCurvePublicKey)
 
     try:
-        if is_rsa and "rsa-sha256" in sig_alg.lower():
+        if is_rsa and sig_alg is not None and "rsa-sha256" in sig_alg.lower():
             public_key.verify(signature_bytes, signed_info_canonical, padding.PKCS1v15(), hashes.SHA256())
-        elif is_ec and ("ecdsa-sha256" in sig_alg.lower()):
+        elif is_ec and sig_alg is not None and "ecdsa-sha256" in sig_alg.lower():
             public_key.verify(signature_bytes, signed_info_canonical, ec.ECDSA(hashes.SHA256()))
         else:
             raise ValidationFailed(f"unsupported signature algorithm: {sig_alg}")
@@ -529,7 +525,7 @@ def process_acs_response(
     tenant_id = p.tenant_id if p else None
     actor_id = p.user_id if p else None
 
-    with tenant_session(tenant_id, ctx.engine, actor_id) as s:
+    with tenant_session(cast(uuid.UUID, tenant_id), ctx.engine, actor_id) as s:
         cfg = s.execute(
             sa_select(SamlIdpConfig).where(
                 SamlIdpConfig.tenant_id == tenant_id,

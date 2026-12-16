@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/v1/ueba", tags=["ueba"])
 
 
 def _ctx(request: Request) -> PlatformContext:
-    return request.app.state.ctx
+        return request.app.state.ctx
 
 
 # --- Schemas ---

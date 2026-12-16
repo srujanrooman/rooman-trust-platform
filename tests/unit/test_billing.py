@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 from trust.modules.billing import service
 from trust.modules.billing.models import (
     BillingInvoice,
@@ -115,7 +113,6 @@ class FakeSession:
             self._usage = [u for u in self._usage if u.id != obj.id]
 
     def _match(self, stmt: Any) -> list[Any]:
-        import re
 
         stmt_str = str(stmt)
         if "billing_plan" in stmt_str:

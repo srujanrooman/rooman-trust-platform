@@ -6,7 +6,6 @@ import logging
 import uuid
 
 import pytest
-
 from trust.modules.vault.crypto import (
     DEK_BYTES,
     ENC_VERSION_V1,

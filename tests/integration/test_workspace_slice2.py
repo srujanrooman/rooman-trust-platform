@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from sqlalchemy import text
-
 from conftest import Api
+from sqlalchemy import text
 
 
 def test_workspace_dashboard_search_isolation_and_permissions(api: Api, databases) -> None:  # type: ignore[no-untyped-def]

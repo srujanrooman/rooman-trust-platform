@@ -30,6 +30,23 @@ REPORT_STATUSES = ("generating", "completed", "failed")
 class ComplianceReport:
     """In-memory representation of a generated compliance report."""
 
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    framework: str
+    framework_version: str
+    report_format: str
+    status: str
+    filters_json: dict[str, Any]
+    date_from: datetime | None
+    date_to: datetime | None
+    row_count: int
+    content_type: str
+    generated_by: uuid.UUID
+    generated_at: datetime
+    download_expires_at: datetime | None
+    created_at: datetime | None
+    content: dict[str, Any]
+
     def __init__(self, **kwargs: Any) -> None:
         for k, v in kwargs.items():
             setattr(self, k, v)
@@ -125,12 +142,10 @@ def _gather_controls(s: Session, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
     return [
         {
             "id": str(r.id),
-            "control_key": r.control_key,
+            "control_key": r.control_code,
             "title": r.title,
             "description": r.description,
             "status": r.status,
-            "implemented": r.implemented,
-            "last_reviewed": r.last_reviewed.isoformat() if r.last_reviewed else None,
         }
         for r in rows
     ]
@@ -142,10 +157,10 @@ def _gather_evidence(s: Session, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         {
             "id": str(r.id),
             "title": r.title,
-            "kind": r.kind,
+            "kind": r.evidence_type,
             "status": r.status,
             "collected_at": r.collected_at.isoformat() if r.collected_at else None,
-            "verified": r.verified,
+            "verified": r.verified_by is not None and r.verified_at is not None,
         }
         for r in rows
     ]
@@ -161,8 +176,8 @@ def _gather_assessments(s: Session, tenant_id: uuid.UUID) -> list[dict[str, Any]
             "subject_id": str(r.subject_id),
             "subject_ref": r.subject_ref,
             "status": r.status,
-            "eligible": r.eligible,
-            "reason": r.reason,
+            "eligible": r.status in ("planned", "dry_run_completed"),
+            "reason": r.summary_json.get("reason") if isinstance(r.summary_json, dict) else None,
             "assessed_at": r.assessed_at.isoformat() if r.assessed_at else None,
         }
         for r in rows

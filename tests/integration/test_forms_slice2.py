@@ -6,10 +6,10 @@ import uuid
 
 import pytest
 from sqlalchemy import text
-from tests.integration.conftest import Api
-
 from trust.modules.forms.models import FormSubmission
 from trust.shared.db import tenant_session
+
+from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 
