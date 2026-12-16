@@ -6,7 +6,6 @@ import uuid
 from typing import Any
 
 import pytest
-
 from trust.modules.privacy_compliance.holds import (
     SqlAlchemyLegalHoldPort,
     _assessment_matches_hold,

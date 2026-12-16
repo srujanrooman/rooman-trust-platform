@@ -9,8 +9,6 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from tests.integration.conftest import Api
-
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.documents.access import MultiModuleDocumentAccessPort
 from trust.modules.documents.service import (
@@ -33,6 +31,8 @@ from trust.shared.ai_ports import ActorSnapshot
 from trust.shared.db import unscoped_session
 from trust.shared.errors import Forbidden, NotFound
 from trust.shared.settings import Settings
+
+from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 

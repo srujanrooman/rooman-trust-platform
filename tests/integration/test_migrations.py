@@ -12,7 +12,6 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
-
 from trust.platform.authorization.catalogue import PERMISSIONS, ROLES
 from trust.shared.settings import get_settings
 

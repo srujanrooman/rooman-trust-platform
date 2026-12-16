@@ -13,10 +13,10 @@ import jwt
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from tests.integration.conftest import ROOMAN_AUDIENCE, ROOMAN_ISSUER
-
 from trust.platform.authorization.catalogue import PERMISSIONS, ROLES
 from trust.shared.db import tenant_session, unscoped_session, user_session
+
+from tests.integration.conftest import ROOMAN_AUDIENCE, ROOMAN_ISSUER
 
 pytestmark = pytest.mark.integration
 
@@ -486,7 +486,6 @@ def test_compliance_officer_requires_platform_admin_provisioning(api, databases)
     from types import SimpleNamespace
 
     from fastapi import HTTPException
-
     from trust.platform.administration.router import (
         PrivilegedRoleAssignIn,
         assign_compliance_officer,

@@ -7,7 +7,6 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 from trust.modules.privacy_compliance.compliance_reports import (
     FRAMEWORKS,
     REPORT_FORMATS,

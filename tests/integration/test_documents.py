@@ -7,8 +7,6 @@ import uuid
 
 import pytest
 from sqlalchemy import text
-from tests.integration.conftest import Api
-
 from trust.modules.documents.access import MultiModuleDocumentAccessPort
 from trust.modules.documents.events import handle_invalidation_event
 from trust.modules.documents.service import (
@@ -23,6 +21,8 @@ from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, Forbidden, NotFound
 from trust.shared.outbox import EventEnvelope
 from trust.shared.storage import tenant_key
+
+from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 

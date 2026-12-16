@@ -18,7 +18,6 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
-
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.contracts import service as contracts_svc
 from trust.modules.contracts import templates as contract_templates_svc

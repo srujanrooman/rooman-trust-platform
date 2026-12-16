@@ -11,7 +11,6 @@ from typing import Any
 
 import fakeredis
 import pytest
-
 from trust.modules.contracts.collab import (
     PRESENCE_PREFIX,
     CollabConn,

@@ -1,5 +1,4 @@
 import pytest
-
 from trust.modules.forms.schema import (
     MAX_EMAIL_LENGTH,
     MAX_FIELD_OPTIONS,

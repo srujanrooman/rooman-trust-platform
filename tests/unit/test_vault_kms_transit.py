@@ -8,7 +8,6 @@ import uuid
 
 import httpx
 import pytest
-
 from trust.modules.vault.crypto import (
     DEK_BYTES,
     KmsVaultKeyProvider,

@@ -10,8 +10,6 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
-from tests.integration.conftest import Api
-
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.forms.ai_adapter import compute_submission_state_hash
 from trust.modules.trust_ai.models import AiJob, AiResult
@@ -21,6 +19,8 @@ from trust.platform.context import build_context
 from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.errors import Conflict
 from trust.shared.settings import Settings
+
+from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 

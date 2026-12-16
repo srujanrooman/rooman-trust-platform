@@ -11,12 +11,12 @@ import pytest
 from pypdf import PdfReader
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
-from tests.integration.conftest import Api
-
 from trust.platform.authorization.policy import Principal
 from trust.platform.integrations.service import verify_signed_webhook
 from trust.platform.security_audit.service import emit_security_event
 from trust.platform.security_audit.siem import retry_siem_deliveries
+
+from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 

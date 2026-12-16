@@ -7,8 +7,6 @@ import uuid
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
-from tests.integration.conftest import Account, Api
-
 from trust.modules.trust_ai.gateway import AIGateway
 from trust.modules.trust_ai.prompts import create_draft_template, publish_template
 from trust.modules.trust_ai.providers import (
@@ -18,6 +16,8 @@ from trust.modules.trust_ai.providers import (
 from trust.platform.context import build_context
 from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.settings import Settings
+
+from tests.integration.conftest import Account, Api
 
 pytestmark = pytest.mark.integration
 

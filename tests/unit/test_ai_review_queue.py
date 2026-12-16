@@ -10,7 +10,6 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 from trust.modules.trust_ai.gateway import (
     SUPPORTED_REVIEW_MODULES,
     AIGateway,

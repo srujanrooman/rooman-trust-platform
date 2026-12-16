@@ -7,7 +7,6 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-
 from trust.modules.billing import service
 from trust.modules.billing.models import (
     BillingInvoice,

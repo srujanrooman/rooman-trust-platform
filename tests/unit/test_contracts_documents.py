@@ -8,7 +8,6 @@ import zipfile
 
 import httpx
 import pytest
-
 from trust.modules.contracts.documents import (
     DOCX_MIME,
     PREDEFINED_TEMPLATES,

@@ -14,7 +14,6 @@ import os
 import sys
 
 from sqlalchemy import create_engine, text
-
 from trust.platform.identity.passwords import hash_password, validate_password_policy
 
 
