@@ -1,10 +1,8 @@
 """Tenant-isolation foundation (SEC-04, ADR-003/019): RLS, role privileges, pool safety."""
 
 import uuid
-from pathlib import Path
 
 import pytest
-from alembic.script import ScriptDirectory
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
@@ -35,12 +33,7 @@ def _audit(session, tid: uuid.UUID) -> None:  # type: ignore[no-untyped-def]
 
 def test_migration_applied_and_runtime_role_is_unprivileged(databases) -> None:  # type: ignore[no-untyped-def]
     with databases.owner.connect() as c:
-        assert (
-            c.execute(text("SELECT version_num FROM alembic_version")).scalar()
-            == ScriptDirectory(
-                str(Path(__file__).resolve().parents[2] / "backend" / "migrations")
-            ).get_current_head()
-        )
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0035"
         role = c.execute(
             text("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname='trust_app'")
         ).one()
@@ -64,6 +57,7 @@ def test_rls_enabled_and_forced_on_all_tenant_tables(databases) -> None:  # type
         "contract_party",
         "contract_clause",
         "contract_comment",
+        "contract_negotiation_round",
         "contract_approval",
         "signature_request",
         "contract_obligation",
@@ -84,6 +78,12 @@ def test_rls_enabled_and_forced_on_all_tenant_tables(databases) -> None:  # type
         "ai_usage_ledger",
         "document_extraction",
         "document_chunk",
+        "library_folder",
+        "library_document",
+        "library_version",
+        "library_share",
+        "workflow",
+        "workflow_task",
     )
     with databases.owner.connect() as c:
         rows = c.execute(

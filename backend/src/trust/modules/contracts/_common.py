@@ -6,11 +6,13 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from trust.modules.contracts.catalogue import VENDOR_VISIBLE_STATUSES
+from trust.modules.contracts.catalogue import MUTABLE_STATUSES, VENDOR_VISIBLE_STATUSES
 from trust.modules.contracts.models import Contract
 from trust.platform.audit.service import record_tenant_event
+from trust.platform.authorization.models import MembershipRole, Role
 from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.context import PlatformContext
 from trust.shared.db import tenant_session
@@ -22,6 +24,28 @@ class InvalidTransition(DomainError):
     status = 409
     code = "INVALID_TRANSITION"
     title = "Invalid state transition"
+
+
+def caller_roles(s: Session, membership_id: uuid.UUID) -> set[str]:
+    """Role keys directly assigned to a membership (the policy used by approval stages)."""
+    return set(
+        s.execute(
+            select(Role.key)
+            .join(MembershipRole, MembershipRole.role_id == Role.id)
+            .where(MembershipRole.membership_id == membership_id)
+        )
+        .scalars()
+        .all()
+    )
+
+
+def require_mutable(c: Contract, what: str) -> None:
+    """Refuse to change the working draft of a contract that is frozen by its lifecycle state."""
+    if c.status not in MUTABLE_STATUSES:
+        raise InvalidTransition(
+            f"{what} cannot be changed while the contract is {c.status}",
+            code="CONTRACT_NOT_EDITABLE",
+        )
 
 
 def now_utc() -> datetime:

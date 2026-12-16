@@ -41,3 +41,19 @@ backups/
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+
+# Local tool-output dumps (pytest/ruff/mypy redirects) and debug logs. Root-anchored on purpose:
+# a blanket *.txt would hide real files such as requirements or docs.
+*.log
+/api_test.txt
+/full_test*.txt
+/integration_output.txt
+/mypy_check.txt
+/pytest_output.txt
+/regression.txt
+/ruff_*.txt
+/test_*.txt
+/testlog.txt
+/typecheck_output.txt
+/vendor_test.txt
+/workflow_test.txt

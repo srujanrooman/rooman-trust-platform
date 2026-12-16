@@ -90,9 +90,21 @@ async function toError(response: Response): Promise<ApiError> {
 
 let refreshing: Promise<boolean> | null = null
 
+/**
+ * Serialises refresh rotations across browser tabs (Web Locks). The server treats any replay of
+ * an already-rotated refresh credential as theft and revokes the session, so two tabs that rotate
+ * at the same moment with the same cookie would log each other out. Under the lock, the second
+ * tab starts only after the first tab's response has updated the shared cookie jar and therefore
+ * presents the new credential. Browsers without Web Locks fall back to per-tab single-flight.
+ */
+async function withCrossTabLock<T>(task: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator === 'undefined' ? undefined : navigator.locks
+  return locks ? await locks.request('rooman-trust-refresh', task) : await task()
+}
+
 /** Single-flight refresh so concurrent 401s trigger exactly one rotation. */
 export function refreshSession(): Promise<boolean> {
-  refreshing ??= (async () => {
+  refreshing ??= withCrossTabLock(async () => {
     try {
       const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
         method: 'POST',
@@ -108,10 +120,10 @@ export function refreshSession(): Promise<boolean> {
     } catch {
       accessToken = null
       return false
-    } finally {
-      refreshing = null
     }
-  })()
+  }).finally(() => {
+    refreshing = null
+  })
   return refreshing
 }
 

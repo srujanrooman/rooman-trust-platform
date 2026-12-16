@@ -10,7 +10,7 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
 from trust.platform.authorization.models import MembershipRole, Role, RolePermission
-from trust.platform.authorization.policy import Principal
+from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.identity import devices, mfa, service
 from trust.platform.identity.auth import correlation_id_of, get_ctx, get_principal
 from trust.platform.identity.models import AppUser
@@ -18,6 +18,7 @@ from trust.platform.tenancy import service as tenancy
 from trust.platform.tenancy.models import Tenant
 from trust.shared.db import tenant_session
 from trust.shared.errors import Forbidden, SessionInvalid
+from trust.shared.settings import get_settings as _get_settings
 
 router = APIRouter(tags=["identity"])
 COOKIE = "trust_refresh"
@@ -120,7 +121,10 @@ def session_response(
 
 
 @router.post("/api/v1/auth/register", status_code=202)
-def register(body: RegisterIn, request: Request) -> dict[str, str]:
+def register(
+    body: RegisterIn,
+    request: Request,
+) -> dict[str, str]:
     tenancy.register_organization(
         get_ctx(request),
         body.email,
@@ -134,7 +138,11 @@ def register(body: RegisterIn, request: Request) -> dict[str, str]:
 
 
 @router.post("/api/v1/auth/login")
-def login(body: LoginIn, request: Request, response: Response) -> dict[str, Any]:
+def login(
+    body: LoginIn,
+    request: Request,
+    response: Response,
+) -> dict[str, Any]:
     issued = service.login(
         get_ctx(request),
         body.email,
@@ -148,7 +156,11 @@ def login(body: LoginIn, request: Request, response: Response) -> dict[str, Any]
 
 
 @router.post("/api/v1/auth/oidc/exchange")
-def oidc_exchange(body: FederatedIn, request: Request, response: Response) -> dict[str, Any]:
+def oidc_exchange(
+    body: FederatedIn,
+    request: Request,
+    response: Response,
+) -> dict[str, Any]:
     issued = service.federated_login(
         get_ctx(request), body.id_token, body.tenant_id, correlation_id_of(request)
     )
@@ -156,7 +168,10 @@ def oidc_exchange(body: FederatedIn, request: Request, response: Response) -> di
 
 
 @router.post("/api/v1/auth/refresh")
-def refresh(request: Request, response: Response) -> dict[str, Any]:
+def refresh(
+    request: Request,
+    response: Response,
+) -> dict[str, Any]:
     _check_origin(request)
     cookie = request.cookies.get(COOKIE)
     if not cookie:
@@ -192,7 +207,10 @@ def switch_tenant(
 
 
 @router.post("/api/v1/auth/password-reset/request", status_code=202)
-def password_reset_request(body: ResetRequestIn, request: Request) -> dict[str, str]:
+def password_reset_request(
+    body: ResetRequestIn,
+    request: Request,
+) -> dict[str, str]:
     service.request_password_reset(get_ctx(request), body.email, correlation_id_of(request))
     return {"status": "accepted"}
 
@@ -283,6 +301,33 @@ def me(request: Request, principal: Principal = Depends(get_principal)) -> dict[
             "permissions": sorted(principal.permissions),
             "is_platform_admin": principal.is_platform_admin,
         }
+
+
+@router.get("/api/v1/settings")
+def get_settings(
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    authorize(p, "tenant.admin")
+    if p.user_kind == "external":
+        raise Forbidden("not available to vendor accounts")
+    ctx = get_ctx(request)
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id):
+        settings = _get_settings()
+        body: dict[str, Any] = {"tenant_id": str(p.tenant_id), "env": settings.env}
+        # Infrastructure configuration (CORS origins, allowed hosts, upload limits, docs
+        # exposure) is platform-operator data: tenant admins must not see it.
+        if p.is_platform_admin:
+            body.update(
+                {
+                    "cors_origin_list": settings.cors_origin_list,
+                    "docs_enabled": settings.docs_enabled,
+                    "docs_allowed_origins": getattr(settings, "docs_allowed_origins", []),
+                    "max_upload_bytes": settings.max_upload_bytes,
+                    "allowed_host_list": settings.allowed_host_list,
+                }
+            )
+        return body
 
 
 @router.get("/.well-known/jwks.json", tags=["identity"])

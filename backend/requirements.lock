@@ -22,6 +22,7 @@ defusedxml==0.7.1
 dnspython==2.9.2
 docker==7.2.0
 email-validator==2.4.0
+fakeredis==2.41.0
 fastapi==0.165.0
 filelock==4.3.2
 grimp==3.20
@@ -42,6 +43,7 @@ mdurl==0.1.2
 msgpack==1.2.4
 mypy==2.4.1
 mypy_extensions==1.2.0
+nh3==0.3.8
 opentelemetry-api==1.45.3
 packageurl-python==0.17.6
 packaging==26.4
@@ -71,6 +73,7 @@ python-dotenv==1.2.4
 python-multipart==0.0.34
 pywin32==312
 PyYAML==6.0.4
+redis==8.2.1
 requests==2.34.2
 rich==15.0.0
 ruff==0.17.6

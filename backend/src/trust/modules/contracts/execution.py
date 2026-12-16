@@ -73,12 +73,13 @@ def send_for_signature(
 
         resolved_signers: list[dict[str, Any]] = []
         if signers:
-            for item in signers:
+            for idx, item in enumerate(signers, start=1):
                 resolved_signers.append(
                     {
                         "name": item["name"].strip(),
                         "email": item["email"].strip().lower(),
                         "role": item.get("role", "signer"),
+                        "order": idx,
                         "status": "pending",
                         "signed_at": None,
                     }
@@ -87,13 +88,14 @@ def send_for_signature(
             parties = s.execute(
                 select(ContractParty).where(ContractParty.contract_id == c.id)
             ).scalars()
-            for pt in parties:
+            for idx, pt in enumerate(parties, start=1):
                 if pt.email:
                     resolved_signers.append(
                         {
                             "name": pt.name,
                             "email": pt.email.lower(),
                             "role": pt.role_label or pt.party_kind,
+                            "order": idx,
                             "status": "pending",
                             "signed_at": None,
                         }
@@ -165,23 +167,23 @@ def send_for_signature(
         from trust.platform.identity.mailer import Email
 
         _log = logging.getLogger("trust.contracts")
-        if env_provider != "rooman_sign":
-            for sg in resolved_signers:
-                if sg.get("email"):
-                    try:
-                        ctx.mailer.send(
-                            Email(
-                                to=sg["email"],
-                                subject=f"Signature requested: {c.title}",
-                                body=(
-                                    f"Hello {sg['name']},\n\n"
-                                    f"You have been requested to sign '{c.title}' (v{ver.version_no}).\n"
-                                    f"Envelope ID: {env_id}\n"
-                                ),
-                            )
+        for sg in resolved_signers:
+            if sg.get("email"):
+                try:
+                    ctx.mailer.send(
+                        Email(
+                            to=sg["email"],
+                            subject=f"Signature requested: {c.title}",
+                            body=(
+                                f"Hello {sg['name']},\n\n"
+                                f"You have been requested to sign '{c.title}' (v{ver.version_no}).\n"
+                                f"Envelope ID: {env_id}\n"
+                                f"{'Please sign in the order provided.' if signing_order == 'sequential' else ''}"
+                            ),
                         )
-                    except Exception:  # noqa: BLE001 - mailer failure should not abort signature creation
-                        _log.warning("signature notification email failed", exc_info=True)
+                    )
+                except Exception:  # noqa: BLE001 - mailer failure should not abort signature creation
+                    _log.warning("signature notification email failed", exc_info=True)
         return {
             "id": str(req.id),
             "contract_id": str(c.id),

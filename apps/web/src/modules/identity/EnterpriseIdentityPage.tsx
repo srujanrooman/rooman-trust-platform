@@ -194,7 +194,7 @@ export function EnterpriseIdentityPage() {
               Back to Vault
             </Link>
             <Link
-              to="/members"
+              to="/team"
               className="rounded-[var(--radius-pill)] border border-[var(--color-border-strong)] px-4 py-2 text-sm font-medium hover:bg-[var(--color-surface-subtle)]"
             >
               Members &amp; Roles

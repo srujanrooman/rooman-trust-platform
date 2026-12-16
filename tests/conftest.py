@@ -22,6 +22,18 @@ ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT / "backend"
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Every test under tests/integration is an integration test.
+
+    CI selects with `-m integration`; relying on each file to declare the marker let 13 tests
+    (cross-tenant isolation, vault MFA replay, SSRF) be silently deselected.
+    """
+    integration_dir = Path(__file__).resolve().parent / "integration"
+    for item in items:
+        if integration_dir in Path(str(item.path)).resolve().parents:
+            item.add_marker(pytest.mark.integration)
+
+
 @pytest.fixture(autouse=True)
 def _clean_settings_cache() -> Iterator[None]:
     from trust.shared.settings import get_settings
@@ -83,6 +95,9 @@ def databases() -> Iterator[Databases]:
         container = PostgresContainer("postgres:17-alpine", driver="psycopg")
         container.start()
     except Exception as exc:
+        if os.environ.get("CI"):
+            # In CI a missing database is an infrastructure failure, never a silent skip.
+            pytest.fail(f"no Docker/PostgreSQL available for integration tests in CI: {exc}")
         pytest.skip(f"no Docker/PostgreSQL available for integration tests: {exc}")
 
     try:

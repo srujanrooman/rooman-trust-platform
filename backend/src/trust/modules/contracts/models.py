@@ -376,3 +376,23 @@ class ContractNotificationPreference(Base):
     obligation_days_before: Mapped[int] = mapped_column(Integer, server_default="7")
     approval_reminders: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     updated_at: Mapped[datetime] = _ts()
+
+
+class ContractNegotiationRound(Base):
+    """A negotiation round groups redlines and comments exchanged with a counterparty."""
+
+    __tablename__ = "contract_negotiation_round"
+
+    id: Mapped[uuid.UUID] = _id()
+    tenant_id: Mapped[uuid.UUID] = _tenant()
+    contract_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    round_no: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(20), server_default="open")
+    initiated_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    initiated_by_label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    summary: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    closed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts()

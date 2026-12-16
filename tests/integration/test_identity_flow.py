@@ -185,3 +185,64 @@ def test_audit_trail_records_security_events(api) -> None:  # type: ignore[no-un
     } <= actions
     # No secret material ever lands in audit metadata.
     assert "token" not in str(events).lower().replace("auth.login", "")
+
+
+def test_settings_endpoint_hides_infrastructure_config_and_enforces_roles(api) -> None:  # type: ignore[no-untyped-def]
+    admin = api.signup("Settings Org")
+    employee = api.invite_and_accept(admin, ["employee"])
+
+    # Unauthenticated and ordinary members are rejected.
+    assert api.client.get("/api/v1/settings").status_code == 401
+    assert api.client.get("/api/v1/settings", headers=employee.auth).status_code == 403
+
+    # A tenant admin sees only tenant-scoped data, never infrastructure configuration.
+    r = api.client.get("/api/v1/settings", headers=admin.auth)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["tenant_id"] == admin.tenant_id
+    for leaked in (
+        "cors_origin_list",
+        "allowed_host_list",
+        "max_upload_bytes",
+        "docs_enabled",
+        "docs_allowed_origins",
+    ):
+        assert leaked not in body
+
+
+def test_simultaneous_refresh_with_same_cookie_is_replay_and_revokes_session(api) -> None:  # type: ignore[no-untyped-def]
+    """Two tabs rotating with the same cookie at once: strict policy, no grace window.
+
+    The session row is locked, so exactly one rotation wins and the loser is a replay of an
+    already-rotated credential. That is treated as theft and revokes the whole session, which is
+    why the web client serialises refreshes across tabs (see apps/web/src/services/api.ts).
+    """
+    import threading
+
+    email, pw = api.register()
+    tab_a = api.new_client()
+    assert api.login(email, pw, tab_a).status_code == 200
+    cookie = tab_a.cookies.get("trust_refresh")
+    assert cookie
+
+    tab_b = api.new_client()
+    tab_b.cookies.set("trust_refresh", cookie, path="/api/v1/auth")
+    clients = [tab_a, tab_b]
+    barrier = threading.Barrier(2)
+    results: list[tuple[int, object]] = []
+
+    def go(c) -> None:  # type: ignore[no-untyped-def]
+        barrier.wait()
+        results.append((c.post("/api/v1/auth/refresh").status_code, c))
+
+    threads = [threading.Thread(target=go, args=(c,)) for c in clients]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    codes = sorted(code for code, _ in results)
+    assert codes == [200, 401], codes
+    # The loser's replay revoked the session, so even the winner's fresh credential is dead.
+    winner = next(c for code, c in results if code == 200)
+    assert winner.post("/api/v1/auth/refresh").status_code == 401  # type: ignore[attr-defined]

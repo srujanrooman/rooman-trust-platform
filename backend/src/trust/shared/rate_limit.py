@@ -14,16 +14,15 @@ from __future__ import annotations
 import contextlib
 import importlib
 import time
+import uuid
 from dataclasses import dataclass
-from types import ModuleType
 from typing import Any
 
 from trust.shared.errors import RateLimited
 
-_redis: ModuleType | None
 try:
-    _redis = importlib.import_module("redis")
-except ImportError:  # pragma: no cover - redis is optional in dev/test
+    _redis: Any = importlib.import_module("redis")
+except Exception:  # pragma: no cover - redis is optional in dev/test
     _redis = None
 
 
@@ -93,7 +92,8 @@ class RedisRateLimiter:
         """
         now = time.time()
         pipeline = self._client.pipeline()
-        pipeline.zadd(self._key(tenant_id, key_id), {str(now): now})
+        member = f"{now}:{uuid.uuid4().hex}"
+        pipeline.zadd(self._key(tenant_id, key_id), {member: now})
         pipeline.zremrangebyscore(self._key(tenant_id, key_id), 0, now - self._window)
         pipeline.zcard(self._key(tenant_id, key_id))
         pipeline.expire(self._key(tenant_id, key_id), self._window)

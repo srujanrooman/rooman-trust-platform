@@ -2,6 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { API_BASE_URL, ApiError, getAccessToken } from '../../services/api'
 import { Alert, Badge, Button, Card } from '../../shared/theme'
 
+/** Escape plain contract text for the editor: no markup is ever interpreted, newlines stay visible. */
+function plainTextToHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/\r?\n/g, '<br>')
+}
+
 export function RichContractEditor({
   contractId,
   initialText,
@@ -17,10 +26,12 @@ export function RichContractEditor({
   const [activeCount, setActiveCount] = useState(1)
   const wsRef = useRef<WebSocket | null>(null)
   const expectedShaRef = useRef<string | null>(null)
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [readOnly, setReadOnly] = useState(false)
 
   useEffect(() => {
     if (editorRef.current && !editorRef.current.innerHTML && initialText) {
-      editorRef.current.innerText = initialText
+      editorRef.current.innerHTML = plainTextToHtml(initialText)
     }
   }, [initialText])
 
@@ -36,12 +47,17 @@ export function RichContractEditor({
         try {
           const msg = JSON.parse(String(ev.data)) as {
             type?: string
+            code?: string
             active_users?: string[]
             rich_html?: string
             body_text?: string
           }
           if (msg.type === 'presence' && Array.isArray(msg.active_users)) {
             setActiveCount(Math.max(1, msg.active_users.length))
+          } else if (msg.type === 'error') {
+            if (msg.code === 'contract_not_editable') {
+              setStatusMsg('Live sync paused: this contract is no longer editable.')
+            }
           } else if (msg.type === 'draft_sync' && editorRef.current && msg.rich_html) {
             if (document.activeElement !== editorRef.current) {
               editorRef.current.innerHTML = msg.rich_html
@@ -52,7 +68,18 @@ export function RichContractEditor({
           // ignore malformed WS frames
         }
       }
+      ws.onclose = (ev) => {
+        // 4403: the server refused live editing (no edit permission / session revoked).
+        if (ev.code === 4403) {
+          setReadOnly(true)
+          setStatusMsg('Live co-authoring is unavailable: you do not have edit access.')
+        } else if (ev.code === 4401) {
+          setErr('Your session has ended. Sign in again to continue live editing.')
+        }
+      }
       return () => {
+        ws.onclose = null
+        if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
         ws.close()
         wsRef.current = null
       }
@@ -66,9 +93,9 @@ export function RichContractEditor({
     document.execCommand(cmd, false, value)
   }
 
-  function broadcastSync() {
+  function sendSync() {
     const el = editorRef.current
-    if (!el || wsRef.current?.readyState !== WebSocket.OPEN) return
+    if (!el || readOnly || wsRef.current?.readyState !== WebSocket.OPEN) return
     wsRef.current.send(
       JSON.stringify({
         type: 'draft_sync',
@@ -76,6 +103,12 @@ export function RichContractEditor({
         rich_html: el.innerHTML,
       }),
     )
+  }
+
+  // Debounced: typing must not send one frame (and one server authorization) per keystroke.
+  function broadcastSync() {
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current)
+    syncTimerRef.current = setTimeout(sendSync, 300)
   }
 
   async function autosave() {

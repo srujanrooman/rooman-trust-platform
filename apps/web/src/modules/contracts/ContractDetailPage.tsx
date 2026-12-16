@@ -3,11 +3,12 @@ import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { apiFetch, ApiError, API_BASE_URL, getAccessToken, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
-import { Badge } from '../../shared/theme'
+import { Badge, Button, Input, Select } from '../../shared/theme'
 import { ContractDetailEnterpriseSection } from './ContractDetailEnterpriseSection'
 import type {
   ContractComment,
   ContractDetail,
+  ContractNegotiationRound,
   ContractObligation,
   ContractSuggestion,
   VersionCompare,
@@ -60,6 +61,57 @@ export function ContractDetailPage() {
     enabled: Boolean(id) && can('ai.job.read') && !isVendorSide,
   })
 
+  const negotiationRounds = useQuery({
+    queryKey: ['contract-negotiation-rounds', id],
+    queryFn: () =>
+      apiFetch<{ items: ContractNegotiationRound[] }>(`/api/v1/contracts/${id}/negotiation-rounds`),
+    enabled: Boolean(id) && can('contract.read') && !isVendorSide,
+  })
+
+  const collaborators = useQuery({
+    queryKey: ['contract-collaborators', id],
+    queryFn: () =>
+      apiFetch<{ items: { id: string; user_id: string; role: string; created_at: string }[] }>(
+        `/api/v1/contracts/${id}/collaborators`,
+      ),
+    enabled: Boolean(id) && can('contract.read') && !isVendorSide,
+  })
+
+  const assignCollaborator = useMutation({
+    mutationFn: ({ userId, role }: { userId: string; role: string }) =>
+      postJson(`/api/v1/contracts/${id}/collaborators`, { user_id: userId, role }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['contract-collaborators', id] })
+      setNewCollabUserId('')
+      setNewCollabRole('reviewer')
+    },
+    onError: (e) => setErr(errText(e)),
+  })
+
+  const [newCollabUserId, setNewCollabUserId] = useState('')
+  const [newCollabRole, setNewCollabRole] = useState('reviewer')
+
+  const createNegotiationRound = useMutation({
+    mutationFn: (title: string) =>
+      postJson(`/api/v1/contracts/${id}/negotiation-rounds`, { title }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['contract-negotiation-rounds', id] })
+      setNewRoundTitle('')
+    },
+    onError: (e) => setErr(errText(e)),
+  })
+
+  const closeNegotiationRound = useMutation({
+    mutationFn: ({ roundNo, summary }: { roundNo: number; summary: string }) =>
+      postJson(`/api/v1/contracts/${id}/negotiation-rounds/${roundNo}/close`, { summary }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['contract-negotiation-rounds', id] })
+    },
+    onError: (e) => setErr(errText(e)),
+  })
+
+  const [newRoundTitle, setNewRoundTitle] = useState('')
+  const [showNewRoundForm, setShowNewRoundForm] = useState(false)
   const [reason, setReason] = useState('')
   const [newBody, setNewBody] = useState('')
   const [newSummary, setNewSummary] = useState('')
@@ -73,6 +125,7 @@ export function ContractDetailPage() {
   const [obRecurrence, setObRecurrence] = useState('once')
   const [evidenceByOb, setEvidenceByOb] = useState<Record<string, string>>({})
   const [err, setErr] = useState<string | null>(null)
+  const [showCollabForm, setShowCollabForm] = useState(false)
 
   const compare = useQuery({
     queryKey: ['contract-compare', id, compareRange?.from, compareRange?.to],
@@ -205,6 +258,28 @@ export function ContractDetailPage() {
     onError: (e) => setErr(errText(e)),
   })
 
+  const delegateApproval = useMutation({
+    mutationFn: ({
+      stageNo,
+      toUserId,
+      reason,
+    }: {
+      stageNo: number
+      toUserId: string
+      reason: string
+    }) =>
+      postJson(`/api/v1/contracts/${id}/approvals/${stageNo}/delegate`, {
+        to_user_id: toUserId,
+        reason,
+      }),
+    onSuccess: refresh,
+    onError: (e) => setErr(errText(e)),
+  })
+
+  const [delegateStageNo, setDelegateStageNo] = useState(1)
+  const [delegateToUserId, setDelegateToUserId] = useState('')
+  const [delegateReason, setDelegateReason] = useState('')
+
   if (detail.isPending) return <p>Loading…</p>
   if (detail.error) return <p role="alert">{errText(detail.error)}</p>
   const c = detail.data
@@ -321,6 +396,44 @@ export function ContractDetailPage() {
               >
                 Complete renewal
               </button>
+            )}
+            {c.status === 'pending_approval' && !isVendorSide && can('contract.approve') && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input
+                  aria-label="Delegate approval stage number"
+                  placeholder="Stage number"
+                  className="rounded border px-2 py-1"
+                  value={delegateStageNo}
+                  onChange={(e) => setDelegateStageNo(Number(e.target.value))}
+                />
+                <input
+                  aria-label="Delegate to user ID"
+                  placeholder="User ID"
+                  className="rounded border px-2 py-1 ml-2"
+                  value={delegateToUserId}
+                  onChange={(e) => setDelegateToUserId(e.target.value)}
+                />
+                <input
+                  aria-label="Delegate reason"
+                  placeholder="Reason"
+                  className="rounded border px-2 py-1 ml-2"
+                  value={delegateReason}
+                  onChange={(e) => setDelegateReason(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="rounded bg-brand px-3 py-1 text-white"
+                  onClick={() =>
+                    delegateApproval.mutate({
+                      stageNo: delegateStageNo,
+                      toUserId: delegateToUserId,
+                      reason: delegateReason,
+                    })
+                  }
+                >
+                  Delegate
+                </button>
+              </div>
             )}
             {['executed', 'renewing'].includes(c.status) && can('contract.terminate') && (
               <button
@@ -607,6 +720,90 @@ export function ContractDetailPage() {
         </div>
       )}
 
+      {/* Negotiation rounds */}
+      {!isVendorSide && can('contract.read') && (
+        <div className="mb-6 rounded border bg-white p-4 text-sm">
+          <h2 className="mb-2 font-medium flex items-center justify-between gap-2">
+            Negotiation Rounds
+            {editable && can('contract.edit') && (
+              <button
+                type="button"
+                className="text-xs underline"
+                onClick={() => setShowNewRoundForm((prev) => !prev)}
+              >
+                {showNewRoundForm ? 'Cancel' : 'New Round'}
+              </button>
+            )}
+          </h2>
+          {editable && can('contract.edit') && showNewRoundForm && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!newRoundTitle.trim()) return
+                createNegotiationRound.mutate(newRoundTitle)
+              }}
+              className="mb-4 space-y-2"
+            >
+              <Input
+                label="Round title"
+                required
+                value={newRoundTitle}
+                onChange={(e) => setNewRoundTitle(e.target.value)}
+              />
+              <Button type="submit" size="sm">
+                Create Round
+              </Button>
+            </form>
+          )}
+          {(negotiationRounds.data?.items.length ?? 0) === 0 && (
+            <p className="text-xs text-[var(--color-ink-muted)]">No negotiation rounds yet.</p>
+          )}
+          <ul className="space-y-2">
+            {(negotiationRounds.data?.items ?? []).map((r) => (
+              <li key={r.id} className="rounded border p-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-medium">
+                      Round {r.round_no}: {r.title}
+                      {r.initiated_by_label && (
+                        <span className="text-xs text-[var(--color-ink-muted)] ml-2">
+                          by {r.initiated_by_label}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-[var(--color-ink-muted)]">
+                      {r.status} · {r.created_at}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {r.status === 'open' && editable && can('contract.edit') && (
+                      <button
+                        type="button"
+                        className="text-xs underline"
+                        onClick={() => {
+                          const summary = prompt('Closing summary (optional):')
+                          closeNegotiationRound.mutate({
+                            roundNo: r.round_no,
+                            summary: summary || '',
+                          })
+                        }}
+                      >
+                        Close
+                      </button>
+                    )}
+                    {r.summary && (
+                      <span className="text-xs text-[var(--color-ink-muted)]">
+                        Summary: {r.summary}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Comments */}
       {!isVendorSide && (
         <div className="mb-6 rounded border bg-white p-4 text-sm">
@@ -630,6 +827,65 @@ export function ContractDetailPage() {
               Add comment
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Collaborators */}
+      {!isVendorSide && can('contract.edit') && (
+        <div className="mb-6 rounded border bg-white p-4 text-sm">
+          <h2 className="mb-2 font-medium flex items-center justify-between gap-2">
+            Collaborators
+            <button
+              type="button"
+              className="text-xs underline"
+              onClick={() => setShowCollabForm((f) => !f)}
+            >
+              {showCollabForm ? 'Cancel' : 'Add Collaborator'}
+            </button>
+          </h2>
+          {(collaborators.data?.items ?? []).length > 0 && (
+            <ul className="mb-3 space-y-1 text-sm">
+              {collaborators.data!.items.map((col) => (
+                <li key={col.user_id} className="flex items-center justify-between p-1">
+                  <span>{col.user_id}</span>
+                  <span className="text-xs">{col.role}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {showCollabForm && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!newCollabUserId.trim()) return
+                assignCollaborator.mutate({ userId: newCollabUserId, role: newCollabRole })
+              }}
+              className="grid gap-2 sm:grid-cols-4"
+            >
+              <Input
+                label="User ID"
+                required
+                value={newCollabUserId}
+                onChange={(e) => setNewCollabUserId(e.target.value)}
+              />
+              <Select
+                label="Role"
+                value={newCollabRole}
+                onChange={(e) => setNewCollabRole(e.target.value)}
+              >
+                <option value="owner">owner</option>
+                <option value="editor">editor</option>
+                <option value="reviewer">reviewer</option>
+                <option value="fill_fields">fill_fields</option>
+                <option value="viewer">viewer</option>
+              </Select>
+              <div className="sm:col-span-4">
+                <Button type="submit" size="sm">
+                  Add
+                </Button>
+              </div>
+            </form>
+          )}
         </div>
       )}
 
@@ -723,6 +979,9 @@ export function ContractDetailPage() {
           contractId={c.id}
           status={c.status}
           versionNo={c.current_version_no}
+          currentText={
+            c.versions?.find((v) => v.version_no === c.current_version_no)?.body_text ?? ''
+          }
         />
       )}
     </section>

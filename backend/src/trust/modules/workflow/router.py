@@ -1,4 +1,4 @@
-"""Workflow task HTTP API."""
+"""Workflow HTTP API (/api/v1/workflow/tasks* and /api/v1/workflows*)."""
 
 from __future__ import annotations
 
@@ -11,14 +11,12 @@ from pydantic import BaseModel, Field
 
 from trust.modules.workflow import service
 from trust.platform.authorization.policy import Principal
-from trust.platform.context import PlatformContext
 from trust.platform.identity.auth import get_ctx, get_principal
 
-router = APIRouter(prefix="/api/v1/workflow", tags=["workflow"])
+router = APIRouter(prefix="/api/v1", tags=["workflow"])
 
 
-def _ctx(request: Request) -> PlatformContext:
-    return get_ctx(request)
+# ------------------------------------------------------------------ Standalone task endpoints
 
 
 class TaskCreateIn(BaseModel):
@@ -49,14 +47,14 @@ class TaskOut(BaseModel):
     is_overdue: bool
 
 
-@router.post("/tasks", status_code=201)
-def create_workflow_task(
+@router.post("/workflow/tasks", status_code=201)
+def create_standalone_task(
     body: TaskCreateIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> TaskOut:
     result = service.create_task(
-        _ctx(request),
+        get_ctx(request),
         p,
         title=body.title,
         description=body.description,
@@ -66,8 +64,8 @@ def create_workflow_task(
     return TaskOut(**result)
 
 
-@router.get("/tasks")
-def list_workflow_tasks(
+@router.get("/workflow/tasks")
+def list_standalone_tasks(
     request: Request,
     p: Principal = Depends(get_principal),
     status: str | None = Query(default=None, pattern="^(pending|in_progress|completed|rejected)$"),
@@ -75,7 +73,7 @@ def list_workflow_tasks(
     include_overdue: bool = Query(default=False),
 ) -> dict[str, Any]:
     items = service.list_tasks(
-        _ctx(request),
+        get_ctx(request),
         p,
         status=status,
         assignee_id=assignee_id,
@@ -84,51 +82,157 @@ def list_workflow_tasks(
     return {"items": [TaskOut(**i) for i in items]}
 
 
-@router.get("/tasks/{task_id:uuid}")
-def get_workflow_task(
+@router.get("/workflow/tasks/overdue")
+def list_overdue_tasks(
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    items = service.get_overdue_tasks(get_ctx(request), p)
+    return {"items": [TaskOut(**i) for i in items]}
+
+
+@router.get("/workflow/tasks/{task_id}")
+def get_standalone_task(
     task_id: uuid.UUID,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> TaskOut:
-    result = service.get_task(_ctx(request), p, task_id)
+    result = service.get_task(get_ctx(request), p, task_id)
     return TaskOut(**result)
 
 
-@router.patch("/tasks/{task_id}/assign")
-def assign_workflow_task(
+@router.patch("/workflow/tasks/{task_id}/assign")
+def assign_standalone_task(
     task_id: uuid.UUID,
     body: TaskAssignIn,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> TaskOut:
-    result = service.assign_task(_ctx(request), p, task_id, assignee_id=body.assignee_id)
+    result = service.assign_task(get_ctx(request), p, task_id, assignee_id=body.assignee_id)
     return TaskOut(**result)
 
 
-@router.post("/tasks/{task_id}/complete")
-def complete_workflow_task(
+@router.post("/workflow/tasks/{task_id}/complete")
+def complete_standalone_task(
     task_id: uuid.UUID,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> TaskOut:
-    result = service.complete_task(_ctx(request), p, task_id)
+    result = service.complete_task(get_ctx(request), p, task_id)
     return TaskOut(**result)
 
 
-@router.post("/tasks/{task_id}/reject")
-def reject_workflow_task(
+@router.post("/workflow/tasks/{task_id}/reject")
+def reject_standalone_task(
     task_id: uuid.UUID,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> TaskOut:
-    result = service.reject_task(_ctx(request), p, task_id)
+    result = service.reject_task(get_ctx(request), p, task_id)
     return TaskOut(**result)
 
 
-@router.get("/tasks/overdue")
-def list_overdue_tasks(
+# ------------------------------------------------------------------ State-machine workflow endpoints
+
+
+class WorkflowCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    description: str | None = Field(default=None, max_length=1000)
+    contract_id: uuid.UUID | None = Field(default=None, alias="contractId")
+    form_id: uuid.UUID | None = Field(default=None, alias="formId")
+
+    model_config = {"populate_by_name": True}
+
+
+class TaskCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=1000)
+    required_for_state: str | None = Field(default=None, max_length=50)
+    assignee_id: uuid.UUID | None = None
+
+
+class TransitionTrigger(BaseModel):
+    target_state: str = Field(min_length=1, max_length=50)
+    task_ids: list[uuid.UUID] | None = Field(default=None)
+
+
+@router.post("/workflows", status_code=201)
+def create_workflow(
+    body: WorkflowCreate,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    items = service.get_overdue_tasks(_ctx(request), p)
-    return {"items": [TaskOut(**i) for i in items]}
+    return service.create_workflow(
+        get_ctx(request),
+        p,
+        name=body.name,
+        description=body.description,
+        contract_id=body.contract_id,
+        form_id=body.form_id,
+    )
+
+
+@router.get("/workflows")
+def list_workflows(
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return {"items": service.list_workflows(get_ctx(request), p)}
+
+
+@router.get("/workflows/{workflow_id}")
+def get_workflow(
+    workflow_id: uuid.UUID,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return service.get_workflow(get_ctx(request), p, workflow_id)
+
+
+@router.post("/workflows/{workflow_id}/tasks", status_code=201)
+def create_task(
+    workflow_id: uuid.UUID,
+    body: TaskCreate,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return service.create_workflow_task(
+        get_ctx(request),
+        p,
+        workflow_id=workflow_id,
+        name=body.name,
+        description=body.description,
+        required_for_state=body.required_for_state,
+        assignee_id=body.assignee_id,
+    )
+
+
+@router.post("/workflows/{workflow_id}/tasks/{task_id}/complete")
+def complete_task(
+    workflow_id: uuid.UUID,
+    task_id: uuid.UUID,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return service.complete_workflow_task(
+        get_ctx(request),
+        p,
+        workflow_id=workflow_id,
+        task_id=task_id,
+    )
+
+
+@router.post("/workflows/{workflow_id}/transitions")
+def trigger_transition(
+    workflow_id: uuid.UUID,
+    body: TransitionTrigger,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return service.trigger_transition(
+        get_ctx(request),
+        p,
+        workflow_id=workflow_id,
+        target_state=body.target_state,
+        task_ids=body.task_ids,
+    )

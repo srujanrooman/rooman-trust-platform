@@ -30,6 +30,60 @@ from trust.shared.retention import get_active_retention_rule
 from trust.shared.storage import tenant_key
 
 
+def _audit(
+    s: Any,
+    p: Principal,
+    action: str,
+    document_id: uuid.UUID,
+    metadata: dict[str, Any] | None = None,
+) -> None:
+    record_tenant_event(
+        s,
+        tenant_id=p.tenant_id,
+        actor_id=p.user_id,
+        action=action,
+        resource_kind="library_document",
+        resource_id=document_id,
+        outcome="success",
+        correlation_id=p.correlation_id,
+        metadata=metadata or {},
+    )
+
+
+def _view(d: LibraryDocument) -> dict[str, Any]:
+    return {
+        "id": str(d.id),
+        "name": d.name,
+        "description": d.description,
+        "tags": d.tags,
+        "folder_id": str(d.folder_id) if d.folder_id else None,
+        "owner_id": str(d.owner_id),
+        "status": d.status,
+        "current_version": d.current_version,
+        "checked_out_by": str(d.checked_out_by) if d.checked_out_by else None,
+        "checked_out_at": d.checked_out_at.isoformat() if d.checked_out_at else None,
+        "deleted_at": d.deleted_at.isoformat() if d.deleted_at else None,
+        "trashed_by": str(d.trashed_by) if d.trashed_by else None,
+        "restored_at": d.restored_at.isoformat() if d.restored_at else None,
+        "restored_by": str(d.restored_by) if d.restored_by else None,
+        "retention_rule_id": str(d.retention_rule_id) if d.retention_rule_id else None,
+        "retention_assigned_at": (
+            d.retention_assigned_at.isoformat() if d.retention_assigned_at else None
+        ),
+        "retention_assigned_by": (
+            str(d.retention_assigned_by) if d.retention_assigned_by else None
+        ),
+        "retention_expires_at": (
+            d.retention_expires_at.isoformat() if d.retention_expires_at else None
+        ),
+        "permanent_delete_eligible_at": (
+            d.permanent_delete_eligible_at.isoformat() if d.permanent_delete_eligible_at else None
+        ),
+        "created_at": d.created_at.isoformat(),
+        "updated_at": d.updated_at.isoformat(),
+    }
+
+
 def _accessible_folder(
     s: Session, p: Principal, folder_id: uuid.UUID | None, *, write: bool = False
 ) -> LibraryFolder | None:
@@ -776,9 +830,6 @@ def expire_documents(ctx: PlatformContext, p: Principal, *, dry_run: bool = True
         processed: list[dict[str, Any]] = []
         skipped: list[dict[str, Any]] = []
         for d in candidates:
-            expires_at = d.retention_expires_at
-            if expires_at is None:
-                continue
             hold_hit = global_hold or d.id in held_ids or f"document:{d.id}" in held_refs
             if hold_hit:
                 skipped.append({"document_id": str(d.id), "reason": "legal_hold_active"})
@@ -789,7 +840,9 @@ def expire_documents(ctx: PlatformContext, p: Principal, *, dry_run: bool = True
                         "document_id": str(d.id),
                         "name": d.name,
                         "action": "would_trash",
-                        "retention_expires_at": expires_at.isoformat(),
+                        "retention_expires_at": (
+                            d.retention_expires_at.isoformat() if d.retention_expires_at else None
+                        ),
                     }
                 )
             else:
@@ -802,14 +855,20 @@ def expire_documents(ctx: PlatformContext, p: Principal, *, dry_run: bool = True
                     p,
                     "library.document.expired_trashed",
                     d.id,
-                    {"retention_expires_at": expires_at.isoformat()},
+                    {
+                        "retention_expires_at": (
+                            d.retention_expires_at.isoformat() if d.retention_expires_at else None
+                        )
+                    },
                 )
                 processed.append(
                     {
                         "document_id": str(d.id),
                         "name": d.name,
                         "action": "trashed",
-                        "retention_expires_at": expires_at.isoformat(),
+                        "retention_expires_at": (
+                            d.retention_expires_at.isoformat() if d.retention_expires_at else None
+                        ),
                     }
                 )
         return {
@@ -912,60 +971,6 @@ def _legal_hold_blocked(s: Any, doc_id: uuid.UUID) -> tuple[bool, str]:
     if global_hold or doc_id in held_ids or f"document:{doc_id}" in held_refs:
         return True, "legal_hold_active"
     return False, "no_legal_hold"
-
-
-def _audit(
-    s: Any,
-    p: Principal,
-    action: str,
-    document_id: uuid.UUID,
-    metadata: dict[str, Any] | None = None,
-) -> None:
-    record_tenant_event(
-        s,
-        tenant_id=p.tenant_id,
-        actor_id=p.user_id,
-        action=action,
-        resource_kind="library_document",
-        resource_id=document_id,
-        outcome="success",
-        correlation_id=p.correlation_id,
-        metadata=metadata or {},
-    )
-
-
-def _view(d: LibraryDocument) -> dict[str, Any]:
-    return {
-        "id": str(d.id),
-        "name": d.name,
-        "description": d.description,
-        "tags": d.tags,
-        "folder_id": str(d.folder_id) if d.folder_id else None,
-        "owner_id": str(d.owner_id),
-        "status": d.status,
-        "current_version": d.current_version,
-        "checked_out_by": str(d.checked_out_by) if d.checked_out_by else None,
-        "checked_out_at": d.checked_out_at.isoformat() if d.checked_out_at else None,
-        "deleted_at": d.deleted_at.isoformat() if d.deleted_at else None,
-        "trashed_by": str(d.trashed_by) if d.trashed_by else None,
-        "restored_at": d.restored_at.isoformat() if d.restored_at else None,
-        "restored_by": str(d.restored_by) if d.restored_by else None,
-        "retention_rule_id": str(d.retention_rule_id) if d.retention_rule_id else None,
-        "retention_assigned_at": (
-            d.retention_assigned_at.isoformat() if d.retention_assigned_at else None
-        ),
-        "retention_assigned_by": (
-            str(d.retention_assigned_by) if d.retention_assigned_by else None
-        ),
-        "retention_expires_at": (
-            d.retention_expires_at.isoformat() if d.retention_expires_at else None
-        ),
-        "permanent_delete_eligible_at": (
-            d.permanent_delete_eligible_at.isoformat() if d.permanent_delete_eligible_at else None
-        ),
-        "created_at": d.created_at.isoformat(),
-        "updated_at": d.updated_at.isoformat(),
-    }
 
 
 def history(ctx: PlatformContext, p: Principal, doc_id: uuid.UUID) -> list[dict[str, Any]]:

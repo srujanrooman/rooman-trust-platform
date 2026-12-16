@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -64,6 +65,7 @@ from trust.platform.tenancy.region_router import router as region_router
 from trust.platform.tenancy.router import router as tenancy_router
 from trust.shared.errors import DomainError, RateLimited
 from trust.shared.logging import configure_logging
+from trust.shared.rate_limiter import build_redis_limiter
 from trust.shared.settings import Settings, get_settings
 from trust.shared.storage import ObjectStorePort
 
@@ -101,6 +103,14 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         log.info("startup", extra={"ctx": {"env": s.env, "version": __version__}})
         yield
+        collab_hub = getattr(app.state, "collab_hub", None)
+        if collab_hub is not None:
+            with contextlib.suppress(Exception):
+                await collab_hub.close()
+        limiter = getattr(app.state, "rate_limiter", None)
+        if limiter is not None and hasattr(limiter.redis, "close"):
+            with contextlib.suppress(Exception):
+                limiter.redis.close()
         ctx.engine.dispose()  # release pooled connections on shutdown
         log.info("shutdown")
 
@@ -114,6 +124,7 @@ def create_app(
     )
     app.state.ctx = ctx
     app.state.ai_gateway = build_ai_gateway(ctx.engine)
+    app.state.rate_limiter = build_redis_limiter(s.redis_url)
     app.state.metrics = {"requests_total": 0, "requests_4xx": 0, "requests_5xx": 0}
 
     if s.allowed_host_list and s.allowed_host_list != ["*"]:
@@ -152,12 +163,52 @@ def create_app(
             )
         )
         limit = s.max_upload_bytes + 65_536 if is_upload else s.max_request_bytes
+        limiter = getattr(app.state, "rate_limiter", None)
+        is_abuse_path = request.url.path.startswith(
+            (
+                "/api/v1/auth/login",
+                "/api/v1/auth/register",
+                "/api/v1/auth/oidc/exchange",
+                "/api/v1/auth/password-reset",
+                "/api/v1/auth/refresh",
+                "/api/v1/f/",
+            )
+        )
+        is_api_key_path = request.url.path.startswith("/api/v1/integrations")
         if length and length.isdigit() and int(length) > limit:
             response: Response = JSONResponse(
                 {"type": "about:blank", "title": "Payload too large", "status": 413},
                 status_code=413,
                 media_type="application/problem+json",
             )
+        elif limiter is not None and (is_abuse_path or is_api_key_path):
+            client_ip = request.client.host if request.client else "unknown"
+            # Pre-authentication flood control. The per-key quota in the router only applies
+            # after a key authenticates, so invalid-key traffic needs its own per-IP bucket.
+            # In production a Redis outage rejects (fail closed) rather than lifting the limit.
+            allowed, retry_after = limiter.check_sync(
+                "apikey-ip" if is_api_key_path else "auth",
+                f"{client_ip}" if is_api_key_path else f"{client_ip}:{request.url.path}",
+                limit=600 if is_api_key_path else 30,
+                ttl=60,
+                fail_closed=s.env == "production",
+            )
+            if not allowed:
+                response = JSONResponse(
+                    {
+                        "type": "https://rooman-trust.local/problems/rate_limited",
+                        "title": "Rate limit exceeded",
+                        "status": 429,
+                        "code": "RATE_LIMITED",
+                        "detail": "Rate limit exceeded",
+                        "correlation_id": correlation_id,
+                    },
+                    status_code=429,
+                    media_type="application/problem+json",
+                    headers={"Retry-After": str(retry_after or 60)},
+                )
+            else:
+                response = await call_next(request)
         else:
             response = await call_next(request)
         m = app.state.metrics
@@ -194,8 +245,13 @@ def create_app(
         headers: dict[str, str] = {}
         if exc.status == 401:
             headers["WWW-Authenticate"] = "Bearer"
-        if isinstance(exc, RateLimited) and exc.retry_after is not None:
-            headers["Retry-After"] = str(int(exc.retry_after))
+        elif exc.status == 429:
+            retry_after = (
+                int(exc.retry_after)
+                if isinstance(exc, RateLimited) and exc.retry_after is not None
+                else exc.extra.get("retry_after") or 60
+            )
+            headers["Retry-After"] = str(retry_after)
         return JSONResponse(
             body, status_code=exc.status, media_type="application/problem+json", headers=headers
         )
