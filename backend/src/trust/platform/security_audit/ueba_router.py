@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
-from trust.platform.identity.auth import get_principal
+from trust.platform.identity.auth import get_ctx, get_principal
 from trust.platform.security_audit import ueba_service as ue_service
 from trust.platform.security_audit.ueba_models import UebaAnomaly
 
@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/v1/ueba", tags=["ueba"])
 
 
 def _ctx(request: Request) -> PlatformContext:
-    return request.app.state.ctx
+    return get_ctx(request)
 
 
 # --- Schemas ---
@@ -119,13 +119,9 @@ def detect_anomalies(
             evidence_json=a.get("evidence", {}),
             detected_at=datetime.fromisoformat(a["detected_at"]),
             resolved_at=(
-                datetime.fromisoformat(a["resolved_at"])
-                if a.get("resolved_at")
-                else None
+                datetime.fromisoformat(a["resolved_at"]) if a.get("resolved_at") else None
             ),
-            resolved_by=(
-                uuid.UUID(a["resolved_by"]) if a.get("resolved_by") else None
-            ),
+            resolved_by=(uuid.UUID(a["resolved_by"]) if a.get("resolved_by") else None),
             resolution_note=a.get("resolution_note"),
             created_at=datetime.fromisoformat(a["created_at"]),
         )
@@ -171,13 +167,9 @@ def list_anomalies(
             evidence_json=a.get("evidence", {}),
             detected_at=datetime.fromisoformat(a["detected_at"]),
             resolved_at=(
-                datetime.fromisoformat(a["resolved_at"])
-                if a.get("resolved_at")
-                else None
+                datetime.fromisoformat(a["resolved_at"]) if a.get("resolved_at") else None
             ),
-            resolved_by=(
-                uuid.UUID(a["resolved_by"]) if a.get("resolved_by") else None
-            ),
+            resolved_by=(uuid.UUID(a["resolved_by"]) if a.get("resolved_by") else None),
             resolution_note=a.get("resolution_note"),
             created_at=datetime.fromisoformat(a["created_at"]),
         )

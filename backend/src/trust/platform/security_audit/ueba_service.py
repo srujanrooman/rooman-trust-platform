@@ -51,9 +51,7 @@ def compute_baselines(
 
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         # Delete existing baselines for this tenant
-        s.execute(
-            sa_delete(UebaBaseline).where(UebaBaseline.tenant_id == p.tenant_id)
-        )
+        s.execute(sa_delete(UebaBaseline).where(UebaBaseline.tenant_id == p.tenant_id))
 
         # Aggregate events per user/metric
         rows = s.execute(
@@ -137,43 +135,56 @@ def detect_anomalies(
 
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         # Load all baselines for this tenant
-        baselines = s.execute(
-            select(UebaBaseline).where(UebaBaseline.tenant_id == p.tenant_id)
-        ).scalars().all()
+        baselines = (
+            s.execute(select(UebaBaseline).where(UebaBaseline.tenant_id == p.tenant_id))
+            .scalars()
+            .all()
+        )
 
         baseline_map: dict[tuple[uuid.UUID, str], UebaBaseline] = {}
         for b in baselines:
             baseline_map[(b.user_id, b.metric_name)] = b
 
         # Find recent events that could be anomalies
-        recent_events = s.execute(
-            select(SecurityEvent).where(
-                SecurityEvent.tenant_id == p.tenant_id,
-                SecurityEvent.occurred_at >= lookback_start,
-                SecurityEvent.actor_id.is_not(None),
+        recent_events = (
+            s.execute(
+                select(SecurityEvent).where(
+                    SecurityEvent.tenant_id == p.tenant_id,
+                    SecurityEvent.occurred_at >= lookback_start,
+                    SecurityEvent.actor_id.is_not(None),
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
 
         anomalies = []
         for event in recent_events:
+            if event.actor_id is None:
+                continue
             key = (event.actor_id, event.action)
             baseline = baseline_map.get(key)
             if baseline is None:
                 continue  # No baseline, can't detect anomaly
 
             # Count events for this user/metric in the lookback window
-            event_count = s.execute(
-                select(func.count(SecurityEvent.id)).where(
-                    SecurityEvent.tenant_id == p.tenant_id,
-                    SecurityEvent.actor_id == event.actor_id,
-                    SecurityEvent.action == event.action,
-                    SecurityEvent.occurred_at >= lookback_start,
-                )
-            ).scalar() or 0
+            event_count = (
+                s.execute(
+                    select(func.count(SecurityEvent.id)).where(
+                        SecurityEvent.tenant_id == p.tenant_id,
+                        SecurityEvent.actor_id == event.actor_id,
+                        SecurityEvent.action == event.action,
+                        SecurityEvent.occurred_at >= lookback_start,
+                    )
+                ).scalar()
+                or 0
+            )
 
             # Compute z-score
             if baseline.metric_value_stddev > 0:
-                z_score = abs(event_count - baseline.metric_value_mean) / baseline.metric_value_stddev
+                z_score = (
+                    abs(event_count - baseline.metric_value_mean) / baseline.metric_value_stddev
+                )
             else:
                 # No variance in baseline - any occurrence is anomalous if count > mean
                 z_score = 1.0 if event_count > baseline.metric_value_mean else 0.0
@@ -182,13 +193,13 @@ def detect_anomalies(
                 severity = "high" if z_score >= 5.0 else "medium"
                 anomaly = UebaAnomaly(
                     tenant_id=p.tenant_id,
-                    user_id=event.user_id,
+                    user_id=event.actor_id,
                     anomaly_type=f"unusual_{event.action}",
                     severity=severity,
                     score=min(z_score, 10.0),
                     confidence=min(z_score / 10.0, 1.0),
                     description=(
-                        f"User {event.user_id} had {event_count} '{event.action}' events "
+                        f"User {event.actor_id} had {event_count} '{event.action}' events "
                         f"in {lookback_days} days (baseline mean: {baseline.metric_value_mean:.1f}, "
                         f"stddev: {baseline.metric_value_stddev:.1f}, z-score: {z_score:.2f})"
                     ),
@@ -323,38 +334,49 @@ def get_ueba_summary(
     authorize(p, "tenant.admin")
 
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        total_baselines = s.execute(
-            select(func.count(UebaBaseline.id)).where(
-                UebaBaseline.tenant_id == p.tenant_id
-            )
-        ).scalar() or 0
+        total_baselines = (
+            s.execute(
+                select(func.count(UebaBaseline.id)).where(UebaBaseline.tenant_id == p.tenant_id)
+            ).scalar()
+            or 0
+        )
 
-        total_anomalies = s.execute(
-            select(func.count(UebaAnomaly.id)).where(
-                UebaAnomaly.tenant_id == p.tenant_id
-            )
-        ).scalar() or 0
+        total_anomalies = (
+            s.execute(
+                select(func.count(UebaAnomaly.id)).where(UebaAnomaly.tenant_id == p.tenant_id)
+            ).scalar()
+            or 0
+        )
 
-        unresolved_anomalies = s.execute(
-            select(func.count(UebaAnomaly.id)).where(
-                UebaAnomaly.tenant_id == p.tenant_id,
-                UebaAnomaly.resolved_at.is_(None),
-            )
-        ).scalar() or 0
+        unresolved_anomalies = (
+            s.execute(
+                select(func.count(UebaAnomaly.id)).where(
+                    UebaAnomaly.tenant_id == p.tenant_id,
+                    UebaAnomaly.resolved_at.is_(None),
+                )
+            ).scalar()
+            or 0
+        )
 
-        critical_anomalies = s.execute(
-            select(func.count(UebaAnomaly.id)).where(
-                UebaAnomaly.tenant_id == p.tenant_id,
-                UebaAnomaly.severity == "critical",
-            )
-        ).scalar() or 0
+        critical_anomalies = (
+            s.execute(
+                select(func.count(UebaAnomaly.id)).where(
+                    UebaAnomaly.tenant_id == p.tenant_id,
+                    UebaAnomaly.severity == "critical",
+                )
+            ).scalar()
+            or 0
+        )
 
-        high_anomalies = s.execute(
-            select(func.count(UebaAnomaly.id)).where(
-                UebaAnomaly.tenant_id == p.tenant_id,
-                UebaAnomaly.severity == "high",
-            )
-        ).scalar() or 0
+        high_anomalies = (
+            s.execute(
+                select(func.count(UebaAnomaly.id)).where(
+                    UebaAnomaly.tenant_id == p.tenant_id,
+                    UebaAnomaly.severity == "high",
+                )
+            ).scalar()
+            or 0
+        )
 
         return {
             "tenant_id": str(p.tenant_id),

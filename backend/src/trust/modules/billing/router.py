@@ -12,13 +12,13 @@ from pydantic import BaseModel, Field
 from trust.modules.billing import service
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
-from trust.platform.identity.auth import get_principal
+from trust.platform.identity.auth import get_ctx, get_principal
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
 
 def _ctx(request: Request) -> PlatformContext:
-    return request.app.state.ctx
+    return get_ctx(request)
 
 
 # --- Plan schemas ---
@@ -243,7 +243,9 @@ def list_subscriptions(
     request: Request,
     p: Principal = Depends(get_principal),
     customer_id: uuid.UUID | None = Query(default=None),
-    status: str | None = Query(default=None, pattern="^(active|trialing|canceled|expired|past_due)$"),
+    status: str | None = Query(
+        default=None, pattern="^(active|trialing|canceled|expired|past_due)$"
+    ),
 ) -> list[SubscriptionOut]:
     items = service.list_subscriptions(_ctx(request), p, customer_id=customer_id, status=status)
     return [SubscriptionOut(**i) for i in items]
@@ -266,7 +268,9 @@ def cancel_subscription(
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> SubscriptionOut:
-    result = service.cancel_subscription(_ctx(request), p, subscription_id, at_period_end=body.at_period_end)
+    result = service.cancel_subscription(
+        _ctx(request), p, subscription_id, at_period_end=body.at_period_end
+    )
     return SubscriptionOut(**result)
 
 
@@ -303,7 +307,11 @@ def list_invoices(
     result = service.list_invoices(
         _ctx(request), p, subscription_id=subscription_id, status=status, limit=limit, offset=offset
     )
-    return {"items": [InvoiceOut(**i) for i in result["items"]], "limit": result["limit"], "offset": result["offset"]}
+    return {
+        "items": [InvoiceOut(**i) for i in result["items"]],
+        "limit": result["limit"],
+        "offset": result["offset"],
+    }
 
 
 @router.post("/invoices/{invoice_id}/pay")
@@ -350,4 +358,8 @@ def list_usage(
     result = service.list_usage(
         _ctx(request), p, subscription_id=subscription_id, metric=metric, limit=limit, offset=offset
     )
-    return {"items": [UsageOut(**i) for i in result["items"]], "limit": result["limit"], "offset": result["offset"]}
+    return {
+        "items": [UsageOut(**i) for i in result["items"]],
+        "limit": result["limit"],
+        "offset": result["offset"],
+    }

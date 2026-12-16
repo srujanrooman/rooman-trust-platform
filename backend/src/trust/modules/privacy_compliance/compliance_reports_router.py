@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -10,18 +11,19 @@ from pydantic import BaseModel, Field
 
 from trust.modules.privacy_compliance.compliance_reports import (
     generate_report,
+    get_report,
     get_report_frameworks,
     list_reports,
 )
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
-from trust.platform.identity.auth import get_principal
+from trust.platform.identity.auth import get_ctx, get_principal
 
 router = APIRouter(prefix="/api/v1/privacy/compliance-reports", tags=["compliance-reports"])
 
 
 def _ctx(request: Request) -> PlatformContext:
-    return request.app.state.ctx
+    return get_ctx(request)
 
 
 class ReportCreateIn(BaseModel):
@@ -93,12 +95,8 @@ def get_frameworks() -> dict[str, Any]:
 
 @router.get("/{report_id}")
 def get_compliance_report(
-    report_id: str,
+    report_id: uuid.UUID,
     request: Request,
     p: Principal = Depends(get_principal),
 ) -> ReportOut:
-    # In-memory generation: reports are not persisted yet, so return not found
-    # for direct lookups until DB persistence is added
-    from trust.shared.errors import NotFound
-
-    raise NotFound("compliance report not found")
+    return ReportOut(**get_report(_ctx(request), p, report_id))

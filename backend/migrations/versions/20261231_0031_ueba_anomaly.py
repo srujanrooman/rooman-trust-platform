@@ -75,7 +75,11 @@ def upgrade() -> None:
         sa.Column("score", sa.Float(), nullable=False, server_default="0"),
         sa.Column("confidence", sa.Float(), nullable=False, server_default="0"),
         sa.Column("description", sa.Text(), nullable=True),
-        sa.Column("evidence_json", postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb")),
+        sa.Column(
+            "evidence_json",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'{}'::jsonb"),
+        ),
         sa.Column("detected_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("resolved_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("resolved_by", postgresql.UUID(as_uuid=True), nullable=True),
@@ -87,7 +91,9 @@ def upgrade() -> None:
         ),
         sa.ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_ueba_anomaly_tenant"),
         sa.ForeignKeyConstraint(["user_id"], ["app_user.id"], name="fk_ueba_anomaly_user"),
-        sa.ForeignKeyConstraint(["resolved_by"], ["app_user.id"], name="fk_ueba_anomaly_resolved_by"),
+        sa.ForeignKeyConstraint(
+            ["resolved_by"], ["app_user.id"], name="fk_ueba_anomaly_resolved_by"
+        ),
     )
     op.create_index("ix_ueba_anomaly_tenant_id", "ueba_anomaly", ["tenant_id"])
     op.create_index("ix_ueba_anomaly_user_id", "ueba_anomaly", ["user_id"])

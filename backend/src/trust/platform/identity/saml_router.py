@@ -19,7 +19,8 @@ from sqlalchemy import select as sa_select
 
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
-from trust.platform.identity.auth import get_principal
+from trust.platform.identity.auth import get_ctx, get_principal
+from trust.platform.identity.router import _set_cookie
 from trust.platform.identity.saml_models import SamlIdentity, SamlIdpConfig
 from trust.platform.identity.saml_service import (
     create_authn_request,
@@ -38,7 +39,7 @@ router = APIRouter(prefix="/api/v1/auth/saml", tags=["saml"])
 
 
 def _ctx(request: Request) -> PlatformContext:
-    return request.app.state.ctx
+    return get_ctx(request)
 
 
 # --- Metadata ---
@@ -91,20 +92,32 @@ def saml_auth(
 @router.post("/acs")
 def saml_acs(
     request: Request,
+    response: Response,
     SAMLResponse: str = Form(default=None),
     RelayState: str | None = Form(default=None),
-    p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
     """Assertion Consumer Service. Receives SAMLResponse from the IdP and issues
     a Rooman Trust session. No prior authentication required (public endpoint)."""
     if not SAMLResponse:
         raise ValidationFailed("SAMLResponse is required")
-    return process_acs_response(
+    issued = process_acs_response(
         _ctx(request),
-        p,
+        None,
         saml_response=SAMLResponse,
         relay_state=RelayState,
     )
+    _set_cookie(request, response, issued)
+    return {
+        "access_token": issued.access_token,
+        "token_type": "Bearer",
+        "expires_in": issued.expires_in,
+        "tenant_id": str(issued.tenant_id),
+        "user_id": str(issued.user_id),
+        "organizations": [
+            {"tenant_id": str(m.tenant_id), "name": m.tenant_name, "slug": m.tenant_slug}
+            for m in issued.memberships
+        ],
+    }
 
 
 # --- SLO ---
@@ -266,10 +279,14 @@ def list_saml_identities(
         cfg = s.get(SamlIdpConfig, config_id)
         if cfg is None or cfg.tenant_id != p.tenant_id:
             raise NotFound("IdP configuration not found")
-        rows = s.execute(
-            sa_select(SamlIdentity).where(
-                SamlIdentity.tenant_id == p.tenant_id,
-                SamlIdentity.idp_entity_id == cfg.entity_id,
+        rows = (
+            s.execute(
+                sa_select(SamlIdentity).where(
+                    SamlIdentity.tenant_id == p.tenant_id,
+                    SamlIdentity.idp_entity_id == cfg.entity_id,
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         return [SamlIdentityOut(**r.to_dict()) for r in rows]

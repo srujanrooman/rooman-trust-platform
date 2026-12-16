@@ -37,11 +37,17 @@ class _AsgiTransport(httpx.BaseTransport):
         self._tc = test_client
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        return self._tc.request(
+        resp = self._tc.request(
             request.method,
             str(request.url.raw_path.decode("ascii")),
             headers=dict(request.headers),
             content=request.content,
+        )
+        return httpx.Response(
+            status_code=resp.status_code,
+            headers=list(resp.headers.multi_items()),
+            content=resp.content,
+            request=request,
         )
 
 

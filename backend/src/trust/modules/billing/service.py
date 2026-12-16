@@ -139,7 +139,9 @@ def create_plan(
         return _plan_view(plan)
 
 
-def list_plans(ctx: PlatformContext, p: Principal, include_inactive: bool = False) -> list[dict[str, Any]]:
+def list_plans(
+    ctx: PlatformContext, p: Principal, include_inactive: bool = False
+) -> list[dict[str, Any]]:
     """List plans for the tenant. Requires tenant.admin or plan public visibility."""
     _require_permission(p, "tenant.admin")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
@@ -266,7 +268,11 @@ def create_subscription(
             raise Conflict("customer already has an active subscription")
         now = _now()
         period_start = now
-        period_end = now + timedelta(days=30) if plan.billing_cycle == "monthly" else now + timedelta(days=365)
+        period_end = (
+            now + timedelta(days=30)
+            if plan.billing_cycle == "monthly"
+            else now + timedelta(days=365)
+        )
         trial_end = now + timedelta(days=trial_days) if trial_days > 0 else None
         sub = CustomerSubscription(
             tenant_id=p.tenant_id,
@@ -313,7 +319,9 @@ def list_subscriptions(
         return [_subscription_view(r) for r in rows]
 
 
-def get_subscription(ctx: PlatformContext, p: Principal, subscription_id: uuid.UUID) -> dict[str, Any]:
+def get_subscription(
+    ctx: PlatformContext, p: Principal, subscription_id: uuid.UUID
+) -> dict[str, Any]:
     """Get a single subscription."""
     _require_permission(p, "tenant.admin")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
@@ -423,7 +431,11 @@ def list_invoices(
             stmt = stmt.where(BillingInvoice.status == status)
         stmt = stmt.order_by(BillingInvoice.created_at.desc()).offset(offset).limit(min(limit, 200))
         rows = s.scalars(stmt).all()
-        return {"items": [_invoice_view(r) for r in rows], "limit": min(limit, 200), "offset": offset}
+        return {
+            "items": [_invoice_view(r) for r in rows],
+            "limit": min(limit, 200),
+            "offset": offset,
+        }
 
 
 def mark_invoice_paid(
@@ -495,7 +507,11 @@ def record_usage(
             p,
             "billing.usage.recorded",
             usage_id,
-            {"subscription_id": str(subscription_id), "metric": metric.strip(), "quantity": quantity},
+            {
+                "subscription_id": str(subscription_id),
+                "metric": metric.strip(),
+                "quantity": quantity,
+            },
         )
         return _usage_view(usage)
 
@@ -517,6 +533,10 @@ def list_usage(
             stmt = stmt.where(BillingUsageRecord.subscription_id == subscription_id)
         if metric:
             stmt = stmt.where(BillingUsageRecord.metric == metric)
-        stmt = stmt.order_by(BillingUsageRecord.recorded_at.desc()).offset(offset).limit(min(limit, 200))
+        stmt = (
+            stmt.order_by(BillingUsageRecord.recorded_at.desc())
+            .offset(offset)
+            .limit(min(limit, 200))
+        )
         rows = s.scalars(stmt).all()
         return {"items": [_usage_view(r) for r in rows], "limit": min(limit, 200), "offset": offset}

@@ -77,7 +77,9 @@ export function NotificationPreferences() {
       )}
 
       <Card padded>
-        <h3 className="text-xs font-semibold text-[var(--color-ink-muted)] mb-4">Delivery preferences</h3>
+        <h3 className="text-xs font-semibold text-[var(--color-ink-muted)] mb-4">
+          Delivery preferences
+        </h3>
         {preferences.length === 0 && (
           <p className="text-xs text-[var(--color-ink-muted)]">
             No preferences configured yet. Defaults apply.
@@ -85,7 +87,10 @@ export function NotificationPreferences() {
         )}
         <div className="space-y-3">
           {preferences.map((pref) => (
-            <div key={pref.kind} className="flex items-center justify-between p-3 rounded-[var(--radius-field)] border border-[var(--color-border)] bg-[var(--color-surface)]">
+            <div
+              key={pref.kind}
+              className="flex items-center justify-between p-3 rounded-[var(--radius-field)] border border-[var(--color-border)] bg-[var(--color-surface)]"
+            >
               <div>
                 <span className="text-sm font-medium text-[var(--color-ink)]">{pref.kind}</span>
                 <p className="text-xs text-[var(--color-ink-muted)]">
@@ -119,9 +124,7 @@ export function NotificationPreferences() {
       <div className="grid gap-4 md:grid-cols-2">
         {preferences.map((pref) => (
           <Card key={pref.kind} padded>
-            <h4 className="text-xs font-semibold text-[var(--color-ink)] mb-3">
-              {pref.kind}
-            </h4>
+            <h4 className="text-xs font-semibold text-[var(--color-ink)] mb-3">{pref.kind}</h4>
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-[var(--color-ink)]">Enabled</span>
@@ -170,13 +173,9 @@ export function NotificationPreferences() {
         ))}
       </div>
 
-      {saving && (
-        <Alert tone="info">Saving preferences…</Alert>
-      )}
+      {saving && <Alert tone="info">Saving preferences…</Alert>}
 
-      {feedback && !saving && (
-        <Alert tone={feedbackTone}>{feedback}</Alert>
-      )}
+      {feedback && !saving && <Alert tone={feedbackTone}>{feedback}</Alert>}
     </div>
   )
 }
