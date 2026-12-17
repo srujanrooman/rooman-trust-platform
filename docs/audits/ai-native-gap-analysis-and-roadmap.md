@@ -197,3 +197,26 @@ Built on slice 1 (this branch is stacked on `feat/ai-platform-core`, PR #17).
 
 - Proposed privacy record, contract request and vault access request. They need tools in privacy, contracts and vault, which have stricter permissions and need their own design.
 - A model-written envelope. The facts here come from code, which is deliberate for a first, testable version.
+
+---
+
+## Slice 3 status: evidence and control mapping (implemented on `feat/evidence-control-mapping`, uncommitted)
+
+Stacked on slice 2 (PR #18) and slice 1 (PR #17).
+
+**What exists now**
+
+- Framework catalogue with versions: `grc_framework` and `grc_requirement` (migration `0037`, forced RLS). SOC 2 (2017) and ISO/IEC 27001 (2013) can be activated per tenant from built-in lists; custom frameworks can be created. The same key can have several versions; a framework can be retired.
+- Control-to-requirement mapping: `grc_control_mapping`, one row per (control, requirement), with status `suggested`, `approved` or `rejected`, its origin (`human` or `ai`), method, confidence and rationale. The database enforces that a decision names a decider.
+- AI-suggested mappings: `suggest_mappings` proposes mappings and tags them `ai`. The current method is a deterministic lexical-overlap score (`lexical-overlap-v1`, recorded on every row), not a model. Rejected pairs are never re-suggested.
+- Human decision: new human-only permission `grc.mapping.decide` (held by the compliance officer, not by tenant admin, matching the existing privacy write rules). Approving or rejecting needs it; rejecting needs a reason. A person with that permission can also map a control directly, which is approved on the spot and recorded as human.
+- Evidence freshness and coverage: per framework (default 365 days, configurable). A requirement is `covered` only if an approved mapping points to a control with verified evidence that is neither past `valid_until` nor older than the framework's maximum age. Other states: `stale`, `no_evidence`, `unmapped`. Suggestions never count.
+- Plan tool `grc.suggest_mappings` (tier 2) so the plan engine from slice 1 can run it; verified by reading the rows back.
+- API under `/api/v1/privacy/frameworks` and `/mappings`; UI page "Frameworks" under Privacy & Compliance.
+
+**Limits**
+
+- Requirement text is title and category only; official criteria wording is not bundled, so keyword matching is weak. Content ownership of framework text is still an open decision.
+- The existing compliance reports still use their own hard-coded control lists; they are not yet driven by this catalogue.
+- Stale-evidence reminders (tasks or notifications) are not built; coverage shows the state but nothing chases it.
+- Model-based mapping suggestions are not built.

@@ -54,6 +54,7 @@ PERMISSIONS: dict[str, str] = {
     "privacy.retention.manage": "Manage retention rules and run dry-run deletion assessments",
     "privacy.inventory.manage": "Manage processing records (RoPA)",
     "privacy.evidence.manage": "Manage compliance controls and upload or verify evidence",
+    "grc.mapping.decide": "Approve or reject control-to-requirement mappings (human only)",
     "integration.manage": "Manage integrations",
     "document.read": "Read library documents",
     "document.write": "Manage library documents",
@@ -62,6 +63,7 @@ PERMISSIONS: dict[str, str] = {
 
 _READ = [k for k in PERMISSIONS if k.endswith(".read") or k.endswith(".read_meta")]
 _TENANT_ADMIN_EXCLUDED = {
+    "grc.mapping.decide",
     "vault.item.reveal",
     "privacy.hold.manage",
     "privacy.retention.manage",
@@ -102,6 +104,7 @@ ROLES: dict[str, tuple[str, list[str]]] = {
             "privacy.retention.manage",
             "privacy.inventory.manage",
             "privacy.evidence.manage",
+            "grc.mapping.decide",
             "document.read",
             "document.write",
         ],

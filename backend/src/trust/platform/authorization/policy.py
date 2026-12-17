@@ -41,6 +41,7 @@ HUMAN_ONLY = frozenset(
         "vault.item.reveal",
         "ai.result.review",
         "ai.plan.decide",
+        "grc.mapping.decide",
         "role.assign",
         "vendor.approve",
         "user.manage",
