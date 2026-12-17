@@ -40,6 +40,7 @@ HUMAN_ONLY = frozenset(
         "contract.send_for_signature",
         "vault.item.reveal",
         "ai.result.review",
+        "ai.plan.decide",
         "role.assign",
         "vendor.approve",
         "user.manage",

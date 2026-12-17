@@ -325,3 +325,75 @@ export interface TenantCurrent {
   contract_approval_threshold: number
   ai_routing_policy: AiRoutingPolicy
 }
+
+// ---- AI action plans (slice 1) -------------------------------------------------------
+
+export type AiPlanStatus =
+  | 'proposed'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled'
+  | 'executing'
+  | 'verified'
+  | 'partial'
+  | 'failed'
+
+export interface AiPlanStep {
+  id: string
+  seq: number
+  tool_key: string
+  tier: number
+  args: Record<string, unknown>
+  rationale: string
+  status: 'pending' | 'succeeded' | 'failed' | 'skipped'
+  result: Record<string, unknown> | null
+  error: string | null
+  verified: boolean
+  executed_at: string | null
+}
+
+export interface AiPlanEnvelope {
+  understood: string
+  sources: { ref: string; kind: string; record_id: string; version?: string | null }[]
+  verified: { text: string; source_ref: string }[]
+  inferred: { text: string; basis: string; confidence?: number | null }[]
+  recommendation: string
+  needs_human: string[]
+  outcome?: { status: string } | null
+}
+
+export interface AiPlanEvent {
+  id: string
+  event: string
+  actor_kind: string
+  actor_id: string | null
+  step_id: string | null
+  detail: Record<string, unknown>
+  created_at: string | null
+}
+
+export interface AiPlanView {
+  id: string
+  title: string
+  goal: string
+  status: AiPlanStatus
+  proposed_by_kind: 'human' | 'ai'
+  agent_key: string | null
+  requested_by: string
+  decided_by: string | null
+  decision_reason: string | null
+  envelope: AiPlanEnvelope
+  created_at: string | null
+  steps: AiPlanStep[]
+  events?: AiPlanEvent[]
+}
+
+export interface AiLedgerEntry {
+  id: string
+  plan_id: string
+  event: string
+  actor_kind: string
+  actor_id: string | null
+  detail: Record<string, unknown>
+  created_at: string | null
+}

@@ -15,7 +15,8 @@ export function TrustAiLayout({
   const canReadJobs = can('ai.job.read')
   const canReview = can('ai.result.review') && !isExternal
   const canAdminSettings = can('tenant.admin')
-  const hasAnyAiAccess = canReadJobs || can('ai.job.create') || canReview || canAdminSettings
+  const hasAnyAiAccess =
+    canReadJobs || can('ai.plan.read') || can('ai.job.create') || canReview || canAdminSettings
 
   if (!hasAnyAiAccess) {
     return (
@@ -60,6 +61,11 @@ export function TrustAiLayout({
           {canReview ? (
             <NavLink to="/ai-review/queue" className={linkCls}>
               Review Queue
+            </NavLink>
+          ) : null}
+          {can('ai.plan.read') ? (
+            <NavLink to="/ai-review/plans" className={linkCls}>
+              Action Plans
             </NavLink>
           ) : null}
           {canAdminSettings ? (

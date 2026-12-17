@@ -29,6 +29,7 @@ import { VaultHealthPage } from '../modules/vault/VaultHealthPage'
 import { VaultItemDetailPage } from '../modules/vault/VaultItemDetailPage'
 import { VaultPage } from '../modules/vault/VaultPage'
 import { AiOverviewPage } from '../modules/trust_ai/AiOverviewPage'
+import { AiPlansPage } from '../modules/trust_ai/AiPlansPage'
 import { AiResultDetailPage } from '../modules/trust_ai/AiResultDetailPage'
 import { AiReviewQueuePage } from '../modules/trust_ai/AiReviewQueuePage'
 import { AiSettingsPage } from '../modules/trust_ai/AiSettingsPage'
@@ -86,6 +87,7 @@ export const routes: RouteObject[] = [
       { path: 'security-dashboard', element: <SecurityDashboardPage /> },
       { path: 'enterprise-identity', element: <EnterpriseIdentityPage /> },
       { path: 'ai-review', element: <AiOverviewPage /> },
+      { path: 'ai-review/plans', element: <AiPlansPage /> },
       { path: 'ai-review/queue', element: <AiReviewQueuePage /> },
       { path: 'ai-review/results/:resultId', element: <AiResultDetailPage /> },
       { path: 'ai-review/settings', element: <AiSettingsPage /> },
