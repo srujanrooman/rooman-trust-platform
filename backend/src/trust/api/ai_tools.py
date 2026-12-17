@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from trust.modules.privacy_compliance import dpia as privacy_dpia
 from trust.modules.privacy_compliance import frameworks as grc_frameworks
 from trust.modules.trust_ai.tools import ToolDef, ToolRegistry
 from trust.modules.vendors import service as vendor_service
@@ -60,6 +61,7 @@ def build_tool_registry() -> ToolRegistry:
     )
     register_vendor_tools(reg)
     register_grc_tools(reg)
+    register_privacy_tools(reg)
     return reg
 
 
@@ -139,5 +141,42 @@ def register_grc_tools(reg: ToolRegistry) -> None:
             args_model=SuggestMappingsArgs,
             handler=_suggest_mappings,
             verify=_verify_suggestions,
+        )
+    )
+
+
+class DraftDpiaArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    processing_record_id: uuid.UUID
+
+
+def _draft_dpia(ctx: PlatformContext, p: Principal, args: BaseModel) -> dict[str, Any]:
+    a = DraftDpiaArgs.model_validate(args.model_dump())
+    return privacy_dpia.create_dpia(
+        ctx, p, processing_record_id=a.processing_record_id, origin="ai"
+    )
+
+
+def _verify_dpia(
+    ctx: PlatformContext, p: Principal, args: BaseModel, result: dict[str, Any]
+) -> bool:
+    d = privacy_dpia.get_dpia(ctx, p, uuid.UUID(result["id"]))
+    return d["status"] == "draft" and d["origin"] == "ai" and not d["risks"]
+
+
+def register_privacy_tools(reg: ToolRegistry) -> None:
+    reg.register(
+        ToolDef(
+            key="privacy.draft_dpia",
+            description=(
+                "Create an empty DPIA draft pre-filled with screening results. "
+                "A person must complete the risks and conclusion, submit and approve it."
+            ),
+            tier=2,
+            permission="privacy.dpia.manage",
+            args_model=DraftDpiaArgs,
+            handler=_draft_dpia,
+            verify=_verify_dpia,
         )
     )

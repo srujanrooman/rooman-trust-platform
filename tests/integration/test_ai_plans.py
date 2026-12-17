@@ -81,6 +81,7 @@ def test_propose_does_not_execute_and_lists_registered_tools(api: Api) -> None:
     tools = api.client.get("/api/v1/ai/tools", headers=owner.auth).json()["items"]
     assert [t["key"] for t in tools] == [
         "grc.suggest_mappings",
+        "privacy.draft_dpia",
         "vendor.assess_risk",
         "workflow.create_task",
     ]

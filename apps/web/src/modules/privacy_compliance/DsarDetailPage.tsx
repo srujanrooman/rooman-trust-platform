@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiError } from '../../services/api'
+import { ApiError, postJson } from '../../services/api'
 import { useAuth } from '../../services/auth'
 import {
   closePrivacyRequest,
@@ -40,6 +40,14 @@ export function DsarDetailPage() {
   const [completeReason, setCompleteReason] = useState('')
   const [completeReasonCode, setCompleteReasonCode] = useState<'' | DsarReasonCode>('')
   const [feedback, setFeedback] = useState<string | null>(null)
+
+  const searchPlan = useMutation({
+    mutationFn: () =>
+      postJson<{ plan: { id: string } | null; existing_plan_id: string | null; message: string }>(
+        '/api/v1/ai/agents/dsar-search/propose',
+        { request_id: id },
+      ),
+  })
 
   const queryKey = ['privacy-request', id]
   const reqQuery = useQuery({
@@ -171,6 +179,29 @@ export function DsarDetailPage() {
           ← Back to DSARs
         </Link>
       </div>
+
+      {can('ai.plan.create') ? (
+        <div className="text-sm">
+          <button type="button" disabled={searchPlan.isPending} onClick={() => searchPlan.mutate()}>
+            Propose search plan (AI)
+          </button>
+          {searchPlan.data ? (
+            <p role="status" className="text-slate-600">
+              {searchPlan.data.message}{' '}
+              {searchPlan.data.plan || searchPlan.data.existing_plan_id ? (
+                <Link className="underline" to="/ai-review/plans">
+                  Review it in Action Plans
+                </Link>
+              ) : null}
+            </p>
+          ) : null}
+          {searchPlan.isError ? (
+            <p role="alert">
+              {searchPlan.error instanceof ApiError ? searchPlan.error.message : 'Request failed'}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {feedback && (
         <p

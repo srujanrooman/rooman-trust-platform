@@ -220,3 +220,26 @@ Stacked on slice 2 (PR #18) and slice 1 (PR #17).
 - The existing compliance reports still use their own hard-coded control lists; they are not yet driven by this catalogue.
 - Stale-evidence reminders (tasks or notifications) are not built; coverage shows the state but nothing chases it.
 - Model-based mapping suggestions are not built.
+
+---
+
+## Slice 4 status: privacy depth (implemented on `feat/privacy-depth`)
+
+Stacked on slices 1-3 (PRs #17, #18, #19).
+
+**What exists now**
+
+- **Privacy incident register** (`privacy_incident`, migration `0038`, forced RLS). Each incident has a severity, a detection time and a notification deadline (72 hours by default, configurable per incident). The view shows hours remaining, an overdue flag and a late-notification flag. Flow: reported, assessing, then a decision (`notification_required` or `no_notification_required`), then notified (with reference and time), then closed. Out-of-order steps are refused. The database also enforces that a decision names a decider and that "notified" has a time and a reference.
+- **DPIA records** (`privacy_dpia`): one open DPIA per processing record (unique index). Draft, submitted, approved or rejected. Submitting needs at least one risk, a residual risk and a conclusion. Approving or rejecting needs `privacy.decision.sign`.
+- **Deterministic DPIA screener** (`dpia-screen-v1`): flags active processing records with sensitive categories, vulnerable subjects, restricted classification, cross-border transfer, or consent with no recorded mechanism. It is a prompt for review, not a legal determination.
+- **DPIA agent**: `POST /api/v1/ai/agents/dpia-screening/propose` proposes a plan of empty AI-origin drafts (tool `privacy.draft_dpia`, tier 2). Humans complete, submit and approve them.
+- **DSAR search-plan agent**: `POST /api/v1/ai/agents/dsar-search/propose`. It reads the request, the active processing inventory and legal holds, and proposes search tasks that inherit the request deadline. Safeguards: no search tasks before identity is verified; erasure requests get a "check legal holds and retention before any deletion" task; the plan contains only `workflow.create_task` steps, so it cannot delete anything; the envelope says deletion must go through a deletion assessment.
+- **Permissions**: `privacy.incident.manage`, `privacy.dpia.manage` and `privacy.decision.sign` (human only). The compliance officer holds them; tenant admin does not, matching the other privacy write permissions.
+- **UI**: "Incidents & DPIAs" page under Privacy & Compliance, and a "Propose search plan (AI)" button on the DSAR detail page.
+
+**Not done**
+
+- **Notices and consent**: not built. They need their own data model and legal text.
+- **Obligation rules**: the 72-hour window is a default, not a jurisdiction-aware rule. A jurisdiction-versioned obligation catalogue (for example India DPDP) is still open.
+- **DSAR matching**: it lists every active processing record, because records carry no link to specific subjects. It does not search real data.
+- **Notifications**: nothing alerts anyone as an incident deadline approaches.
