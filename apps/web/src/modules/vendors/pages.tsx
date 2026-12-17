@@ -373,6 +373,13 @@ export function VendorDetailPage() {
     onSuccess: setRisk,
   })
   const invite = useMutation({ mutationFn: () => postJson(`${base}/invite`), onSuccess: refresh })
+  const proposeAgent = useMutation({
+    mutationFn: () =>
+      postJson<{ plan: { id: string } | null; existing_plan_id: string | null; message: string }>(
+        '/api/v1/ai/agents/vendor-onboarding/propose',
+        { vendor_id: id },
+      ),
+  })
 
   const v = vendor.data
   if (vendor.isError) return <Alert tone="danger">{errText(vendor.error)}</Alert>
@@ -612,7 +619,29 @@ export function VendorDetailPage() {
             <Button variant="secondary" size="sm" onClick={() => assess.mutate()}>
               Run risk assessment
             </Button>
+            {can('ai.plan.create') ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="ml-2"
+                disabled={proposeAgent.isPending}
+                onClick={() => proposeAgent.mutate()}
+              >
+                Propose onboarding follow-ups (AI)
+              </Button>
+            ) : null}
           </div>
+          {proposeAgent.isError ? <Alert tone="danger">{errText(proposeAgent.error)}</Alert> : null}
+          {proposeAgent.data ? (
+            <p role="status" className="text-[var(--color-ink-muted)]">
+              {proposeAgent.data.message}{' '}
+              {proposeAgent.data.plan || proposeAgent.data.existing_plan_id ? (
+                <Link className="underline" to="/ai-review/plans">
+                  Review it in Action Plans
+                </Link>
+              ) : null}
+            </p>
+          ) : null}
           {risk ? (
             <div aria-live="polite" className="space-y-2">
               <p className="tabular-nums">

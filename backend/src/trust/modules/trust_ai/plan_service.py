@@ -194,7 +194,7 @@ def create_plan(
             title=title,
             goal=goal.strip(),
             status="proposed",
-            proposed_by_kind="ai" if p.kind == "ai" else "human",
+            proposed_by_kind="ai" if (p.kind == "ai" or agent_key) else "human",
             agent_key=agent_key,
             requested_by=p.user_id,
             source_job_id=source_job_id,
@@ -220,7 +220,7 @@ def create_plan(
             s.add(row)
             rows.append(row)
         s.flush()
-        _event(s, plan, p, "proposed", detail={"steps": len(rows)})
+        _event(s, plan, p, "proposed", detail={"steps": len(rows), "agent_key": agent_key})
         return _plan_view(plan, rows)
 
 
