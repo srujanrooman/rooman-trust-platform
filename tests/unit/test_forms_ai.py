@@ -10,6 +10,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from trust.modules.forms.ai_adapter import (
     apply_form_ai_result,
     authorize_and_summarize_submission,

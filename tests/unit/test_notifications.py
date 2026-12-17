@@ -8,6 +8,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from trust.modules.notifications import service
 from trust.modules.notifications.models import Notification, NotificationPreference
 from trust.platform.authorization.policy import Principal

@@ -9,7 +9,6 @@ import uuid
 
 import pytest
 from starlette.websockets import WebSocketDisconnect
-
 from tests.integration.test_contracts import _onboard_active_vendor
 
 pytestmark = pytest.mark.integration
@@ -382,6 +381,7 @@ def test_redlines_custom_fields_and_rounds_are_blocked_on_frozen_contracts(api) 
         assert resp.json().get("code") == "CONTRACT_NOT_EDITABLE", name
 
     from sqlalchemy import select
+
     from trust.modules.contracts.models import Contract
     from trust.shared.db import tenant_session
 

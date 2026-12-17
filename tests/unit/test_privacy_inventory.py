@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 
 import pytest
+
 from trust.modules.privacy_compliance.inventory import (
     _ALLOWED_TRANSITIONS,
     update_processing_record,

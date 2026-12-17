@@ -34,7 +34,11 @@ def upgrade() -> None:
         sa.Column("sso_url", sa.String(1000), nullable=False),
         sa.Column("slo_url", sa.String(1000), nullable=True),
         sa.Column("x509_cert", sa.Text(), nullable=False),
-        sa.Column("attribute_map_json", postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb")),
+        sa.Column(
+            "attribute_map_json",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'{}'::jsonb"),
+        ),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("true")),
         sa.Column("auto_provision", sa.Boolean(), nullable=False, server_default=sa.text("false")),
         sa.Column(
@@ -85,7 +89,11 @@ def upgrade() -> None:
         sa.Column("email", sa.String(320), nullable=True),
         sa.Column("first_name", sa.String(200), nullable=True),
         sa.Column("last_name", sa.String(200), nullable=True),
-        sa.Column("groups_json", postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb")),
+        sa.Column(
+            "groups_json",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'[]'::jsonb"),
+        ),
         sa.Column(
             "last_login_at",
             sa.DateTime(timezone=True),

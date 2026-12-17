@@ -14,9 +14,11 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
+import hmac
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any
 from xml.etree import ElementTree as ET
 
 from cryptography.hazmat.primitives import hashes
@@ -29,7 +31,11 @@ from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.context import PlatformContext
 from trust.platform.identity.models import AppUser
 from trust.platform.identity.saml_models import SamlAuthnRequest, SamlIdpConfig
-from trust.platform.identity.service import IssuedSession, _issue, create_session
+from trust.platform.identity.service import (
+    IssuedSession,
+    _issue,
+    create_session,
+)
 from trust.platform.tenancy.models import Membership, Tenant
 from trust.shared.db import tenant_session, user_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
@@ -51,8 +57,11 @@ def _b64decode(data: str) -> bytes:
 
 
 def _parse_saml_xml(xml_b64: str) -> ET.Element:
-    raw = _b64decode(xml_b64)
-    return ET.fromstring(raw)  # noqa: S314 - SAML responses are XML-DSig signed and signature-verified before processing
+    try:
+        raw = _b64decode(xml_b64)
+        return ET.fromstring(raw)  # noqa: S314 - SAML responses are XML-DSig signed and signature-verified before processing
+    except Exception as exc:
+        raise ValidationFailed(f"Invalid SAML XML: {exc}") from exc
 
 
 def _find_elements(root: ET.Element, tag: str, ns: str = SAML_NS) -> list[ET.Element]:
@@ -121,14 +130,18 @@ def _verify_xml_signature(root: ET.Element, cert_pem: str) -> None:
     signed_info_canonical = ET.tostring(signed_info_el, encoding="UTF-8")
 
     sig_alg_el = _find_element(signed_info_el, "SignatureMethod", SIG_NS)
-    sig_alg = sig_alg_el.get("Algorithm") if sig_alg_el is not None else ""
+    sig_alg = (sig_alg_el.get("Algorithm") or "") if sig_alg_el is not None else ""
+    if not sig_alg:
+        raise ValidationFailed("SAML signature missing SignatureMethod Algorithm")
     is_rsa = isinstance(public_key, rsa.RSAPublicKey)
     is_ec = isinstance(public_key, ec.EllipticCurvePublicKey)
 
     try:
-        if is_rsa and sig_alg is not None and "rsa-sha256" in sig_alg.lower():
-            public_key.verify(signature_bytes, signed_info_canonical, padding.PKCS1v15(), hashes.SHA256())
-        elif is_ec and sig_alg is not None and "ecdsa-sha256" in sig_alg.lower():
+        if is_rsa and "rsa-sha256" in sig_alg.lower():
+            public_key.verify(
+                signature_bytes, signed_info_canonical, padding.PKCS1v15(), hashes.SHA256()
+            )
+        elif is_ec and ("ecdsa-sha256" in sig_alg.lower()):
             public_key.verify(signature_bytes, signed_info_canonical, ec.ECDSA(hashes.SHA256()))
         else:
             raise ValidationFailed(f"unsupported signature algorithm: {sig_alg}")
@@ -177,6 +190,7 @@ def _parse_saml_response(root: ET.Element) -> dict[str, Any]:
     conditions_el = _find_element(assertion_el, "Conditions", SAML_NS)
     not_before = None
     not_on_or_after = None
+    audiences: list[str] = []
     if conditions_el is not None:
         nb = conditions_el.get("NotBefore")
         noa = conditions_el.get("NotOnOrAfter")
@@ -184,6 +198,18 @@ def _parse_saml_response(root: ET.Element) -> dict[str, Any]:
             not_before = datetime.fromisoformat(nb.replace("Z", "+00:00"))
         if noa:
             not_on_or_after = datetime.fromisoformat(noa.replace("Z", "+00:00"))
+        for aud_el in _find_elements(conditions_el, "Audience", SAML_NS):
+            if aud_el.text and aud_el.text.strip():
+                audiences.append(aud_el.text.strip())
+
+    in_response_to = root.get("InResponseTo")
+    recipient = None
+    if subject_el is not None:
+        scd_el = _find_element(subject_el, "SubjectConfirmationData", SAML_NS)
+        if scd_el is not None:
+            recipient = scd_el.get("Recipient")
+            if not in_response_to:
+                in_response_to = scd_el.get("InResponseTo")
 
     authn_statement_el = _find_element(assertion_el, "AuthnStatement", SAML_NS)
     authn_instant = None
@@ -202,8 +228,53 @@ def _parse_saml_response(root: ET.Element) -> dict[str, Any]:
         "not_before": not_before,
         "not_on_or_after": not_on_or_after,
         "authn_instant": authn_instant,
+        "in_response_to": in_response_to,
+        "recipient": recipient,
+        "audiences": audiences,
         "attributes": attrs,
     }
+
+
+def _sign_relay_state(
+    ctx: PlatformContext,
+    tenant_id: uuid.UUID,
+    request_id: str,
+    user_relay_state: str | None,
+) -> str:
+    payload = json.dumps(
+        {
+            "tid": str(tenant_id),
+            "rid": request_id,
+            "exp": int((_now() + timedelta(seconds=MAX_AUTHN_STATE_AGE_SECONDS)).timestamp()),
+            "rs": user_relay_state,
+        },
+        separators=(",", ":"),
+    ).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+    secret = ctx.settings.hash_pepper.get_secret_value().encode("utf-8")
+    sig = hmac.new(secret, b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{b64}.{sig}"
+
+
+def _verify_relay_state(ctx: PlatformContext, token: str) -> tuple[uuid.UUID, str, str | None]:
+    if "." not in token:
+        raise ValidationFailed("invalid SAML RelayState")
+    b64, sig = token.rsplit(".", 1)
+    secret = ctx.settings.hash_pepper.get_secret_value().encode("utf-8")
+    expected_sig = hmac.new(secret, b64.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected_sig):
+        raise ValidationFailed("invalid SAML RelayState signature")
+    try:
+        padded = b64 + "=" * (-len(b64) % 4)
+        data = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+        tenant_id = uuid.UUID(data["tid"])
+        request_id = str(data["rid"])
+        exp = int(data["exp"])
+    except Exception as exc:
+        raise ValidationFailed("malformed SAML RelayState") from exc
+    if exp < int(_now().timestamp()):
+        raise ValidationFailed("SAML RelayState has expired")
+    return tenant_id, request_id, data.get("rs")
 
 
 def _validate_saml_conditions(parsed: dict[str, Any]) -> None:
@@ -298,11 +369,15 @@ def list_idp_configs(
     """List SAML IdP configurations for the tenant. Requires tenant.admin."""
     authorize(p, "tenant.admin")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        rows = s.execute(
-            sa_select(SamlIdpConfig).where(
-                SamlIdpConfig.tenant_id == p.tenant_id
-            ).order_by(SamlIdpConfig.created_at.desc())
-        ).scalars().all()
+        rows = (
+            s.execute(
+                sa_select(SamlIdpConfig)
+                .where(SamlIdpConfig.tenant_id == p.tenant_id)
+                .order_by(SamlIdpConfig.created_at.desc())
+            )
+            .scalars()
+            .all()
+        )
         return [r.to_dict() for r in rows]
 
 
@@ -469,7 +544,7 @@ def create_authn_request(
         authn_xml = f"""<samlp:AuthnRequest xmlns:samlp="{SAMLP_NS}" xmlns:saml="{SAML_NS}"
     ID="{request_id}"
     Version="2.0"
-    IssueInstant="{issue_instant.strftime('%Y-%m-%dT%H:%M:%SZ')}"
+    IssueInstant="{issue_instant.strftime("%Y-%m-%dT%H:%M:%SZ")}"
     Destination="{idp_sso_url}"
     ProtocolBinding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
     AssertionConsumerServiceURL="{acs_url}">
@@ -491,11 +566,12 @@ def create_authn_request(
         s.add(req)
         s.flush()
 
+        signed_relay = _sign_relay_state(ctx, p.tenant_id, request_id, relay_state)
         return {
             "request_id": request_id,
             "destination": idp_sso_url,
             "saml_request": base64.b64encode(authn_xml.encode("utf-8")).decode(),
-            "relay_state": relay_state,
+            "relay_state": signed_relay,
             "expires_at": expires_at.isoformat(),
         }
 
@@ -508,11 +584,15 @@ def process_acs_response(
     p: Principal | None,
     saml_response: str,
     relay_state: str | None = None,
+    *,
+    expected_recipient: str | None = None,
+    expected_audience: str | None = None,
 ) -> IssuedSession:
     """Process a SAMLResponse from the IdP and issue a Rooman Trust session.
 
-    Requires no prior authentication (public endpoint). On success, issues
-    a session in the user's mapped tenant.
+    Requires no prior authentication (public endpoint). On success, resolves
+    tenant context via validated RelayState / AuthnRequest and issues a session
+    in the user's mapped tenant.
     """
     from trust.platform.identity.saml_models import SamlIdentity
 
@@ -522,10 +602,44 @@ def process_acs_response(
     if not issuer:
         raise ValidationFailed("SAML response missing Issuer")
 
-    tenant_id = p.tenant_id if p else None
-    actor_id = p.user_id if p else None
+    expected_rid: str | None = None
+    if p is not None:
+        tenant_id = p.tenant_id
+        actor_id: uuid.UUID | None = p.user_id
+        if relay_state and "." in relay_state:
+            rs_tid, rs_rid, _ = _verify_relay_state(ctx, relay_state)
+            if rs_tid != tenant_id:
+                raise ValidationFailed("SAML RelayState tenant mismatch")
+            expected_rid = rs_rid
+    else:
+        if not relay_state:
+            raise ValidationFailed("RelayState is required for SAML ACS")
+        tenant_id, expected_rid, _ = _verify_relay_state(ctx, relay_state)
+        actor_id = None
 
-    with tenant_session(cast(uuid.UUID, tenant_id), ctx.engine, actor_id) as s:
+    in_response_to: str | None = parsed["in_response_to"]
+    if expected_rid and in_response_to and in_response_to != expected_rid:
+        raise ValidationFailed("SAML InResponseTo does not match RelayState")
+    lookup_rid = expected_rid or in_response_to
+
+    with tenant_session(tenant_id, ctx.engine, actor_id) as s:
+        if lookup_rid is not None:
+            authn_req = s.execute(
+                sa_select(SamlAuthnRequest).where(
+                    SamlAuthnRequest.tenant_id == tenant_id,
+                    SamlAuthnRequest.request_id == lookup_rid,
+                )
+            ).scalar_one_or_none()
+            if authn_req is None:
+                raise ValidationFailed("unknown SAML AuthnRequest")
+            if authn_req.consumed:
+                raise ValidationFailed("SAML AuthnRequest has already been consumed")
+            if authn_req.expires_at <= _now():
+                raise ValidationFailed("SAML AuthnRequest has expired")
+            if authn_req.idp_entity_id != issuer:
+                raise ValidationFailed("SAML Issuer does not match AuthnRequest IdP")
+            authn_req.consumed = True
+
         cfg = s.execute(
             sa_select(SamlIdpConfig).where(
                 SamlIdpConfig.tenant_id == tenant_id,
@@ -538,6 +652,22 @@ def process_acs_response(
 
         _verify_xml_signature(root, cfg.x509_cert)
         _validate_saml_conditions(parsed)
+
+        if parsed["audiences"]:
+            exp_aud = (
+                expected_audience
+                or f"{ctx.settings.app_base_url.rstrip('/')}/api/v1/auth/saml/metadata"
+            )
+            if exp_aud not in parsed["audiences"]:
+                raise ValidationFailed("SAML assertion audience mismatch")
+
+        if parsed["recipient"]:
+            exp_rec = (
+                expected_recipient
+                or f"{ctx.settings.app_base_url.rstrip('/')}/api/v1/auth/saml/acs"
+            )
+            if parsed["recipient"] != exp_rec:
+                raise ValidationFailed("SAML assertion recipient mismatch")
 
         saml_subject = parsed["saml_subject"]
         if not saml_subject:
@@ -553,7 +683,9 @@ def process_acs_response(
 
         if saml_id is None:
             if not cfg.auto_provision:
-                raise Forbidden("SAML identity is not linked to an account", code="IDENTITY_NOT_LINKED")
+                raise Forbidden(
+                    "SAML identity is not linked to an account", code="IDENTITY_NOT_LINKED"
+                )
 
             attrs = parsed["attributes"]
             attr_map = cfg.attribute_map_json or {}
@@ -572,9 +704,7 @@ def process_acs_response(
             if not email:
                 raise Forbidden("SAML assertion missing email attribute", code="MISSING_EMAIL")
 
-            user = s.execute(
-                sa_select(AppUser).where(AppUser.email == email)
-            ).scalar_one_or_none()
+            user = s.execute(sa_select(AppUser).where(AppUser.email == email)).scalar_one_or_none()
             if user is None:
                 user = AppUser(
                     email=email,

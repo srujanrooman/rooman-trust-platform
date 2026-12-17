@@ -6,6 +6,7 @@ import uuid
 from dataclasses import dataclass
 
 import pytest
+
 from trust.modules.privacy_compliance.assessments import (
     _validate_assessment_target,
     resolve_retention_rules,

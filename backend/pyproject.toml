@@ -33,6 +33,7 @@ dev = [
   "pytest-cov>=5",
   "testcontainers[postgres]>=4.8",
   "fakeredis>=2.20",
+  "types-redis>=4.6",
   "ruff==0.17.7",
   "mypy>=1.11",
   "pip-audit>=2.7",

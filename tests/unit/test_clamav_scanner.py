@@ -1,6 +1,7 @@
 import socket
 
 import pytest
+
 from trust.shared.files import ClamAvScanner, MalwareScannerUnavailable, scanner_for
 from trust.shared.settings import Settings
 

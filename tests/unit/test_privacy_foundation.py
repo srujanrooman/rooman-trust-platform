@@ -7,7 +7,6 @@ from dataclasses import is_dataclass
 from typing import Any
 
 import pytest
-import trust.platform.tenancy.models  # noqa: F401
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -20,6 +19,8 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+
+import trust.platform.tenancy.models  # noqa: F401
 from trust.modules.privacy_compliance.errors import (
     OwnerAdapterNotConfigured,
     RetentionAnchorUnavailable,

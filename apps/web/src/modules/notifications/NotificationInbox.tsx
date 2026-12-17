@@ -4,7 +4,17 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ApiError } from '../../services/api'
-import { Alert, Badge, Button, Card, StatCard, Table, Td, Th, TableContainer } from '../../shared/theme'
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  StatCard,
+  Table,
+  Td,
+  Th,
+  TableContainer,
+} from '../../shared/theme'
 import {
   listNotifications,
   getUnreadCount,
@@ -120,11 +130,7 @@ export function NotificationInbox() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Badge
-              tone={unreadCount > 0 ? 'warning' : 'neutral'}
-            >
-              {unreadCount} unread
-            </Badge>
+            <Badge tone={unreadCount > 0 ? 'warning' : 'neutral'}>{unreadCount} unread</Badge>
             <Button
               variant="secondary"
               size="sm"
@@ -136,8 +142,18 @@ export function NotificationInbox() {
           </div>
         </div>
         <div className="mt-4 flex gap-6 text-xs">
-          <StatCard label="Unread" value={unreadCount} hint="requires attention" accent={unreadCount > 0 ? 'warning' : 'success'} />
-          <StatCard label="Total" value={notifications.length} hint="all notifications" accent="blue" />
+          <StatCard
+            label="Unread"
+            value={unreadCount}
+            hint="requires attention"
+            accent={unreadCount > 0 ? 'warning' : 'success'}
+          />
+          <StatCard
+            label="Total"
+            value={notifications.length}
+            hint="all notifications"
+            accent="blue"
+          />
         </div>
       </Card>
 
@@ -177,7 +193,11 @@ export function NotificationInbox() {
                 <tr key={n.id}>
                   <Td>{new Date(n.created_at).toLocaleString()}</Td>
                   <Td>
-                    <Badge tone={n.kind === 'error' ? 'danger' : n.kind === 'warning' ? 'warning' : 'info'}>
+                    <Badge
+                      tone={
+                        n.kind === 'error' ? 'danger' : n.kind === 'warning' ? 'warning' : 'info'
+                      }
+                    >
                       {n.kind}
                     </Badge>
                   </Td>
@@ -204,8 +224,8 @@ export function NotificationInbox() {
                     <Button
                       variant="ghost"
                       size="sm"
-                        onClick={() => handleDelete(n.id)}
-                        disabled={deleteMut.isPending}
+                      onClick={() => handleDelete(n.id)}
+                      disabled={deleteMut.isPending}
                     >
                       Delete
                     </Button>
