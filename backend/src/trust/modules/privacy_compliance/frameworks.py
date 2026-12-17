@@ -42,7 +42,44 @@ BUILTIN_PACKS: dict[str, tuple[str, str, list[dict[str, str]]]] = {
 }
 
 _STOP = frozenset(
-    ["the", "and", "for", "with", "that", "this", "from", "into", "over", "are", "was", "were", "been", "being", "have", "has", "had", "not", "but", "any", "all", "can", "may", "must", "will", "shall", "your", "their", "its", "our", "out", "per", "via", "use", "used", "using"]
+    [
+        "the",
+        "and",
+        "for",
+        "with",
+        "that",
+        "this",
+        "from",
+        "into",
+        "over",
+        "are",
+        "was",
+        "were",
+        "been",
+        "being",
+        "have",
+        "has",
+        "had",
+        "not",
+        "but",
+        "any",
+        "all",
+        "can",
+        "may",
+        "must",
+        "will",
+        "shall",
+        "your",
+        "their",
+        "its",
+        "our",
+        "out",
+        "per",
+        "via",
+        "use",
+        "used",
+        "using",
+    ]
 )
 
 
