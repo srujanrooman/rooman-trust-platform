@@ -230,17 +230,28 @@ export function RegisterPage() {
     email: '',
     password: '',
   })
-  const [done, setDone] = useState(false)
+  const [step, setStep] = useState<'form' | 'otp' | 'done'>('form')
+  const [otp, setOtp] = useState('')
+  const [resendMsg, setResendMsg] = useState<string | null>(null)
   const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }))
   const { error, busy, submit } = useSubmit(async () => {
     await postJson('/api/v1/auth/register', form)
-    setDone(true)
+    setStep('otp')
   })
-  if (done) {
+  const otpSubmit = useSubmit(async () => {
+    await postJson('/api/v1/auth/verify-email-otp', { email: form.email, otp: otp.trim() })
+    setStep('done')
+  })
+  const handleResend = async () => {
+    setResendMsg(null)
+    await postJson('/api/v1/auth/resend-verification-otp', { email: form.email })
+    setResendMsg('A new 6-digit OTP has been sent to your email.')
+  }
+  if (step === 'done') {
     return (
-      <AuthCard title="Check your details">
+      <AuthCard title="Email verified">
         <Alert tone="success" className="mb-4">
-          If this address can be registered, your organization has been created.
+          Your email is verified and your organization is ready.
         </Alert>
         <p className="text-sm text-[var(--color-ink-muted)]">
           You can now{' '}
@@ -249,6 +260,37 @@ export function RegisterPage() {
           </Link>
           .
         </p>
+      </AuthCard>
+    )
+  }
+  if (step === 'otp') {
+    return (
+      <AuthCard
+        title="Verify your email"
+        subtitle={`Enter the 6-digit OTP sent to ${form.email || 'your email'}.`}
+      >
+        {resendMsg && (
+          <Alert tone="info" className="mb-4">
+            {resendMsg}
+          </Alert>
+        )}
+        <form onSubmit={(e) => void otpSubmit.submit(e)}>
+          <Field label="6-digit OTP" value={otp} onChange={setOtp} autoComplete="one-time-code" />
+          <ErrorText error={otpSubmit.error} />
+          <Submit busy={otpSubmit.busy}>Verify &amp; Complete</Submit>
+        </form>
+        <div className="mt-4 flex items-center justify-between text-sm text-[var(--color-ink-muted)]">
+          <button
+            type="button"
+            className="text-[var(--color-link)] underline"
+            onClick={() => void handleResend()}
+          >
+            Resend OTP
+          </button>
+          <Link className="text-[var(--color-link)] underline" to="/login">
+            Back to sign in
+          </Link>
+        </div>
       </AuthCard>
     )
   }

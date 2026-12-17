@@ -13,6 +13,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi.testclient import TestClient
+
 from trust.api.app import create_app
 from trust.platform.identity.mailer import CapturingMailer
 from trust.platform.identity.oidc import StaticJwksProvider

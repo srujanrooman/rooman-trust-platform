@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from trust.modules.privacy_compliance.compliance_reports import (
     FRAMEWORKS,
     REPORT_FORMATS,
@@ -191,18 +192,14 @@ def test_generate_report_unsupported_framework(
     fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
 ) -> None:
     with pytest.raises(ValidationFailed):
-        generate_report(
-            ctx, p, framework="invalid", framework_version="2024", report_format="json"
-        )
+        generate_report(ctx, p, framework="invalid", framework_version="2024", report_format="json")
 
 
 def test_generate_report_unsupported_format(
     fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
 ) -> None:
     with pytest.raises(ValidationFailed):
-        generate_report(
-            ctx, p, framework="soc2", framework_version="2024", report_format="xml"
-        )
+        generate_report(ctx, p, framework="soc2", framework_version="2024", report_format="xml")
 
 
 def test_generate_report_with_date_range(

@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 import pytest
 from pydantic import SecretStr
+
 from trust.modules.trust_ai.providers import (
     ApprovedCloudProvider,
     ModelRequest,

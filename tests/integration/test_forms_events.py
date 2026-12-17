@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from sqlalchemy import select, text
+
 from trust.api.app import create_app
 from trust.modules.forms import events as forms_events
 from trust.modules.forms import service, submissions

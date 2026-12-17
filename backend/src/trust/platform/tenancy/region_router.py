@@ -10,14 +10,14 @@ from pydantic import BaseModel, Field
 
 from trust.platform.authorization.policy import Principal
 from trust.platform.context import PlatformContext
-from trust.platform.identity.auth import get_principal
+from trust.platform.identity.auth import get_ctx, get_principal
 from trust.platform.tenancy import region as region_service
 
 router = APIRouter(prefix="/api/v1/tenancy/regions", tags=["regions"])
 
 
 def _ctx(request: Request) -> PlatformContext:
-            return request.app.state.ctx
+    return get_ctx(request)
 
 
 # --- Schemas ---

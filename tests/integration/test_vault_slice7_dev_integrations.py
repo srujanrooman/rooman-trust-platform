@@ -9,11 +9,11 @@ from pathlib import Path
 
 import httpx
 import pytest
-from trust.modules.vault.credentials import rotate_with_adapter
-from trust.platform.authorization.policy import Principal
-
 from tests.integration.conftest import PASSWORD, Api
 from tests.integration.test_vault import _make_platform_admin, _membership_id
+
+from trust.modules.vault.credentials import rotate_with_adapter
+from trust.platform.authorization.policy import Principal
 
 # Add local workspace packages so tests run without editable pip install
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,11 +37,17 @@ class _AsgiTransport(httpx.BaseTransport):
         self._tc = test_client
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        return self._tc.request(
+        resp = self._tc.request(
             request.method,
             str(request.url.raw_path.decode("ascii")),
             headers=dict(request.headers),
             content=request.content,
+        )
+        return httpx.Response(
+            status_code=resp.status_code,
+            headers=list(resp.headers.multi_items()),
+            content=resp.content,
+            request=request,
         )
 
 

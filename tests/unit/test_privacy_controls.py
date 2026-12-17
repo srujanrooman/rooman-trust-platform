@@ -6,6 +6,7 @@ import inspect
 import uuid
 
 import pytest
+
 from trust.modules.privacy_compliance.controls import (
     VALID_CONTROL_STATUSES,
     update_control,

@@ -8,6 +8,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+
 from trust.api.app import create_app
 from trust.modules.vendors.catalogue import ACTION_PERMISSION, TRANSITIONS
 from trust.modules.workflow.models import (

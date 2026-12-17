@@ -33,7 +33,11 @@ def upgrade() -> None:
         sa.Column("framework_version", sa.String(32), nullable=False),
         sa.Column("report_format", sa.String(16), nullable=False),
         sa.Column("status", sa.String(24), nullable=False, server_default="generating"),
-        sa.Column("filters_json", postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb")),
+        sa.Column(
+            "filters_json",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'{}'::jsonb"),
+        ),
         sa.Column("date_from", sa.DateTime(timezone=True), nullable=True),
         sa.Column("date_to", sa.DateTime(timezone=True), nullable=True),
         sa.Column("row_count", sa.Integer(), nullable=False, server_default="0"),
@@ -48,7 +52,9 @@ def upgrade() -> None:
             server_default=sa.func.now(),
         ),
         sa.ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_compliance_report_tenant"),
-        sa.ForeignKeyConstraint(["generated_by"], ["app_user.id"], name="fk_compliance_report_user"),
+        sa.ForeignKeyConstraint(
+            ["generated_by"], ["app_user.id"], name="fk_compliance_report_user"
+        ),
     )
     op.create_index("ix_compliance_report_tenant_id", "compliance_report", ["tenant_id"])
     op.create_index("ix_compliance_report_framework", "compliance_report", ["framework"])

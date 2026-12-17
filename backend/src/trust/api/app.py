@@ -22,6 +22,7 @@ from trust.api.health import router as health_router
 from trust.api.integrations_router import router as integrations_router
 from trust.api.workspace.router import router as workspace_router
 from trust.modules.billing.router import router as billing_router
+from trust.modules.calendar.router import router as calendar_router
 from trust.modules.contracts.events import (
     sign_subscription as contracts_sign_subscription,
 )
@@ -49,6 +50,7 @@ from trust.modules.privacy_compliance.frameworks_router import router as grc_fra
 from trust.modules.privacy_compliance.router import router as privacy_router
 from trust.modules.trust_ai.plan_router import router as trust_ai_plan_router
 from trust.modules.trust_ai.router import router as trust_ai_router
+from trust.modules.trust_ai.training_router import router as ai_training_router
 from trust.modules.vault.router import router as vault_router
 from trust.modules.vendors.router import router as vendors_router
 from trust.modules.workflow.router import router as workflow_router
@@ -274,12 +276,14 @@ def create_app(
     app.include_router(forms_router)
     app.include_router(billing_router)
     app.include_router(documents_router)
+    app.include_router(calendar_router)
     app.include_router(workflow_router)
     app.include_router(notifications_router)
     app.include_router(vault_router)
     app.include_router(trust_ai_router)
     app.include_router(trust_ai_plan_router)
     app.include_router(ai_agents_router)
+    app.include_router(ai_training_router)
     app.include_router(privacy_router)
     app.include_router(grc_frameworks_router)
     app.include_router(privacy_depth_router)

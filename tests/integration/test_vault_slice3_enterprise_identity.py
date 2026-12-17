@@ -5,6 +5,8 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from tests.integration.conftest import Api
+
 from trust.platform.authorization.policy import Principal
 from trust.platform.enterprise_identity.directory import (
     DirectoryGroupRecord,
@@ -12,8 +14,6 @@ from trust.platform.enterprise_identity.directory import (
     MockDirectoryConnector,
     sync_directory_connection,
 )
-
-from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
 
