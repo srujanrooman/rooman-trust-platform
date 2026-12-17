@@ -11,10 +11,12 @@ Refuses to run unless TRUST_ENV is 'development' or 'test'.
 from __future__ import annotations
 
 import os
+import sys
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -408,7 +410,7 @@ def _seed_tenant(
 
     with tenant_session(tenant_id, ctx.engine, admin_p.user_id) as s:
         sub_id = s.execute(
-            select(FormSubmission.id).where(FormSubmission.form_id == form_id)
+            select(FormSubmission.id).where(FormSubmission.form_id == form_id).limit(1)
         ).scalar_one_or_none()
     if sub_id is None:
         form_subs.create_submission(
@@ -543,6 +545,21 @@ def _seed_tenant(
             data_subjects=["vendor_representatives"],
             data_classification="internal",
             owner_department="Procurement & Legal",
+        )
+
+    if spec.slug_hint == "acme-healthcare-india":
+        repo_root = str(Path(__file__).resolve().parents[1])
+        if repo_root not in sys.path:
+            sys.path.insert(0, repo_root)
+        from scripts.acme_demo_data import expand_acme_healthcare_india
+
+        expand_acme_healthcare_india(
+            ctx,
+            tenant_id=tenant_id,
+            admin_p=admin_p,
+            compliance_p=compliance_p,
+            password=password,
+            ensure_secondary_user=_ensure_secondary_user,
         )
 
     return {
