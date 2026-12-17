@@ -5,7 +5,9 @@ import type {
   AiHumanReviewStatus,
   AiJobStatus,
   AiJobView,
+  AiLedgerEntry,
   AiModule,
+  AiPlanView,
   AiResultDetail,
   AiResultReviewResponse,
   AiReviewDecision,
@@ -111,3 +113,24 @@ export function updateTenantAiRoutingPolicy(
     body: JSON.stringify({ ai_routing_policy }),
   })
 }
+
+export const listAiPlans = (status?: string): Promise<{ items: AiPlanView[] }> =>
+  apiFetch<{ items: AiPlanView[] }>(
+    `/api/v1/ai/plans${status ? `?status=${encodeURIComponent(status)}` : ''}`,
+  )
+
+export const getAiPlan = (id: string): Promise<AiPlanView> =>
+  apiFetch<AiPlanView>(`/api/v1/ai/plans/${id}`)
+
+export const decideAiPlan = (
+  id: string,
+  action: 'approve' | 'reject' | 'execute' | 'cancel',
+  reason?: string,
+): Promise<AiPlanView> =>
+  postJson<AiPlanView>(
+    `/api/v1/ai/plans/${id}/${action}`,
+    action === 'approve' || action === 'reject' ? { reason: reason ?? null } : undefined,
+  )
+
+export const getAiLedger = (): Promise<{ items: AiLedgerEntry[] }> =>
+  apiFetch<{ items: AiLedgerEntry[] }>('/api/v1/ai/ledger?limit=50')

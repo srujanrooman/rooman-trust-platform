@@ -20,6 +20,7 @@ pytestmark = pytest.mark.integration
 
 BACKEND = Path(__file__).resolve().parents[2] / "backend"
 DOCUMENT_0021_PERMS = {"document.read", "document.write", "document.share"}
+AI_PLAN_0036_PERMS = {"ai.plan.create", "ai.plan.read", "ai.plan.decide"}
 
 
 @contextmanager
@@ -135,7 +136,7 @@ def test_0021_document_library_upgrade_downgrade_and_recovery() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0037"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0038"
             assert (
                 c.execute(text("SELECT to_regclass('public.library_document')")).scalar_one()
                 == "library_document"
@@ -178,11 +179,14 @@ def test_fresh_install_step_ownership_and_catalogue_parity() -> None:
         with engine.connect() as c:
             assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
             perms = set(c.execute(text("SELECT key FROM permission")).scalars())
-        assert perms == set(PERMISSIONS) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS
+        assert (
+            perms
+            == set(PERMISSIONS) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS - AI_PLAN_0036_PERMS
+        )
         for role_key, (_, expected) in ROLES.items():
             assert (
                 _role_perms(engine, role_key)
-                == set(expected) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS
+                == set(expected) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS - AI_PLAN_0036_PERMS
             ), role_key
 
 
@@ -208,7 +212,7 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0037"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0038"
             assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
             assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
             assert (
@@ -318,7 +322,7 @@ def test_0005_downgrade_to_0004_reupgrade_and_db_integrity_constraints() -> None
         for role_key, (_, expected) in ROLES.items():
             assert (
                 _role_perms(engine, role_key)
-                == set(expected) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS
+                == set(expected) - PRIVACY_0008_PERMS - DOCUMENT_0021_PERMS - AI_PLAN_0036_PERMS
             ), role_key
 
 
@@ -642,9 +646,12 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
                 == "uq_retention_rule_active_key"
             )
             perms = set(c.execute(text("SELECT key FROM permission")).scalars())
-        assert perms == set(PERMISSIONS) - DOCUMENT_0021_PERMS
+        assert perms == set(PERMISSIONS) - DOCUMENT_0021_PERMS - AI_PLAN_0036_PERMS
         for role_key, (_, expected) in ROLES.items():
-            assert _role_perms(engine, role_key) == set(expected) - DOCUMENT_0021_PERMS, role_key
+            assert (
+                _role_perms(engine, role_key)
+                == set(expected) - DOCUMENT_0021_PERMS - AI_PLAN_0036_PERMS
+            ), role_key
 
         # Explicit least-privilege checks
         ta_perms = _role_perms(engine, "tenant_admin")
@@ -688,7 +695,10 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
         with engine.connect() as c:
             assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0008"
         for role_key, (_, expected) in ROLES.items():
-            assert _role_perms(engine, role_key) == set(expected) - DOCUMENT_0021_PERMS, role_key
+            assert (
+                _role_perms(engine, role_key)
+                == set(expected) - DOCUMENT_0021_PERMS - AI_PLAN_0036_PERMS
+            ), role_key
 
 
 def test_0008_permission_seeding_fails_fast_on_preexisting_keys() -> None:
@@ -1570,9 +1580,9 @@ def test_0035_grants_delete_on_contract_approval_only_and_is_reversible() -> Non
             assert can_delete(c, "contract_approval") is True
 
 
-def test_alembic_history_has_a_single_head_0035() -> None:
+def test_alembic_history_has_a_single_head_0038() -> None:
     from alembic.script import ScriptDirectory
 
     cfg = Config(str(BACKEND / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND / "migrations"))
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["0037"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["0038"]

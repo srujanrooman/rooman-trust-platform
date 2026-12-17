@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 
 from trust import __version__
+from trust.api.ai_tools import build_tool_registry
 from trust.api.ai_wiring import build_ai_gateway
 from trust.api.health import router as health_router
 from trust.api.integrations_router import router as integrations_router
@@ -44,6 +45,7 @@ from trust.modules.privacy_compliance.compliance_reports_router import (
     router as compliance_reports_router,
 )
 from trust.modules.privacy_compliance.router import router as privacy_router
+from trust.modules.trust_ai.plan_router import router as trust_ai_plan_router
 from trust.modules.trust_ai.router import router as trust_ai_router
 from trust.modules.trust_ai.training_router import router as ai_training_router
 from trust.modules.vault.router import router as vault_router
@@ -126,6 +128,7 @@ def create_app(
     )
     app.state.ctx = ctx
     app.state.ai_gateway = build_ai_gateway(ctx.engine)
+    app.state.ai_tool_registry = build_tool_registry()
     app.state.rate_limiter = build_redis_limiter(s.redis_url)
     app.state.metrics = {"requests_total": 0, "requests_4xx": 0, "requests_5xx": 0}
 
@@ -275,6 +278,7 @@ def create_app(
     app.include_router(notifications_router)
     app.include_router(vault_router)
     app.include_router(trust_ai_router)
+    app.include_router(trust_ai_plan_router)
     app.include_router(ai_training_router)
     app.include_router(privacy_router)
     app.include_router(compliance_reports_router)
