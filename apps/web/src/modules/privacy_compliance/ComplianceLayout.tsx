@@ -74,6 +74,11 @@ export function ComplianceLayout({
               Frameworks
             </NavLink>
           ) : null}
+          {canRead || can('privacy.incident.manage') || can('privacy.dpia.manage') ? (
+            <NavLink to="/compliance/incidents" className={linkCls}>
+              Incidents &amp; DPIAs
+            </NavLink>
+          ) : null}
           {canRead || can('privacy.hold.manage') ? (
             <NavLink to="/compliance/holds" className={linkCls}>
               Legal Holds

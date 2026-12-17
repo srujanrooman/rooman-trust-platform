@@ -22,6 +22,7 @@ BACKEND = Path(__file__).resolve().parents[2] / "backend"
 DOCUMENT_0021_PERMS = {"document.read", "document.write", "document.share"}
 AI_PLAN_0036_PERMS = {"ai.plan.create", "ai.plan.read", "ai.plan.decide"}
 GRC_0037_PERMS = {"grc.mapping.decide"}
+PRIVACY_0038_PERMS = {"privacy.incident.manage", "privacy.dpia.manage", "privacy.decision.sign"}
 
 
 @contextmanager
@@ -137,7 +138,7 @@ def test_0021_document_library_upgrade_downgrade_and_recovery() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0039"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0040"
             assert (
                 c.execute(text("SELECT to_regclass('public.library_document')")).scalar_one()
                 == "library_document"
@@ -187,6 +188,7 @@ def test_fresh_install_step_ownership_and_catalogue_parity() -> None:
             - DOCUMENT_0021_PERMS
             - AI_PLAN_0036_PERMS
             - GRC_0037_PERMS
+            - PRIVACY_0038_PERMS
         )
         for role_key, (_, expected) in ROLES.items():
             assert (
@@ -196,6 +198,7 @@ def test_fresh_install_step_ownership_and_catalogue_parity() -> None:
                 - DOCUMENT_0021_PERMS
                 - AI_PLAN_0036_PERMS
                 - GRC_0037_PERMS
+                - PRIVACY_0038_PERMS
             ), role_key
 
 
@@ -221,7 +224,7 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0039"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0040"
             assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
             assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
             assert (
@@ -336,6 +339,7 @@ def test_0005_downgrade_to_0004_reupgrade_and_db_integrity_constraints() -> None
                 - DOCUMENT_0021_PERMS
                 - AI_PLAN_0036_PERMS
                 - GRC_0037_PERMS
+                - PRIVACY_0038_PERMS
             ), role_key
 
 
@@ -659,11 +663,22 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
                 == "uq_retention_rule_active_key"
             )
             perms = set(c.execute(text("SELECT key FROM permission")).scalars())
-        assert perms == set(PERMISSIONS) - DOCUMENT_0021_PERMS - AI_PLAN_0036_PERMS - GRC_0037_PERMS
+        assert (
+            perms
+            == set(PERMISSIONS)
+            - DOCUMENT_0021_PERMS
+            - AI_PLAN_0036_PERMS
+            - GRC_0037_PERMS
+            - PRIVACY_0038_PERMS
+        )
         for role_key, (_, expected) in ROLES.items():
             assert (
                 _role_perms(engine, role_key)
-                == set(expected) - DOCUMENT_0021_PERMS - AI_PLAN_0036_PERMS - GRC_0037_PERMS
+                == set(expected)
+                - DOCUMENT_0021_PERMS
+                - AI_PLAN_0036_PERMS
+                - GRC_0037_PERMS
+                - PRIVACY_0038_PERMS
             ), role_key
 
         # Explicit least-privilege checks
@@ -710,7 +725,11 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
         for role_key, (_, expected) in ROLES.items():
             assert (
                 _role_perms(engine, role_key)
-                == set(expected) - DOCUMENT_0021_PERMS - AI_PLAN_0036_PERMS - GRC_0037_PERMS
+                == set(expected)
+                - DOCUMENT_0021_PERMS
+                - AI_PLAN_0036_PERMS
+                - GRC_0037_PERMS
+                - PRIVACY_0038_PERMS
             ), role_key
 
 
@@ -1593,9 +1612,9 @@ def test_0035_grants_delete_on_contract_approval_only_and_is_reversible() -> Non
             assert can_delete(c, "contract_approval") is True
 
 
-def test_alembic_history_has_a_single_head_0039() -> None:
+def test_alembic_history_has_a_single_head_0040() -> None:
     from alembic.script import ScriptDirectory
 
     cfg = Config(str(BACKEND / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND / "migrations"))
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["0039"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["0040"]

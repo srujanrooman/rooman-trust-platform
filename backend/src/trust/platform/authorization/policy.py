@@ -42,6 +42,7 @@ HUMAN_ONLY = frozenset(
         "ai.result.review",
         "ai.plan.decide",
         "grc.mapping.decide",
+        "privacy.decision.sign",
         "role.assign",
         "vendor.approve",
         "user.manage",

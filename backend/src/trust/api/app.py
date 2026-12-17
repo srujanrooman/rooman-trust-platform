@@ -45,6 +45,7 @@ from trust.modules.notifications.router import router as notifications_router
 from trust.modules.privacy_compliance.compliance_reports_router import (
     router as compliance_reports_router,
 )
+from trust.modules.privacy_compliance.depth_router import router as privacy_depth_router
 from trust.modules.privacy_compliance.frameworks_router import router as grc_frameworks_router
 from trust.modules.privacy_compliance.router import router as privacy_router
 from trust.modules.trust_ai.plan_router import router as trust_ai_plan_router
@@ -285,6 +286,7 @@ def create_app(
     app.include_router(ai_training_router)
     app.include_router(privacy_router)
     app.include_router(grc_frameworks_router)
+    app.include_router(privacy_depth_router)
     app.include_router(compliance_reports_router)
     app.include_router(sign_router)
     app.include_router(integrations_router)
