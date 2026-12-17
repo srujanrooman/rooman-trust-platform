@@ -177,11 +177,11 @@ def test_foreign_or_garbled_redis_frames_are_ignored() -> None:
 
 def test_build_collab_hub_without_redis_url_is_in_process() -> None:
     hub = build_collab_hub(None)
-    assert hub._redis is None  # noqa: SLF001
+    assert hub._redis is None
     assert PRESENCE_PREFIX.startswith("trust:collab:")
 
 
 @pytest.mark.parametrize("url", ["redis://localhost:6379/0"])
 def test_build_collab_hub_with_redis_url_builds_a_redis_backed_hub(url: str) -> None:
     hub = build_collab_hub(url)
-    assert hub._redis is not None  # noqa: SLF001
+    assert hub._redis is not None
