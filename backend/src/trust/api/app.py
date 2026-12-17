@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
 
 from trust import __version__
+from trust.api.ai_agents_router import router as ai_agents_router
 from trust.api.ai_tools import build_tool_registry
 from trust.api.ai_wiring import build_ai_gateway
 from trust.api.health import router as health_router
@@ -276,6 +277,7 @@ def create_app(
     app.include_router(vault_router)
     app.include_router(trust_ai_router)
     app.include_router(trust_ai_plan_router)
+    app.include_router(ai_agents_router)
     app.include_router(privacy_router)
     app.include_router(compliance_reports_router)
     app.include_router(sign_router)

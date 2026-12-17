@@ -169,3 +169,31 @@ Spec consensus: prove one vertical workflow. Proposed slices, each shippable:
 - If the server dies mid-execution a plan stays `executing`; there is no recovery sweeper yet.
 - Only one tool is registered. More tools arrive with slices 2-5.
 - No model produces plans yet. Plans come from callers (human or agent identity); the vendor-onboarding agent in slice 2 is the first producer.
+
+---
+
+## Slice 2 status: vendor onboarding agent (implemented on `feat/vendor-onboarding-agent`, uncommitted)
+
+Built on slice 1 (this branch is stacked on `feat/ai-platform-core`, PR #17).
+
+**What exists now**
+
+- `POST /api/v1/ai/agents/vendor-onboarding/propose {vendor_id}` runs the agent (`backend/src/trust/api/ai_agents.py`).
+- The agent reads the vendor and its gaps through the vendor service, so vendor permissions and tenant scope still apply. It is deterministic: no model is involved yet.
+- It writes a transparency envelope. Verified claims cite the vendor record or the gap report; AI findings that nobody confirmed appear only as inferred.
+- It proposes a plan (marked AI-proposed, `agent_key = vendor_onboarding_v1`) with up to three steps:
+  1. `vendor.assess_risk` (tier 2, new tool): records the advisory assessment.
+  2. `workflow.create_task`: chase missing or expired documents.
+  3. `workflow.create_task`: review task, only when the vendor has submitted.
+- A second request while a plan is open returns that plan instead of creating a duplicate.
+- UI: "Propose onboarding follow-ups (AI)" on the vendor page, linking to Action Plans.
+
+**What the agent deliberately cannot do**
+
+- It cannot verify documents, approve or reject a vendor, set the risk tier, invite the vendor or send email. Those need human judgement or reach outside the tenant, and no such tool is registered.
+- The plan runs only after a human approves it, and it runs as that human.
+
+**Not done yet (from the roadmap line for slice 2)**
+
+- Proposed privacy record, contract request and vault access request. They need tools in privacy, contracts and vault, which have stricter permissions and need their own design.
+- A model-written envelope. The facts here come from code, which is deliberate for a first, testable version.
