@@ -9,13 +9,16 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from trust.modules.documents import library
 from trust.modules.documents.models import LibraryDocument, LibraryVersion
 from trust.platform.authorization.policy import Principal
 from trust.shared.errors import Conflict, Forbidden
 
 
-def _principal(user_id: uuid.UUID, perms: frozenset[str] = frozenset({"document.read", "document.write"})) -> Principal:
+def _principal(
+    user_id: uuid.UUID, perms: frozenset[str] = frozenset({"document.read", "document.write"})
+) -> Principal:
     return Principal(
         user_id=user_id,
         tenant_id=uuid.uuid4(),

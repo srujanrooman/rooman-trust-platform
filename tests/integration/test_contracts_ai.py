@@ -11,6 +11,8 @@ from typing import Any
 
 import pytest
 from sqlalchemy import text
+from tests.integration.conftest import PASSWORD, Account, Api
+
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.contracts.ai_adapter import authorize_and_summarize_contract
 from trust.modules.contracts.doc_access import (
@@ -32,8 +34,6 @@ from trust.shared.ai_ports import ActorSnapshot
 from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.errors import Conflict, Forbidden, NotFound
 from trust.shared.settings import Settings
-
-from tests.integration.conftest import PASSWORD, Account, Api
 
 pytestmark = pytest.mark.integration
 

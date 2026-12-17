@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from sqlalchemy import select, text
+
 from trust.modules.privacy_compliance.controls import (
     create_control,
     get_control,

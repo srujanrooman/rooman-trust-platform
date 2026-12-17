@@ -18,8 +18,8 @@ cp .env.example .env   # optional; defaults to http://127.0.0.1:8000
 
 ## Environment Variables
 
-| Variable | Default | Description |
-|---|---|---|
+| Variable            | Default                 | Description                               |
+| ------------------- | ----------------------- | ----------------------------------------- |
 | `VITE_API_BASE_URL` | `http://127.0.0.1:8000` | Base URL for the Rooman Trust backend API |
 
 ## Common Commands
@@ -63,12 +63,14 @@ apps/web/src/
 ## Route Map
 
 ### Public Routes
+
 - `/login`, `/register`, `/accept-invitation`, `/forgot-password`, `/reset-password`
 - `/shared-contract/:token` (external contract review)
 - `/sign/:token` (contract signing portal)
 - `/f/:token` (public form submission)
 
 ### Authenticated Routes (inside `Shell`)
+
 - `/` — Workspace dashboard & search
 - `/team` — Tenant members & roles
 - `/vendors`, `/vendors/:id` — Vendor management

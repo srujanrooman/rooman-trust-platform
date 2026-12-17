@@ -232,7 +232,7 @@ def build_collab_hub(redis_url: str | None) -> CollabHub:
     if not redis_url:
         return CollabHub()
     try:
-        from redis import asyncio as redis_asyncio  # noqa: PLC0415 - optional dependency
+        from redis import asyncio as redis_asyncio  # type: ignore[import-untyped]  # noqa: PLC0415 - optional dependency
 
         return CollabHub(redis_asyncio.from_url(redis_url, decode_responses=True))
     except Exception:  # noqa: BLE001

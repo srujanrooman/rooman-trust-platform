@@ -124,7 +124,7 @@ def register_organization(
             correlation_id=correlation_id,
         )
         if ctx.settings.require_email_verification:
-            identity.send_verification_email(ctx, s, user)
+            identity.send_verification_otp(ctx, s, user)
 
 
 # ----------------------------------------------------------------- invitations

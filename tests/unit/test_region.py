@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from trust.platform.authorization.policy import Principal
 from trust.platform.tenancy import region as region_service
 from trust.platform.tenancy.models import Region, Tenant
@@ -140,7 +141,9 @@ def mock_tenant_session(fake_session: FakeSession) -> Any:
         yield mock
 
 
-def test_create_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_create_region(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     result = region_service.create_region(
         ctx,
         p,
@@ -156,14 +159,23 @@ def test_create_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_t
     assert result["id"] is not None
 
 
-def test_create_region_duplicate(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
-    region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
+def test_create_region_duplicate(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
+    region_service.create_region(
+        ctx, p, region_code="us-east-1", display_name="US East", provider="aws"
+    )
     with pytest.raises(Conflict):
-        region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East 2", provider="aws")
+        region_service.create_region(
+            ctx, p, region_code="us-east-1", display_name="US East 2", provider="aws"
+        )
 
 
-def test_list_regions(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_list_regions(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
+
     r1 = Region(
         id=_uuid.uuid4(),
         region_code="us-east-1",
@@ -185,22 +197,32 @@ def test_list_regions(fake_session: FakeSession, ctx: Any, p: Principal, mock_te
     assert codes == {"us-east-1", "eu-west-1"}
 
 
-def test_get_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
-    created = region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
+def test_get_region(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
+    created = region_service.create_region(
+        ctx, p, region_code="us-east-1", display_name="US East", provider="aws"
+    )
     fetched = region_service.get_region(ctx, p, created["id"])
     assert fetched["id"] == created["id"]
     assert fetched["region_code"] == "us-east-1"
 
 
-def test_get_region_not_found(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_get_region_not_found(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
 
     with pytest.raises(NotFound):
         region_service.get_region(ctx, p, str(_uuid.uuid4()))
 
 
-def test_update_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
-    created = region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
+def test_update_region(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
+    created = region_service.create_region(
+        ctx, p, region_code="us-east-1", display_name="US East", provider="aws"
+    )
     updated = region_service.update_region(
         ctx,
         p,
@@ -210,16 +232,24 @@ def test_update_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_t
     assert updated["display_name"] == "US East 2"
 
 
-def test_delete_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
-    created = region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
+def test_delete_region(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
+    created = region_service.create_region(
+        ctx, p, region_code="us-east-1", display_name="US East", provider="aws"
+    )
     deleted = region_service.delete_region(ctx, p, created["id"])
     assert deleted["deleted"] is True
 
 
-def test_delete_region_with_tenants(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_delete_region_with_tenants(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
 
-    region = region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
+    region = region_service.create_region(
+        ctx, p, region_code="us-east-1", display_name="US East", provider="aws"
+    )
     tenant = Tenant(
         id=_uuid.uuid4(),
         slug="test-tenant",
@@ -234,10 +264,14 @@ def test_delete_region_with_tenants(fake_session: FakeSession, ctx: Any, p: Prin
         region_service.delete_region(ctx, p, region["id"])
 
 
-def test_assign_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_assign_region(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
 
-    region = region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
+    region = region_service.create_region(
+        ctx, p, region_code="us-east-1", display_name="US East", provider="aws"
+    )
     tenant = Tenant(
         id=_uuid.uuid4(),
         slug="test-tenant",
@@ -253,10 +287,14 @@ def test_assign_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_t
     assert result["region_code"] == "us-east-1"
 
 
-def test_get_tenant_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_get_tenant_region(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
 
-    region = region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
+    region = region_service.create_region(
+        ctx, p, region_code="us-east-1", display_name="US East", provider="aws"
+    )
     tenant = Tenant(
         id=_uuid.uuid4(),
         slug="test-tenant",
@@ -271,7 +309,9 @@ def test_get_tenant_region(fake_session: FakeSession, ctx: Any, p: Principal, mo
     assert result["region_code"] == "us-east-1"
 
 
-def test_get_tenant_region_none(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_get_tenant_region_none(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
 
     tenant = Tenant(
@@ -287,10 +327,14 @@ def test_get_tenant_region_none(fake_session: FakeSession, ctx: Any, p: Principa
     assert result is None
 
 
-def test_check_residency_allowed_same_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_check_residency_allowed_same_region(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
 
-    region = region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
+    region = region_service.create_region(
+        ctx, p, region_code="us-east-1", display_name="US East", provider="aws"
+    )
     tenant = Tenant(
         id=_uuid.uuid4(),
         slug="test-tenant",
@@ -318,10 +362,14 @@ def test_check_residency_allowed_same_region(fake_session: FakeSession, ctx: Any
     assert result is True
 
 
-def test_check_residency_denied_cross_region(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_check_residency_denied_cross_region(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
 
-    region = region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
+    region = region_service.create_region(
+        ctx, p, region_code="us-east-1", display_name="US East", provider="aws"
+    )
     tenant = Tenant(
         id=_uuid.uuid4(),
         slug="test-tenant",
@@ -349,7 +397,9 @@ def test_check_residency_denied_cross_region(fake_session: FakeSession, ctx: Any
         region_service.check_residency_allowed(ctx, p2, "eu-west-1")
 
 
-def test_check_residency_no_region_assigned(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_check_residency_no_region_assigned(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
 
     tenant = Tenant(
@@ -379,9 +429,13 @@ def test_check_residency_no_region_assigned(fake_session: FakeSession, ctx: Any,
     assert result is True
 
 
-def test_get_tenant_region_code(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_get_tenant_region_code(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
 
-    region = region_service.create_region(ctx, p, region_code="us-east-1", display_name="US East", provider="aws")
+    region = region_service.create_region(
+        ctx, p, region_code="us-east-1", display_name="US East", provider="aws"
+    )
     tenant = Tenant(
         id=p.tenant_id,  # Use the same tenant_id as the principal
         slug="test-tenant",

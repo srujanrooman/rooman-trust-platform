@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from trust.modules.privacy_compliance.models import (
     ComplianceControl,
+    ComplianceReport,
     DeletionAssessment,
     EvidenceItem,
     ProcessingRecord,
@@ -20,57 +21,33 @@ from trust.platform.audit.service import record_tenant_event
 from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.context import PlatformContext
 from trust.shared.db import tenant_session
-from trust.shared.errors import ValidationFailed
+from trust.shared.errors import NotFound, ValidationFailed
 
 FRAMEWORKS = ("soc2", "iso27001")
 REPORT_FORMATS = ("json", "pdf")
 REPORT_STATUSES = ("generating", "completed", "failed")
 
 
-class ComplianceReport:
-    """In-memory representation of a generated compliance report."""
-
-    id: uuid.UUID
-    tenant_id: uuid.UUID
-    framework: str
-    framework_version: str
-    report_format: str
-    status: str
-    filters_json: dict[str, Any]
-    date_from: datetime | None
-    date_to: datetime | None
-    row_count: int
-    content_type: str
-    generated_by: uuid.UUID
-    generated_at: datetime
-    download_expires_at: datetime | None
-    created_at: datetime | None
-    content: dict[str, Any]
-
-    def __init__(self, **kwargs: Any) -> None:
-        for k, v in kwargs.items():
-            setattr(self, k, v)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "id": str(self.id),
-            "tenant_id": str(self.tenant_id),
-            "framework": self.framework,
-            "framework_version": self.framework_version,
-            "report_format": self.report_format,
-            "status": self.status,
-            "filters_json": self.filters_json,
-            "date_from": self.date_from.isoformat() if self.date_from else None,
-            "date_to": self.date_to.isoformat() if self.date_to else None,
-            "row_count": self.row_count,
-            "content_type": self.content_type,
-            "generated_by": str(self.generated_by),
-            "generated_at": self.generated_at.isoformat() if self.generated_at else None,
-            "download_expires_at": (
-                self.download_expires_at.isoformat() if self.download_expires_at else None
-            ),
-            "created_at": self.created_at.isoformat() if self.created_at else None,
-        }
+def _report_to_dict(r: ComplianceReport) -> dict[str, Any]:
+    return {
+        "id": str(r.id),
+        "tenant_id": str(r.tenant_id),
+        "framework": r.framework,
+        "framework_version": r.framework_version,
+        "report_format": r.report_format,
+        "status": r.status,
+        "filters_json": r.filters_json,
+        "date_from": r.date_from.isoformat() if r.date_from else None,
+        "date_to": r.date_to.isoformat() if r.date_to else None,
+        "row_count": r.row_count,
+        "content_type": r.content_type or "application/json",
+        "generated_by": str(r.generated_by),
+        "generated_at": r.generated_at.isoformat() if r.generated_at else None,
+        "download_expires_at": (
+            r.download_expires_at.isoformat() if r.download_expires_at else None
+        ),
+        "created_at": r.created_at.isoformat() if r.created_at else None,
+    }
 
 
 def _now() -> datetime:
@@ -135,6 +112,7 @@ def _map_framework_controls(framework: str) -> list[dict[str, Any]]:
 
 # --- Evidence gathering from existing modules ---
 
+
 def _gather_controls(s: Session, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
     rows = s.scalars(
         select(ComplianceControl).where(ComplianceControl.tenant_id == tenant_id)
@@ -142,10 +120,13 @@ def _gather_controls(s: Session, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
     return [
         {
             "id": str(r.id),
-            "control_key": r.control_code,
+            "control_code": r.control_code,
+            "framework": r.framework,
             "title": r.title,
             "description": r.description,
             "status": r.status,
+            "implemented": r.status == "implemented",
+            "updated_at": r.updated_at.isoformat() if r.updated_at else None,
         }
         for r in rows
     ]
@@ -157,10 +138,11 @@ def _gather_evidence(s: Session, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
         {
             "id": str(r.id),
             "title": r.title,
-            "kind": r.evidence_type,
+            "evidence_type": r.evidence_type,
             "status": r.status,
+            "scan_status": r.scan_status,
             "collected_at": r.collected_at.isoformat() if r.collected_at else None,
-            "verified": r.verified_by is not None and r.verified_at is not None,
+            "verified": r.status == "verified" or r.verified_at is not None,
         }
         for r in rows
     ]
@@ -173,11 +155,12 @@ def _gather_assessments(s: Session, tenant_id: uuid.UUID) -> list[dict[str, Any]
     return [
         {
             "id": str(r.id),
-            "subject_id": str(r.subject_id),
+            "subject_id": str(r.subject_id) if r.subject_id else None,
             "subject_ref": r.subject_ref,
+            "scope_module": r.scope_module,
             "status": r.status,
-            "eligible": r.status in ("planned", "dry_run_completed"),
-            "reason": r.summary_json.get("reason") if isinstance(r.summary_json, dict) else None,
+            "hold_blocked": r.hold_blocked,
+            "eligible": not r.hold_blocked and r.status == "eligible",
             "assessed_at": r.assessed_at.isoformat() if r.assessed_at else None,
         }
         for r in rows
@@ -185,9 +168,7 @@ def _gather_assessments(s: Session, tenant_id: uuid.UUID) -> list[dict[str, Any]
 
 
 def _gather_inventory(s: Session, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
-    rows = s.scalars(
-        select(ProcessingRecord).where(ProcessingRecord.tenant_id == tenant_id)
-    ).all()
+    rows = s.scalars(select(ProcessingRecord).where(ProcessingRecord.tenant_id == tenant_id)).all()
     return [
         {
             "id": str(r.id),
@@ -202,6 +183,7 @@ def _gather_inventory(s: Session, tenant_id: uuid.UUID) -> list[dict[str, Any]]:
 
 
 # --- Report generation ---
+
 
 def generate_report(
     ctx: PlatformContext,
@@ -253,9 +235,7 @@ def generate_report(
             "summary": {
                 "total_controls": len(framework_controls),
                 "implemented_controls": sum(
-                    1
-                    for c in controls
-                    if c.get("implemented") or c.get("status") == "implemented"
+                    1 for c in controls if c.get("implemented") or c.get("status") == "implemented"
                 ),
                 "total_evidence": len(evidence),
                 "verified_evidence": sum(1 for e in evidence if e.get("verified")),
@@ -267,16 +247,33 @@ def generate_report(
 
         # Serialize content
         if report_format == "json":
-            json.dumps(report_content, indent=2).encode("utf-8")
+            content_bytes = json.dumps(report_content, indent=2).encode("utf-8")
             content_type = "application/json"
         else:
-            # PDF placeholder - in production, use a PDF library
-            _build_pdf_placeholder(report_content).encode("utf-8")
+            content_bytes = _build_pdf_bytes(report_content)
             content_type = "application/pdf"
 
-        # Store report
-        # We'll store in-memory since there's no model yet; audit + return
         row_count = len(controls) + len(evidence) + len(assessments) + len(inventory)
+        report = ComplianceReport(
+            id=report_id,
+            tenant_id=p.tenant_id,
+            framework=framework,
+            framework_version=framework_version,
+            report_format=report_format,
+            status="completed",
+            filters_json=filters,
+            date_from=date_from,
+            date_to=date_to,
+            row_count=row_count,
+            content_bytes=content_bytes,
+            content_type=content_type,
+            generated_by=p.user_id,
+            generated_at=now,
+            download_expires_at=None,
+            created_at=now,
+        )
+        s.add(report)
+        s.flush()
 
         _audit(
             s,
@@ -290,52 +287,63 @@ def generate_report(
             },
         )
 
-        return {
-            "id": str(report_id),
-            "tenant_id": str(p.tenant_id),
-            "framework": framework,
-            "framework_version": framework_version,
-            "report_format": report_format,
-            "status": "completed",
-            "filters_json": filters,
-            "date_from": date_from.isoformat() if date_from else None,
-            "date_to": date_to.isoformat() if date_to else None,
-            "row_count": row_count,
-            "content_type": content_type,
-            "generated_by": str(p.user_id),
-            "generated_at": now.isoformat(),
-            "content": report_content,
-        }
+        out = _report_to_dict(report)
+        out["content"] = report_content
+        return out
 
 
-def _build_pdf_placeholder(content: dict[str, Any]) -> str:
-    """Build a text-based PDF placeholder. In production, use a real PDF library."""
+def _build_pdf_bytes(content: dict[str, Any]) -> bytes:
+    """Build a valid minimal PDF document containing the compliance report summary."""
     lines = [
         "Rooman Trust - Compliance Evidence Report",
-        "=" * 50,
         f"Framework: {content['framework']} {content['framework_version']}",
         f"Generated: {content['generated_at']}",
-        f"Generated by: {content['generated_by']}",
         f"Tenant: {content['tenant_id']}",
-        "",
-        "SUMMARY",
-        "-" * 20,
+        "SUMMARY:",
     ]
     for k, v in content["summary"].items():
         lines.append(f"  {k}: {v}")
-    lines.append("")
-    lines.append("CONTROLS")
-    lines.append("-" * 20)
+    lines.append("CONTROLS:")
     for c in content["controls"]:
         lines.append(f"  {c['id']}: {c['title']} ({c['category']})")
-    lines.append("")
-    lines.append("EVIDENCE")
-    lines.append("-" * 20)
+    lines.append("EVIDENCE:")
     for e in content["evidence"]:
-        lines.append(f"  {e['id']}: {e['title']} ({e['kind']})")
-    lines.append("")
-    lines.append("End of report")
-    return "\n".join(lines)
+        lines.append(f"  {e['id']}: {e['title']} ({e['evidence_type']})")
+
+    def _esc(text: str) -> str:
+        return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    stream_ops = ["BT", "/F1 10 Tf", "50 760 Td", "14 TL"]
+    for line in lines[:45]:
+        stream_ops.append(f"({_esc(line)}) Tj T*")
+    stream_ops.append("ET")
+    stream_data = "\n".join(stream_ops).encode("latin-1", errors="replace")
+
+    objs = [
+        b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n",
+        b"2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n",
+        b"3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+        b"/Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> endobj\n",
+        f"4 0 obj << /Length {len(stream_data)} >>\nstream\n".encode("ascii")
+        + stream_data
+        + b"\nendstream\nendobj\n",
+        b"5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj\n",
+    ]
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets: list[int] = []
+    for obj in objs:
+        offsets.append(len(pdf))
+        pdf.extend(obj)
+    xref_pos = len(pdf)
+    pdf.extend(f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets:
+        pdf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    pdf.extend(
+        f"trailer << /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode(
+            "ascii"
+        )
+    )
+    return bytes(pdf)
 
 
 def list_reports(
@@ -347,11 +355,36 @@ def list_reports(
     limit: int = 50,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """List generated compliance reports."""
+    """List persisted compliance reports for the tenant."""
     _require_permission(p, "privacy.read")
-    # Since we don't persist reports to DB yet (in-memory generation), return empty
-    # with a note that reports are generated on-demand
-    return {"items": [], "limit": limit, "offset": offset}
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        stmt = select(ComplianceReport).where(ComplianceReport.tenant_id == p.tenant_id)
+        if framework:
+            stmt = stmt.where(ComplianceReport.framework == framework)
+        if status:
+            stmt = stmt.where(ComplianceReport.status == status)
+        stmt = stmt.order_by(ComplianceReport.created_at.desc()).limit(limit).offset(offset)
+        rows = list(s.scalars(stmt).all())
+        return {"items": [_report_to_dict(r) for r in rows], "limit": limit, "offset": offset}
+
+
+def get_report(
+    ctx: PlatformContext,
+    p: Principal,
+    report_id: uuid.UUID,
+) -> dict[str, Any]:
+    """Retrieve a single persisted compliance report by ID."""
+    _require_permission(p, "privacy.read")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        row = s.scalars(
+            select(ComplianceReport).where(
+                ComplianceReport.id == report_id,
+                ComplianceReport.tenant_id == p.tenant_id,
+            )
+        ).first()
+        if row is None:
+            raise NotFound("compliance report not found")
+        return _report_to_dict(row)
 
 
 def get_report_frameworks() -> dict[str, Any]:
