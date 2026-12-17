@@ -1,5 +1,6 @@
 import pytest
 from pydantic import ValidationError
+
 from trust.shared.settings import Settings
 
 GOOD_PROD = {

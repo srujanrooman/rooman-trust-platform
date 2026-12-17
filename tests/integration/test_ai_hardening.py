@@ -13,6 +13,9 @@ from typing import Any
 import pytest
 from pydantic import SecretStr
 from sqlalchemy import text
+from tests.integration.conftest import Api
+from tests.integration.test_contracts_ai import _onboard_active_vendor
+
 from trust.api.ai_wiring import build_ai_gateway
 from trust.modules.trust_ai.gateway import QuotaExceededError
 from trust.modules.trust_ai.prompts import create_draft_template, publish_template
@@ -27,9 +30,6 @@ from trust.platform.context import build_context
 from trust.shared.db import tenant_session, unscoped_session
 from trust.shared.errors import Conflict
 from trust.shared.settings import Settings
-
-from tests.integration.conftest import Api
-from tests.integration.test_contracts_ai import _onboard_active_vendor
 
 pytestmark = pytest.mark.integration
 

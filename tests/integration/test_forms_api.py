@@ -5,10 +5,10 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from tests.integration.conftest import PASSWORD, Account, Api
+
 from trust.modules.forms import attachments as forms_attachments
 from trust.shared.files import EICAR, ScanVerdict
-
-from tests.integration.conftest import PASSWORD, Account, Api
 
 pytestmark = pytest.mark.integration
 

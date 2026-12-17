@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select, text
 from sqlalchemy.exc import InternalError, ProgrammingError
+
 from trust.modules.privacy_compliance.events import (
     PRIVACY_LEGAL_HOLD_PLACED,
     PRIVACY_LEGAL_HOLD_RELEASED,

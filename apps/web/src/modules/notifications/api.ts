@@ -58,7 +58,9 @@ export interface PreferenceUpdate {
   in_app_enabled?: boolean
 }
 
-export async function listNotifications(params: NotificationListParams = {}): Promise<NotificationListResponse> {
+export async function listNotifications(
+  params: NotificationListParams = {},
+): Promise<NotificationListResponse> {
   const qs = new URLSearchParams()
   if (params.status) qs.set('status', params.status)
   if (params.kind) qs.set('kind', params.kind)
@@ -83,7 +85,6 @@ export async function markAllRead(): Promise<{ marked_read: number }> {
   return apiFetch<{ marked_read: number }>('/api/v1/notifications/read-all', {
     method: 'POST',
   })
-
 }
 
 export async function deleteNotification(notificationId: string): Promise<{ deleted: boolean }> {

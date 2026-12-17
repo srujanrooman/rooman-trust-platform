@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+
 from trust.modules.trust_ai.tasks import TASK_REGISTRY
 from trust.modules.vendors.ai_adapter import apply_vendor_ai_result
 from trust.modules.vendors.analysis import RuleBasedAnalyzer

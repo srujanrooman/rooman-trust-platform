@@ -11,6 +11,7 @@ from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
+
 from trust.api.app import create_app
 from trust.platform.authorization.policy import Principal
 from trust.shared.rate_limiter import RateLimiter
@@ -160,6 +161,7 @@ def test_app_enforces_429_and_retry_after_on_auth_and_authenticated_routes(monke
     import uuid
 
     from fastapi import Depends
+
     from trust.platform.identity import auth as auth_mod
 
     app = create_app()
@@ -248,6 +250,7 @@ class _StubLimiter:
 
 def test_api_key_routes_are_throttled_per_ip_before_authentication() -> None:
     from fastapi.testclient import TestClient
+
     from trust.api.app import create_app
     from trust.shared.settings import Settings
 

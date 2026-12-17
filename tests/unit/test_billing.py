@@ -7,6 +7,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from trust.modules.billing import service
 from trust.modules.billing.models import (
     BillingInvoice,
@@ -52,21 +53,25 @@ class FakeSession:
         if isinstance(obj, SubscriptionPlan):
             if obj.id is None:
                 import uuid as _uuid
+
                 obj.id = _uuid.uuid4()
             self._plans.append(obj)
         elif isinstance(obj, CustomerSubscription):
             if obj.id is None:
                 import uuid as _uuid
+
                 obj.id = _uuid.uuid4()
             self._subscriptions.append(obj)
         elif isinstance(obj, BillingInvoice):
             if obj.id is None:
                 import uuid as _uuid
+
                 obj.id = _uuid.uuid4()
             self._invoices.append(obj)
         elif isinstance(obj, BillingUsageRecord):
             if obj.id is None:
                 import uuid as _uuid
+
                 obj.id = _uuid.uuid4()
             self._usage.append(obj)
 
@@ -146,7 +151,9 @@ class FakeSession:
 
         # Handle subscription_id == UUID
         if "subscription_id" in where_str:
-            match = re.search(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", where_str)
+            match = re.search(
+                r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", where_str
+            )
             if match:
                 target_sid = uuid.UUID(match.group(1))
                 if hasattr(item, "subscription_id") and item.subscription_id != target_sid:
@@ -154,7 +161,9 @@ class FakeSession:
 
         # Handle tenant_id == UUID
         if "tenant_id" in where_str:
-            match = re.search(r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", where_str)
+            match = re.search(
+                r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", where_str
+            )
             if match:
                 target_tid = uuid.UUID(match.group(1))
                 if hasattr(item, "tenant_id") and item.tenant_id != target_tid:
@@ -208,7 +217,9 @@ def mock_tenant_session(fake_session: FakeSession) -> Any:
         yield mock
 
 
-def test_create_plan(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_create_plan(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     result = service.create_plan(
         ctx,
         p,
@@ -255,8 +266,11 @@ def test_create_plan_negative_price(
         service.create_plan(ctx, p, plan_key="neg", name="Negative", price_cents=-100)
 
 
-def test_list_plans(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_list_plans(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
+
     key1 = f"tp-free-{_uuid.uuid4().hex[:8]}"
     service.create_plan(ctx, p, plan_key=key1, name="Free", price_cents=0)
 
@@ -267,19 +281,25 @@ def test_list_plans(fake_session: FakeSession, ctx: Any, p: Principal, mock_tena
     assert len(plans_inactive) == 1
 
 
-def test_get_plan(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_get_plan(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     created = service.create_plan(ctx, p, plan_key="tp-ent", name="Enterprise", price_cents=49900)
     fetched = service.get_plan(ctx, p, uuid.UUID(created["id"]))
     assert fetched["id"] == created["id"]
     assert fetched["name"] == "Enterprise"
 
 
-def test_get_plan_not_found(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_get_plan_not_found(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     with pytest.raises(NotFound):
         service.get_plan(ctx, p, uuid.uuid4())
 
 
-def test_update_plan(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_update_plan(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     created = service.create_plan(ctx, p, plan_key="tp-basic", name="Basic", price_cents=4900)
     updated = service.update_plan(
         ctx,
@@ -292,7 +312,9 @@ def test_update_plan(fake_session: FakeSession, ctx: Any, p: Principal, mock_ten
     assert updated["price_cents"] == 5900
 
 
-def test_delete_plan(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_delete_plan(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     created = service.create_plan(ctx, p, plan_key="tp-temp", name="Temp", price_cents=100)
     deleted = service.delete_plan(ctx, p, uuid.UUID(created["id"]))
     assert deleted["deleted"] is True
@@ -315,7 +337,9 @@ def test_delete_plan_with_active_subscription(
         service.delete_plan(ctx, p, uuid.UUID(plan["id"]))
 
 
-def test_create_subscription(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_create_subscription(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     plan = service.create_plan(ctx, p, plan_key="tp-sub-plan", name="Sub Plan", price_cents=19900)
     result = service.create_subscription(
         ctx,
@@ -343,7 +367,9 @@ def test_create_subscription_inactive_plan(
         )
 
 
-def test_list_subscriptions(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_list_subscriptions(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     plan = service.create_plan(ctx, p, plan_key="tp-list-plan", name="List Plan", price_cents=100)
     customer_id = uuid.uuid4()
     service.create_subscription(ctx, p, customer_id=customer_id, plan_id=uuid.UUID(plan["id"]))
@@ -355,17 +381,27 @@ def test_list_subscriptions(fake_session: FakeSession, ctx: Any, p: Principal, m
     assert len(subs_filtered) == 1
 
 
-def test_cancel_subscription(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
-    plan = service.create_plan(ctx, p, plan_key="tp-cancel-plan", name="Cancel Plan", price_cents=100)
-    sub = service.create_subscription(ctx, p, customer_id=uuid.uuid4(), plan_id=uuid.UUID(plan["id"]))
+def test_cancel_subscription(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
+    plan = service.create_plan(
+        ctx, p, plan_key="tp-cancel-plan", name="Cancel Plan", price_cents=100
+    )
+    sub = service.create_subscription(
+        ctx, p, customer_id=uuid.uuid4(), plan_id=uuid.UUID(plan["id"])
+    )
     result = service.cancel_subscription(ctx, p, uuid.UUID(sub["id"]), at_period_end=False)
     assert result["status"] == "canceled"
     assert result["canceled_at"] is not None
 
 
-def test_create_invoice(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_create_invoice(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     plan = service.create_plan(ctx, p, plan_key="tp-inv-plan", name="Inv Plan", price_cents=100)
-    sub = service.create_subscription(ctx, p, customer_id=uuid.uuid4(), plan_id=uuid.UUID(plan["id"]))
+    sub = service.create_subscription(
+        ctx, p, customer_id=uuid.uuid4(), plan_id=uuid.UUID(plan["id"])
+    )
     inv = service.create_invoice(
         ctx,
         p,
@@ -379,18 +415,26 @@ def test_create_invoice(fake_session: FakeSession, ctx: Any, p: Principal, mock_
     assert inv["invoice_number"].startswith("INV-")
 
 
-def test_mark_invoice_paid(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_mark_invoice_paid(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     plan = service.create_plan(ctx, p, plan_key="tp-pay-plan", name="Pay Plan", price_cents=100)
-    sub = service.create_subscription(ctx, p, customer_id=uuid.uuid4(), plan_id=uuid.UUID(plan["id"]))
+    sub = service.create_subscription(
+        ctx, p, customer_id=uuid.uuid4(), plan_id=uuid.UUID(plan["id"])
+    )
     inv = service.create_invoice(ctx, p, subscription_id=uuid.UUID(sub["id"]), amount_cents=100)
     result = service.mark_invoice_paid(ctx, p, uuid.UUID(inv["id"]))
     assert result["status"] == "paid"
     assert result["paid_at"] is not None
 
 
-def test_record_usage(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_record_usage(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     plan = service.create_plan(ctx, p, plan_key="tp-usage-plan", name="Usage Plan", price_cents=100)
-    sub = service.create_subscription(ctx, p, customer_id=uuid.uuid4(), plan_id=uuid.UUID(plan["id"]))
+    sub = service.create_subscription(
+        ctx, p, customer_id=uuid.uuid4(), plan_id=uuid.UUID(plan["id"])
+    )
     usage = service.record_usage(
         ctx,
         p,
@@ -402,11 +446,19 @@ def test_record_usage(fake_session: FakeSession, ctx: Any, p: Principal, mock_te
     assert usage["quantity"] == 1500
 
 
-def test_list_usage(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_list_usage(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     plan = service.create_plan(ctx, p, plan_key="tp-usage-list", name="Usage List", price_cents=100)
-    sub = service.create_subscription(ctx, p, customer_id=uuid.uuid4(), plan_id=uuid.UUID(plan["id"]))
-    service.record_usage(ctx, p, subscription_id=uuid.UUID(sub["id"]), metric="tp-api_calls", quantity=100)
-    service.record_usage(ctx, p, subscription_id=uuid.UUID(sub["id"]), metric="tp-storage_gb", quantity=50)
+    sub = service.create_subscription(
+        ctx, p, customer_id=uuid.uuid4(), plan_id=uuid.UUID(plan["id"])
+    )
+    service.record_usage(
+        ctx, p, subscription_id=uuid.UUID(sub["id"]), metric="tp-api_calls", quantity=100
+    )
+    service.record_usage(
+        ctx, p, subscription_id=uuid.UUID(sub["id"]), metric="tp-storage_gb", quantity=50
+    )
 
     # List all usage (fake session doesn't filter by metric due to parameterized queries)
     usage = service.list_usage(ctx, p)
@@ -415,6 +467,3 @@ def test_list_usage(fake_session: FakeSession, ctx: Any, p: Principal, mock_tena
     # List by subscription_id
     usage_by_sub = service.list_usage(ctx, p, subscription_id=uuid.UUID(sub["id"]))
     assert len(usage_by_sub["items"]) == 2
-
-
-

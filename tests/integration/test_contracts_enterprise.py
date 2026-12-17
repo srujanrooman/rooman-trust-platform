@@ -6,10 +6,10 @@ import uuid
 from datetime import date, timedelta
 
 import pytest
+from tests.integration.test_contracts import _onboard_active_vendor
+
 from trust.modules.contracts import enterprise
 from trust.modules.contracts.documents import build_docx_bytes
-
-from tests.integration.test_contracts import _onboard_active_vendor
 
 
 @pytest.mark.integration
@@ -515,6 +515,7 @@ def test_parallel_delegated_approvals_sequential_signing_recurring_obligations_a
     from datetime import UTC, datetime
 
     from sqlalchemy import text
+
     from trust.modules.privacy_compliance.models import LegalHold
     from trust.shared.db import tenant_session
 

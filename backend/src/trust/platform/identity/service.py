@@ -7,6 +7,7 @@ error is raised; errors are raised after the `with` block exits.
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -450,6 +451,57 @@ def verify_email(ctx: PlatformContext, token: str) -> None:
                 ok = True
     if not ok:
         raise ValidationFailed("verification token is invalid or expired", code="TOKEN_INVALID")
+
+
+def send_verification_otp(ctx: PlatformContext, s: Session, user: AppUser) -> None:
+    """Generate a 6-digit email verification OTP and deliver it via the configured mailer."""
+    otp = f"{secrets.randbelow(1_000_000):06d}"
+    s.add(
+        EmailVerificationToken(
+            user_id=user.id,
+            token_hash=sha256_hex(f"{user.email}:{otp}"),
+            expires_at=_now() + timedelta(minutes=10),
+        )
+    )
+    ctx.mailer.send(
+        Email(
+            user.email,
+            "Verify your Rooman Trust organization",
+            f"Your Rooman Trust verification OTP is: {otp}\n\nThis code expires in 10 minutes.",
+        )
+    )
+
+
+def verify_email_otp(ctx: PlatformContext, email: str, otp: str) -> None:
+    """Verify a 6-digit email OTP for an unverified user account."""
+    norm_email = normalize_email(email)
+    clean_otp = otp.strip()
+    ok = False
+    with unscoped_session(ctx.engine) as s:
+        user = s.execute(select(AppUser).where(AppUser.email == norm_email)).scalar_one_or_none()
+        if user is not None:
+            row = s.execute(
+                select(EmailVerificationToken).where(
+                    EmailVerificationToken.user_id == user.id,
+                    EmailVerificationToken.token_hash == sha256_hex(f"{norm_email}:{clean_otp}"),
+                    EmailVerificationToken.used_at.is_(None),
+                )
+            ).scalar_one_or_none()
+            if row is not None and row.expires_at > _now():
+                user.email_verified = True
+                row.used_at = _now()
+                ok = True
+    if not ok:
+        raise ValidationFailed("verification OTP is invalid or expired", code="OTP_INVALID")
+
+
+def resend_verification_otp(ctx: PlatformContext, email: str) -> None:
+    """Resend a 6-digit verification OTP if the user exists and is not yet verified."""
+    norm_email = normalize_email(email)
+    with unscoped_session(ctx.engine) as s:
+        user = s.execute(select(AppUser).where(AppUser.email == norm_email)).scalar_one_or_none()
+        if user is not None and not user.email_verified:
+            send_verification_otp(ctx, s, user)
 
 
 def change_password(

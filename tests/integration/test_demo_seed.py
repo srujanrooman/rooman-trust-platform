@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.seed_demo_data import DEMO_TENANTS, seed_demo_data  # noqa: E402
+
 from trust.modules.contracts.models import Contract  # noqa: E402
 from trust.modules.forms.models import Form, FormSubmission  # noqa: E402
 from trust.modules.privacy_compliance.models import (  # noqa: E402
@@ -27,8 +29,6 @@ from trust.modules.trust_ai.models import AiJob  # noqa: E402
 from trust.modules.vault.models import VaultItem  # noqa: E402
 from trust.modules.vendors.models import Vendor  # noqa: E402
 from trust.shared.db import tenant_session  # noqa: E402
-
-from scripts.seed_demo_data import DEMO_TENANTS, seed_demo_data  # noqa: E402
 
 pytestmark = pytest.mark.integration
 

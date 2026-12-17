@@ -46,6 +46,11 @@ import { AuditPage } from '../modules/audit/AuditPage'
 import { NotificationInbox } from '../modules/notifications/NotificationInbox'
 import { NotificationPreferences } from '../modules/notifications/NotificationPreferences'
 import { SettingsPage } from '../modules/settings/SettingsPage'
+import { WorkflowPage } from '../modules/workflow/WorkflowPage'
+import { CalendarPage } from '../modules/calendar/CalendarPage'
+import { BillingPage } from '../modules/billing/BillingPage'
+import { UebaPage } from '../modules/vault/UebaPage'
+import { AiTrainingPage } from '../modules/trust_ai/AiTrainingPage'
 import { MembersPage } from '../modules/identity/MembersPage'
 import { EnterpriseIdentityPage } from '../modules/identity/EnterpriseIdentityPage'
 import { DashboardPage, ModulePlaceholder, NotFoundPage } from '../modules/pages'
@@ -91,6 +96,7 @@ export const routes: RouteObject[] = [
       { path: 'ai-review/queue', element: <AiReviewQueuePage /> },
       { path: 'ai-review/results/:resultId', element: <AiResultDetailPage /> },
       { path: 'ai-review/settings', element: <AiSettingsPage /> },
+      { path: 'ai-review/training', element: <AiTrainingPage /> },
       { path: 'compliance', element: <ComplianceOverviewPage /> },
       { path: 'compliance/requests/:id', element: <DsarDetailPage /> },
       { path: 'compliance/controls', element: <ControlsPage /> },
@@ -101,6 +107,10 @@ export const routes: RouteObject[] = [
       { path: 'audit', element: <AuditPage /> },
       { path: 'notifications', element: <NotificationInbox /> },
       { path: 'notifications/preferences', element: <NotificationPreferences /> },
+      { path: 'workflow', element: <WorkflowPage /> },
+      { path: 'calendar', element: <CalendarPage /> },
+      { path: 'billing', element: <BillingPage /> },
+      { path: 'ueba', element: <UebaPage /> },
       { path: 'settings', element: <SettingsPage /> },
       ...NAV_ITEMS.filter(
         (n) =>

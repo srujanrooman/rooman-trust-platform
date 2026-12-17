@@ -64,8 +64,12 @@ class CustomerSubscription(Base):
     __tablename__ = "customer_subscription"
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_customer_subscription_tenant"),
-        ForeignKeyConstraint(["customer_id"], ["app_user.id"], name="fk_customer_subscription_customer"),
-        ForeignKeyConstraint(["plan_id"], ["billing_plan.id"], name="fk_customer_subscription_plan"),
+        ForeignKeyConstraint(
+            ["customer_id"], ["app_user.id"], name="fk_customer_subscription_customer"
+        ),
+        ForeignKeyConstraint(
+            ["plan_id"], ["billing_plan.id"], name="fk_customer_subscription_plan"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -75,9 +79,15 @@ class CustomerSubscription(Base):
     customer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     plan_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, server_default="active")
-    current_period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=_FALSE)
+    current_period_start: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    current_period_end: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    cancel_at_period_end: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=_FALSE
+    )
     canceled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     trial_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     trial_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -92,8 +102,12 @@ class CustomerSubscription(Base):
             "customer_id": str(self.customer_id),
             "plan_id": str(self.plan_id),
             "status": self.status,
-            "current_period_start": self.current_period_start.isoformat() if self.current_period_start else None,
-            "current_period_end": self.current_period_end.isoformat() if self.current_period_end else None,
+            "current_period_start": self.current_period_start.isoformat()
+            if self.current_period_start
+            else None,
+            "current_period_end": self.current_period_end.isoformat()
+            if self.current_period_end
+            else None,
             "cancel_at_period_end": self.cancel_at_period_end,
             "canceled_at": self.canceled_at.isoformat() if self.canceled_at else None,
             "trial_start": self.trial_start.isoformat() if self.trial_start else None,
@@ -110,7 +124,11 @@ class BillingInvoice(Base):
     __tablename__ = "billing_invoice"
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_billing_invoice_tenant"),
-        ForeignKeyConstraint(["subscription_id"], ["customer_subscription.id"], name="fk_billing_invoice_subscription"),
+        ForeignKeyConstraint(
+            ["subscription_id"],
+            ["customer_subscription.id"],
+            name="fk_billing_invoice_subscription",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
@@ -125,7 +143,9 @@ class BillingInvoice(Base):
     issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    lines_json: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
+    lines_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -153,7 +173,9 @@ class BillingUsageRecord(Base):
     __tablename__ = "billing_usage_record"
     __table_args__ = (
         ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_billing_usage_tenant"),
-        ForeignKeyConstraint(["subscription_id"], ["customer_subscription.id"], name="fk_billing_usage_subscription"),
+        ForeignKeyConstraint(
+            ["subscription_id"], ["customer_subscription.id"], name="fk_billing_usage_subscription"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

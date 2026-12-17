@@ -245,6 +245,7 @@ describe('DocumentLibraryPage phase 5 workflows', () => {
     )
     renderAt('/documents')
     expect(await screen.findByText('Loading documents…')).toBeVisible()
+    await waitFor(() => expect(finishFirst).toBeDefined())
     finishFirst!(json({ items: [] }))
     expect(await screen.findByText('No documents found for these filters.')).toBeVisible()
     await user.selectOptions(screen.getByLabelText('Status'), 'trash')

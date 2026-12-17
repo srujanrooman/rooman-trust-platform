@@ -6,9 +6,9 @@ import uuid
 
 import pytest
 from sqlalchemy import text
-from trust.shared.db import tenant_session
-
 from tests.integration.conftest import PASSWORD, Account
+
+from trust.shared.db import tenant_session
 
 pytestmark = pytest.mark.integration
 

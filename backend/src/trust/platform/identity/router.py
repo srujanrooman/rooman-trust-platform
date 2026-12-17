@@ -229,6 +229,27 @@ def verify_email(body: TokenIn, request: Request) -> Response:
     return Response(status_code=204)
 
 
+class VerifyEmailOtpIn(BaseModel):
+    email: EmailStr
+    otp: str = Field(min_length=6, max_length=6)
+
+
+class ResendOtpIn(BaseModel):
+    email: EmailStr
+
+
+@router.post("/api/v1/auth/verify-email-otp", status_code=204)
+def verify_email_otp(body: VerifyEmailOtpIn, request: Request) -> Response:
+    service.verify_email_otp(get_ctx(request), body.email, body.otp)
+    return Response(status_code=204)
+
+
+@router.post("/api/v1/auth/resend-verification-otp", status_code=202)
+def resend_verification_otp(body: ResendOtpIn, request: Request) -> dict[str, str]:
+    service.resend_verification_otp(get_ctx(request), body.email)
+    return {"status": "accepted"}
+
+
 @router.post("/api/v1/invitations/accept")
 def accept_invitation(body: AcceptIn, request: Request, response: Response) -> dict[str, Any]:
     issued = tenancy.accept_invitation(

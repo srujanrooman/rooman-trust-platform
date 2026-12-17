@@ -6,6 +6,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+
 from trust.platform.authorization.policy import Principal
 from trust.platform.security_audit import ueba_service as ue_service
 from trust.platform.security_audit.ueba_models import UebaAnomaly, UebaBaseline
@@ -48,11 +49,13 @@ class FakeSession:
         if isinstance(obj, UebaBaseline):
             if obj.id is None:
                 import uuid as _uuid
+
                 obj.id = _uuid.uuid4()
             self._baselines[str(obj.id)] = obj
         elif isinstance(obj, UebaAnomaly):
             if obj.id is None:
                 import uuid as _uuid
+
                 obj.id = _uuid.uuid4()
             self._anomalies[str(obj.id)] = obj
 
@@ -136,44 +139,55 @@ def mock_tenant_session(fake_session: FakeSession) -> Any:
         yield mock
 
 
-def test_compute_baselines(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_compute_baselines(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     result = ue_service.compute_baselines(ctx, p, lookback_days=30)
     assert result["tenant_id"] == "tenant-1"
     assert result["baselines_computed"] >= 0
     assert result["lookback_days"] == 30
 
 
-def test_detect_anomalies(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
-    result = ue_service.detect_anomalies(
-        ctx, p, lookback_days=7, z_score_threshold=3.0
-    )
+def test_detect_anomalies(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
+    result = ue_service.detect_anomalies(ctx, p, lookback_days=7, z_score_threshold=3.0)
     assert result["tenant_id"] == "tenant-1"
     assert result["lookback_days"] == 7
     assert result["z_score_threshold"] == 3.0
     assert "anomalies" in result
 
 
-def test_list_anomalies(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_list_anomalies(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     result = ue_service.list_anomalies(ctx, p)
     assert "items" in result
     assert result["limit"] == 50
     assert result["offset"] == 0
 
 
-def test_get_anomaly_not_found(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_get_anomaly_not_found(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     import uuid as _uuid
+
     with pytest.raises(NotFound):
         ue_service.get_anomaly(ctx, p, str(_uuid.uuid4()))
 
 
-def test_get_ueba_summary(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_get_ueba_summary(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     result = ue_service.get_ueba_summary(ctx, p)
     assert result["tenant_id"] == "tenant-1"
     assert result["total_baselines"] >= 0
     assert result["total_anomalies"] >= 0
 
 
-def test_ueba_summary_zero(fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any) -> None:
+def test_ueba_summary_zero(
+    fake_session: FakeSession, ctx: Any, p: Principal, mock_tenant_session: Any
+) -> None:
     result = ue_service.get_ueba_summary(ctx, p)
     assert result["total_baselines"] == 0
     assert result["total_anomalies"] == 0

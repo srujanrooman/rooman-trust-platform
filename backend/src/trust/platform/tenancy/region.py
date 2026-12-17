@@ -10,7 +10,6 @@ Provides:
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -20,7 +19,7 @@ from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
 
 
-def _now() -> datetime:
+def _now() -> Any:
     from datetime import UTC, datetime
 
     return datetime.now(UTC)
@@ -136,9 +135,7 @@ def delete_region(ctx: Any, p: Any, region_id: str) -> dict[str, Any]:
         region = s.get(Region, _uuid.UUID(region_id))
         if region is None:
             raise NotFound("Region not found")
-        tenants = s.execute(
-            select(Tenant).where(Tenant.region_id == region.id)
-        ).scalars().all()
+        tenants = s.execute(select(Tenant).where(Tenant.region_id == region.id)).scalars().all()
         if tenants:
             raise Conflict(f"Cannot delete region: {len(tenants)} tenant(s) assigned")
         s.delete(region)

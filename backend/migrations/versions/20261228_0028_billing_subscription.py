@@ -35,7 +35,11 @@ def upgrade() -> None:
         sa.Column("price_cents", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("currency", sa.String(8), nullable=False, server_default="USD"),
         sa.Column("billing_cycle", sa.String(20), nullable=False, server_default="monthly"),
-        sa.Column("features_json", postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb")),
+        sa.Column(
+            "features_json",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'[]'::jsonb"),
+        ),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("true")),
         sa.Column("is_public", sa.Boolean(), nullable=False, server_default=sa.text("true")),
         sa.Column(
@@ -83,11 +87,17 @@ def upgrade() -> None:
         sa.Column("status", sa.String(24), nullable=False, server_default="active"),
         sa.Column("current_period_start", sa.DateTime(timezone=True), nullable=True),
         sa.Column("current_period_end", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("cancel_at_period_end", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+        sa.Column(
+            "cancel_at_period_end", sa.Boolean(), nullable=False, server_default=sa.text("false")
+        ),
         sa.Column("canceled_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("trial_start", sa.DateTime(timezone=True), nullable=True),
         sa.Column("trial_end", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("metadata_json", postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'{}'::jsonb")),
+        sa.Column(
+            "metadata_json",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'{}'::jsonb"),
+        ),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -98,12 +108,20 @@ def upgrade() -> None:
             sa.DateTime(timezone=True),
             server_default=sa.func.now(),
         ),
-        sa.ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_customer_subscription_tenant"),
-        sa.ForeignKeyConstraint(["customer_id"], ["app_user.id"], name="fk_customer_subscription_customer"),
-        sa.ForeignKeyConstraint(["plan_id"], ["billing_plan.id"], name="fk_customer_subscription_plan"),
+        sa.ForeignKeyConstraint(
+            ["tenant_id"], ["tenant.id"], name="fk_customer_subscription_tenant"
+        ),
+        sa.ForeignKeyConstraint(
+            ["customer_id"], ["app_user.id"], name="fk_customer_subscription_customer"
+        ),
+        sa.ForeignKeyConstraint(
+            ["plan_id"], ["billing_plan.id"], name="fk_customer_subscription_plan"
+        ),
     )
     op.create_index("ix_customer_subscription_tenant_id", "customer_subscription", ["tenant_id"])
-    op.create_index("ix_customer_subscription_customer_id", "customer_subscription", ["customer_id"])
+    op.create_index(
+        "ix_customer_subscription_customer_id", "customer_subscription", ["customer_id"]
+    )
     op.create_index("ix_customer_subscription_status", "customer_subscription", ["status"])
     op.create_index("ix_customer_subscription_plan_id", "customer_subscription", ["plan_id"])
 
@@ -138,7 +156,11 @@ def upgrade() -> None:
         sa.Column("issued_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("due_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("paid_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("lines_json", postgresql.JSONB(astext_type=sa.Text()), server_default=sa.text("'[]'::jsonb")),
+        sa.Column(
+            "lines_json",
+            postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'[]'::jsonb"),
+        ),
         sa.Column(
             "created_at",
             sa.DateTime(timezone=True),
@@ -150,7 +172,11 @@ def upgrade() -> None:
             server_default=sa.func.now(),
         ),
         sa.ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_billing_invoice_tenant"),
-        sa.ForeignKeyConstraint(["subscription_id"], ["customer_subscription.id"], name="fk_billing_invoice_subscription"),
+        sa.ForeignKeyConstraint(
+            ["subscription_id"],
+            ["customer_subscription.id"],
+            name="fk_billing_invoice_subscription",
+        ),
     )
     op.create_index("ix_billing_invoice_tenant_id", "billing_invoice", ["tenant_id"])
     op.create_index("ix_billing_invoice_subscription_id", "billing_invoice", ["subscription_id"])
@@ -192,7 +218,9 @@ def upgrade() -> None:
             server_default=sa.func.now(),
         ),
         sa.ForeignKeyConstraint(["tenant_id"], ["tenant.id"], name="fk_billing_usage_tenant"),
-        sa.ForeignKeyConstraint(["subscription_id"], ["customer_subscription.id"], name="fk_billing_usage_subscription"),
+        sa.ForeignKeyConstraint(
+            ["subscription_id"], ["customer_subscription.id"], name="fk_billing_usage_subscription"
+        ),
     )
     op.create_index("ix_billing_usage_tenant_id", "billing_usage_record", ["tenant_id"])
     op.create_index("ix_billing_usage_subscription_id", "billing_usage_record", ["subscription_id"])
