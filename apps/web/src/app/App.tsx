@@ -35,6 +35,7 @@ import { AiReviewQueuePage } from '../modules/trust_ai/AiReviewQueuePage'
 import { AiSettingsPage } from '../modules/trust_ai/AiSettingsPage'
 import { ComplianceOverviewPage } from '../modules/privacy_compliance/ComplianceOverviewPage'
 import { ControlDetailPage } from '../modules/privacy_compliance/ControlDetailPage'
+import { FrameworksPage } from '../modules/privacy_compliance/FrameworksPage'
 import { ControlsPage } from '../modules/privacy_compliance/ControlsPage'
 import { DsarDetailPage } from '../modules/privacy_compliance/DsarDetailPage'
 import { InventoryPage } from '../modules/privacy_compliance/InventoryPage'
@@ -100,6 +101,7 @@ export const routes: RouteObject[] = [
       { path: 'compliance', element: <ComplianceOverviewPage /> },
       { path: 'compliance/requests/:id', element: <DsarDetailPage /> },
       { path: 'compliance/controls', element: <ControlsPage /> },
+      { path: 'compliance/frameworks', element: <FrameworksPage /> },
       { path: 'compliance/controls/:id', element: <ControlDetailPage /> },
       { path: 'compliance/holds', element: <LegalHoldsPage /> },
       { path: 'compliance/retention', element: <RetentionPage /> },

@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from trust.modules.privacy_compliance import frameworks as grc_frameworks
 from trust.modules.trust_ai.tools import ToolDef, ToolRegistry
 from trust.modules.vendors import service as vendor_service
 from trust.modules.workflow import service as workflow_service
@@ -58,6 +59,7 @@ def build_tool_registry() -> ToolRegistry:
         )
     )
     register_vendor_tools(reg)
+    register_grc_tools(reg)
     return reg
 
 
@@ -97,5 +99,45 @@ def register_vendor_tools(reg: ToolRegistry) -> None:
             args_model=AssessRiskArgs,
             handler=_assess_risk,
             verify=_verify_risk,
+        )
+    )
+
+
+class SuggestMappingsArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    framework_id: uuid.UUID
+
+
+def _suggest_mappings(ctx: PlatformContext, p: Principal, args: BaseModel) -> dict[str, Any]:
+    a = SuggestMappingsArgs.model_validate(args.model_dump())
+    return grc_frameworks.suggest_mappings(ctx, p, a.framework_id)
+
+
+def _verify_suggestions(
+    ctx: PlatformContext, p: Principal, args: BaseModel, result: dict[str, Any]
+) -> bool:
+    """Read back: every created suggestion exists and is still unverified."""
+    a = SuggestMappingsArgs.model_validate(args.model_dump())
+    rows = {m["id"]: m for m in grc_frameworks.list_mappings(ctx, p, framework_id=a.framework_id)}
+    return all(
+        sid in rows and rows[sid]["status"] in ("suggested", "approved", "rejected")
+        for sid in result.get("suggestion_ids", [])
+    ) and len(result.get("suggestion_ids", [])) == result.get("created")
+
+
+def register_grc_tools(reg: ToolRegistry) -> None:
+    reg.register(
+        ToolDef(
+            key="grc.suggest_mappings",
+            description=(
+                "Suggest control-to-requirement mappings for a framework. Suggestions are "
+                "unverified and never count as coverage until a human approves them."
+            ),
+            tier=2,
+            permission="privacy.evidence.manage",
+            args_model=SuggestMappingsArgs,
+            handler=_suggest_mappings,
+            verify=_verify_suggestions,
         )
     )

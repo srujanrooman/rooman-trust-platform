@@ -69,6 +69,11 @@ export function ComplianceLayout({
               Controls &amp; Evidence
             </NavLink>
           ) : null}
+          {canRead || can('privacy.evidence.manage') ? (
+            <NavLink to="/compliance/frameworks" className={linkCls}>
+              Frameworks
+            </NavLink>
+          ) : null}
           {canRead || can('privacy.hold.manage') ? (
             <NavLink to="/compliance/holds" className={linkCls}>
               Legal Holds
