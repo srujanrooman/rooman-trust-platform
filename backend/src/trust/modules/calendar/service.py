@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from trust.modules.calendar.models import CalendarEvent
 from trust.platform.audit.service import record_tenant_event
@@ -104,6 +104,10 @@ def create_event(
         return _view(ev)
 
 
+DEFAULT_PAGE_SIZE = 100
+MAX_PAGE_SIZE = 500
+
+
 def list_events(
     ctx: PlatformContext,
     p: Principal,
@@ -113,9 +117,17 @@ def list_events(
     source_module: str | None = None,
     start_from: datetime | None = None,
     start_to: datetime | None = None,
-    limit: int = 100,
+    limit: int = DEFAULT_PAGE_SIZE,
+    offset: int = 0,
 ) -> dict[str, Any]:
+    """One page of events, earliest start first: ``{items, total, limit, offset}``.
+
+    ``limit`` is clamped to 1..MAX_PAGE_SIZE and ``offset`` to >= 0. ``id`` is the final
+    tie-breaker so events sharing a start time never repeat or skip across pages.
+    """
     authorize(p, "contract.read")
+    limit = max(1, min(limit, MAX_PAGE_SIZE))
+    offset = max(0, offset)
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         stmt = select(CalendarEvent).where(CalendarEvent.tenant_id == p.tenant_id)
         if event_type:
@@ -128,9 +140,15 @@ def list_events(
             stmt = stmt.where(CalendarEvent.start_at >= start_from)
         if start_to:
             stmt = stmt.where(CalendarEvent.start_at <= start_to)
-        stmt = stmt.order_by(CalendarEvent.start_at.asc()).limit(limit)
-        rows = list(s.execute(stmt).scalars())
-        return {"items": [_view(e) for e in rows]}
+        total = s.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+        page = stmt.order_by(CalendarEvent.start_at.asc(), CalendarEvent.id.asc())
+        rows = list(s.execute(page.limit(limit).offset(offset)).scalars())
+        return {
+            "items": [_view(e) for e in rows],
+            "total": int(total),
+            "limit": limit,
+            "offset": offset,
+        }
 
 
 def get_event(ctx: PlatformContext, p: Principal, event_id: uuid.UUID) -> dict[str, Any]:

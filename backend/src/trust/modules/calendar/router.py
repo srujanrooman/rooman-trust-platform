@@ -67,7 +67,8 @@ def list_events(
     source_module: str | None = Query(default=None),
     start_from: datetime | None = Query(default=None),
     start_to: datetime | None = Query(default=None),
-    limit: int = Query(default=100, ge=1, le=500),
+    limit: int = Query(default=service.DEFAULT_PAGE_SIZE, ge=1, le=service.MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0),
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
     return service.list_events(
@@ -79,6 +80,7 @@ def list_events(
         start_from=start_from,
         start_to=start_to,
         limit=limit,
+        offset=offset,
     )
 
 
