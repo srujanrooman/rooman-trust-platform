@@ -721,3 +721,40 @@ def test_negotiation_rounds_api_and_tenant_isolation(api) -> None:  # type: igno
         ).status_code
         == 404
     )
+
+
+def test_contract_list_is_paged_sorted_bounded_and_tenant_scoped(api) -> None:  # type: ignore[no-untyped-def]
+    admin = api.signup("Contract Paging Org")
+    vid, _ = _onboard_active_vendor(api, admin)
+    for title in ("Charlie MSA", "Alpha MSA", "Bravo MSA"):
+        _create_contract(api, admin, vid, title=title)
+
+    def get(query: str = ""):  # type: ignore[no-untyped-def]
+        return api.client.get(f"/api/v1/contracts{query}", headers=admin.auth)
+
+    default = get().json()
+    assert default["total"] == 3 and default["limit"] == 50 and default["offset"] == 0
+    assert len(default["items"]) == 3
+
+    page1 = get("?limit=2&offset=0&sort=title&order=asc").json()
+    assert [c["title"] for c in page1["items"]] == ["Alpha MSA", "Bravo MSA"]
+    assert page1["total"] == 3 and page1["limit"] == 2
+    page2 = get("?limit=2&offset=2&sort=title&order=asc").json()
+    assert [c["title"] for c in page2["items"]] == ["Charlie MSA"]
+    assert page2["offset"] == 2
+    assert get("?limit=2&offset=4&sort=title&order=asc").json()["items"] == []
+
+    desc = get("?sort=title&order=desc").json()
+    assert [c["title"] for c in desc["items"]] == ["Charlie MSA", "Bravo MSA", "Alpha MSA"]
+
+    # total reflects the filter, not the page
+    assert get("?q=alpha&limit=1").json()["total"] == 1
+
+    # out-of-range paging and unknown sort keys are rejected
+    for bad in ("?limit=0", "?limit=101", "?offset=-1", "?sort=password", "?order=sideways"):
+        assert get(bad).status_code == 422, bad
+
+    # another tenant sees none of these contracts and a zero total
+    other = api.signup("Contract Paging Other Org")
+    theirs = api.client.get("/api/v1/contracts", headers=other.auth).json()
+    assert theirs["total"] == 0 and theirs["items"] == []
