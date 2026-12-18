@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { apiFetch, ApiError, postJson } from '../../services/api'
@@ -11,6 +11,7 @@ import {
   IconContracts,
   Input,
   PageHeader,
+  Pagination,
   Select,
   StatCard,
   Table,
@@ -43,6 +44,8 @@ function contractStatusTone(status: string): BadgeTone {
   return 'neutral'
 }
 
+const PAGE_SIZE = 25
+
 export function ContractsPage() {
   const { can, state } = useAuth()
   const qc = useQueryClient()
@@ -51,19 +54,24 @@ export function ContractsPage() {
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [offset, setOffset] = useState(0)
   const [tab, setTab] = useState<'repository' | 'analytics' | 'calendar' | 'notifications'>(
     'repository',
   )
 
   const contracts = useQuery({
-    queryKey: ['contracts', search, statusFilter],
+    queryKey: ['contracts', search, statusFilter, offset],
     queryFn: () => {
       const qs = new URLSearchParams()
       if (search.trim()) qs.set('q', search.trim())
       if (statusFilter) qs.set('status', statusFilter)
-      const qstr = qs.toString()
-      return apiFetch<{ items: ContractSummary[] }>(`/api/v1/contracts${qstr ? `?${qstr}` : ''}`)
+      qs.set('limit', String(PAGE_SIZE))
+      qs.set('offset', String(offset))
+      return apiFetch<{ items: ContractSummary[]; total?: number }>(
+        `/api/v1/contracts?${qs.toString()}`,
+      )
     },
+    placeholderData: keepPreviousData,
     enabled: can('contract.read'),
   })
 
@@ -324,13 +332,19 @@ export function ContractsPage() {
               placeholder="Search by title…"
               className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setOffset(0)
+              }}
             />
             <select
               aria-label="Filter by status"
               className="rounded-[var(--radius-control)] border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-ink)]"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => {
+                setStatusFilter(e.target.value)
+                setOffset(0)
+              }}
             >
               <option value="">All statuses</option>
               {[
@@ -398,6 +412,12 @@ export function ContractsPage() {
               </tbody>
             </Table>
           </TableContainer>
+          <Pagination
+            offset={offset}
+            limit={PAGE_SIZE}
+            total={contracts.data?.total ?? 0}
+            onChange={setOffset}
+          />
           {can('contract.create') && !isVendorSide ? (
             <AiDraftAssistantPanel
               onUseDraft={(text) => setForm((f) => ({ ...f, body_text: text }))}

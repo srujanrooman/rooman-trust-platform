@@ -323,20 +323,29 @@ def list_contracts(
     q: str | None = Query(None, max_length=120),
     expiring_within_days: int | None = Query(None, ge=1, le=3650),
     vendor_status_flag: str | None = Query(None, max_length=20),
+    limit: int = Query(service.DEFAULT_PAGE_SIZE, ge=1, le=service.MAX_PAGE_SIZE),
+    offset: int = Query(0, ge=0),
+    sort: str = Query(
+        "created_at", pattern="^(created_at|updated_at|title|status|end_on|value_amount)$"
+    ),
+    order: str = Query("desc", pattern="^(asc|desc)$"),
     p: Principal = Depends(get_principal),
 ) -> dict[str, Any]:
-    return {
-        "items": service.list_contracts(
-            get_ctx(request),
-            p,
-            status=status,
-            vendor_id=vendor_id,
-            contract_type=contract_type,
-            q=q,
-            expiring_within_days=expiring_within_days,
-            vendor_status_flag=vendor_status_flag,
-        )
-    }
+    """Paged contract list: ``{items, total, limit, offset}``."""
+    return service.list_contracts(
+        get_ctx(request),
+        p,
+        status=status,
+        vendor_id=vendor_id,
+        contract_type=contract_type,
+        q=q,
+        expiring_within_days=expiring_within_days,
+        vendor_status_flag=vendor_status_flag,
+        limit=limit,
+        offset=offset,
+        sort=sort,
+        order=order,
+    )
 
 
 @router.post("/contracts", status_code=201)

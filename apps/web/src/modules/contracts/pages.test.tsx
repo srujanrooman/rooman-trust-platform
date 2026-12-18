@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../../app/App'
@@ -152,6 +153,24 @@ describe('contract pages', () => {
     expect(await screen.findByRole('link', { name: 'Supply MSA 2026' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Create contract' })).toBeVisible()
     expect(screen.getByRole('link', { name: /Templates & Clause Library/ })).toBeVisible()
+  })
+
+  it('pages through the contract list with limit and offset', async () => {
+    stub(['contract.read'], {
+      '/api/v1/contracts': () => json({ items: [CONTRACT], total: 60, limit: 25, offset: 0 }),
+    })
+    renderAt('/contracts')
+    expect(await screen.findByText('Showing 1–25 of 60')).toBeVisible()
+    const urls = () => vi.mocked(fetch).mock.calls.map((c) => String(c[0]))
+    expect(urls().some((u) => u.includes('/api/v1/contracts?limit=25&offset=0'))).toBe(true)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(await screen.findByText('Showing 26–50 of 60')).toBeVisible()
+    expect(urls().some((u) => u.includes('limit=25&offset=25'))).toBe(true)
+
+    await userEvent.type(screen.getByLabelText('Search contracts'), 'msa')
+    expect(await screen.findByText('Showing 1–25 of 60')).toBeVisible()
+    expect(urls().some((u) => u.includes('q=msa') && u.includes('offset=0'))).toBe(true)
   })
 
   it('hides the create form without contract.create', async () => {

@@ -602,3 +602,20 @@ def test_privacy_api_end_to_end_rbac_uploads_and_isolation(api, databases) -> No
         api.client.get("/api/v1/privacy/controls?limit=201", headers=auditor_a.auth).status_code
         == 422
     )
+
+
+def test_compliance_report_frameworks_requires_authentication_and_privacy_read(
+    api, databases
+) -> None:  # type: ignore[no-untyped-def]
+    url = "/api/v1/privacy/compliance-reports/frameworks"
+    admin = api.signup("Frameworks Auth Org")
+    assert api.client.get(url).status_code == 401
+
+    employee = api.invite_and_accept(admin, ["employee"])
+    assert api.client.get(url, headers=employee.auth).status_code == 403
+
+    officer = api.invite_and_accept(admin, ["auditor"])
+    _grant_compliance_officer(databases, officer)
+    ok = api.client.get(url, headers=officer.auth)
+    assert ok.status_code == 200, ok.text
+    assert {f["id"] for f in ok.json()["frameworks"]} == {"soc2", "iso27001"}

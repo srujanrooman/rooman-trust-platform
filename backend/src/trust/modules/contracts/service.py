@@ -400,6 +400,18 @@ def create_contract(
         return _contract_view(c)
 
 
+DEFAULT_PAGE_SIZE = 50
+MAX_PAGE_SIZE = 100
+CONTRACT_SORT_COLUMNS = {
+    "created_at": Contract.created_at,
+    "updated_at": Contract.updated_at,
+    "title": Contract.title,
+    "status": Contract.status,
+    "end_on": Contract.end_on,
+    "value_amount": Contract.value_amount,
+}
+
+
 def list_contracts(
     ctx: PlatformContext,
     p: Principal,
@@ -410,11 +422,26 @@ def list_contracts(
     q: str | None = None,
     expiring_within_days: int | None = None,
     vendor_status_flag: str | None = None,
-) -> list[dict[str, Any]]:
+    limit: int = DEFAULT_PAGE_SIZE,
+    offset: int = 0,
+    sort: str = "created_at",
+    order: str = "desc",
+) -> dict[str, Any]:
+    """One page of contracts plus the total number of matches.
+
+    ``limit`` is clamped to 1..MAX_PAGE_SIZE and ``offset`` to >= 0. ``sort`` must be one of
+    ``CONTRACT_SORT_COLUMNS``; ``id`` is always the final tie-breaker so pages are stable.
+    """
     check_perm(ctx, p, "contract.read")
     ext = is_external(p)
+    if sort not in CONTRACT_SORT_COLUMNS:
+        raise ValidationFailed(f"sort must be one of: {', '.join(sorted(CONTRACT_SORT_COLUMNS))}")
+    if order not in ("asc", "desc"):
+        raise ValidationFailed("order must be 'asc' or 'desc'")
+    limit = max(1, min(limit, MAX_PAGE_SIZE))
+    offset = max(0, offset)
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        stmt = select(Contract).order_by(Contract.created_at.desc())
+        stmt = select(Contract)
         if ext:
             from trust.modules.contracts.catalogue import VENDOR_VISIBLE_STATUSES
 
@@ -439,7 +466,16 @@ def list_contracts(
                 Contract.end_on <= horizon,
                 Contract.status.in_(("executed", "renewing")),
             )
-        return [_contract_view(c, external=ext) for c in s.execute(stmt).scalars()]
+        total = s.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+        sort_col = CONTRACT_SORT_COLUMNS[sort]
+        direction = sort_col.asc() if order == "asc" else sort_col.desc()
+        page = stmt.order_by(direction.nulls_last(), Contract.id.asc()).limit(limit).offset(offset)
+        return {
+            "items": [_contract_view(c, external=ext) for c in s.execute(page).scalars()],
+            "total": int(total),
+            "limit": limit,
+            "offset": offset,
+        }
 
 
 def get_contract(ctx: PlatformContext, p: Principal, contract_id: uuid.UUID) -> dict[str, Any]:

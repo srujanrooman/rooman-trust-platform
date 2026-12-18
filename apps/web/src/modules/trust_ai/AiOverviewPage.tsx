@@ -64,7 +64,9 @@ export function AiOverviewPage() {
         return res.items.map((v) => ({ id: v.id, label: v.legal_name }))
       }
       if (mod === 'contracts') {
-        const res = await apiFetch<{ items: { id: string; title: string }[] }>('/api/v1/contracts')
+        const res = await apiFetch<{ items: { id: string; title: string }[] }>(
+          '/api/v1/contracts?limit=100',
+        )
         return res.items.map((c) => ({ id: c.id, label: c.title }))
       }
       if (mod === 'forms') {
