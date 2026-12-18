@@ -179,8 +179,8 @@ def list_tasks(
     limit: int = DEFAULT_PAGE_SIZE,
     offset: int = 0,
 ) -> dict[str, Any]:
-    """One page of standalone workflow tasks (newest first). Requires document.read permission."""
-    _require_permission(p, "document.read")
+    """One page of standalone workflow tasks (newest first). Requires workflow.task.read permission."""
+    _require_permission(p, "workflow.task.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         stmt = select(WorkflowTask).where(WorkflowTask.tenant_id == p.tenant_id)
         if status:
@@ -198,8 +198,8 @@ def list_tasks(
 
 
 def get_task(ctx: PlatformContext, p: Principal, task_id: uuid.UUID) -> dict[str, Any]:
-    """Get a single workflow task. Requires document.read permission."""
-    _require_permission(p, "document.read")
+    """Get a single workflow task. Requires workflow.task.read permission."""
+    _require_permission(p, "workflow.task.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         task = s.get(WorkflowTask, task_id)
         if task is None or task.tenant_id != p.tenant_id:
@@ -320,7 +320,7 @@ def get_overdue_tasks(
     offset: int = 0,
 ) -> dict[str, Any]:
     """One page of tasks whose due_at has passed and are not completed/rejected (oldest due first)."""
-    _require_permission(p, "document.read")
+    _require_permission(p, "workflow.task.read")
     now = _now()
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         stmt = select(WorkflowTask).where(

@@ -6,6 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 from tests.integration.conftest import Api
 
 pytestmark = pytest.mark.integration
@@ -338,3 +339,50 @@ def test_workflow_overdue_and_workflow_lists_are_paged(api: Api) -> None:
     body = flows.json()
     assert set(body) == {"items", "total", "limit", "offset"} and body["limit"] == 10
     assert api.client.get("/api/v1/workflows?limit=101", headers=headers).status_code == 422
+
+
+def test_workflow_reads_are_gated_by_workflow_task_read_not_document_read(api, databases) -> None:  # type: ignore[no-untyped-def]
+    owner = api.signup("Workflow Read Permission Org")
+    task_id = _create_task(api, owner.auth, "Visible task")
+
+    def reads(account):  # type: ignore[no-untyped-def]
+        h = account.auth
+        return (
+            api.client.get("/api/v1/workflow/tasks", headers=h).status_code,
+            api.client.get(f"/api/v1/workflow/tasks/{task_id}", headers=h).status_code,
+            api.client.get("/api/v1/workflow/tasks/overdue", headers=h).status_code,
+        )
+
+    # A read-only role (no document.write) can read tasks through the new permission.
+    auditor = api.invite_and_accept(owner, ["auditor"])
+    assert reads(auditor) == (200, 200, 200)
+    assert (
+        api.client.post(
+            "/api/v1/workflow/tasks", headers=auditor.auth, json={"title": "nope"}
+        ).status_code
+        == 403
+    )
+
+    # Revoke only workflow.task.read from the employee role: document.read stays, yet reads stop.
+    employee = api.invite_and_accept(owner, ["employee"])
+    assert reads(employee) == (200, 200, 200)
+    role_filter = "role_id = (SELECT id FROM role WHERE key = 'employee' AND tenant_id IS NULL)"
+    with databases.owner.begin() as c:
+        c.execute(
+            text(
+                f"DELETE FROM role_permission WHERE permission_key = 'workflow.task.read' AND {role_filter}"
+            )
+        )
+    try:
+        assert reads(employee) == (403, 403, 403)
+        assert api.client.get("/api/v1/documents", headers=employee.auth).status_code == 200
+    finally:
+        with databases.owner.begin() as c:
+            c.execute(
+                text(
+                    "INSERT INTO role_permission (role_id, permission_key) "
+                    "SELECT id, 'workflow.task.read' FROM role WHERE key = 'employee' AND tenant_id IS NULL "
+                    "ON CONFLICT DO NOTHING"
+                )
+            )
+    assert reads(employee) == (200, 200, 200)
