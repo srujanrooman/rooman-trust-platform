@@ -62,6 +62,9 @@ PERMISSIONS: dict[str, str] = {
     "document.read": "Read library documents",
     "document.write": "Manage library documents",
     "document.share": "Share library documents",
+    "link.read": "Read links between records",
+    "link.manage": "Create and remove links between records",
+    "link.verify": "Verify AI-proposed links between records (human only)",
 }
 
 _READ = [k for k in PERMISSIONS if k.endswith(".read") or k.endswith(".read_meta")]
@@ -116,6 +119,9 @@ ROLES: dict[str, tuple[str, list[str]]] = {
             "privacy.decision.sign",
             "document.read",
             "document.write",
+            "link.read",
+            "link.manage",
+            "link.verify",
         ],
     ),
     "procurement_manager": (
@@ -143,6 +149,9 @@ ROLES: dict[str, tuple[str, list[str]]] = {
             "ai.plan.create",
             "ai.plan.read",
             "ai.plan.decide",
+            "link.read",
+            "link.manage",
+            "link.verify",
         ],
     ),
     "contract_approver": (
@@ -156,6 +165,7 @@ ROLES: dict[str, tuple[str, list[str]]] = {
             "workflow.task.complete",
             "ai.job.read",
             "ai.result.review",
+            "link.read",
         ],
     ),
     "employee": (
