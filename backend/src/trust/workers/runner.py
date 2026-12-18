@@ -576,6 +576,10 @@ def run() -> None:
                         except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
                             log.exception("periodic contract sweep error")
                         try:
+                            run_periodic_plan_sweeps(engine)
+                        except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
+                            log.exception("periodic ai plan sweep error")
+                        try:
                             sec_res = run_periodic_security_sweeps(engine)
                             for _ in range(sec_res.get("alerts_retried", 0)):
                                 metrics.record_job(
@@ -617,6 +621,29 @@ def run_periodic_contract_sweeps(engine: Engine) -> dict[str, int]:
         for k, v in res.items():
             totals[k] = totals.get(k, 0) + v
     return totals
+
+
+def run_periodic_plan_sweeps(engine: Engine) -> dict[str, int]:
+    """Recover AI action plans orphaned in 'executing' by a crashed runner, per active tenant."""
+    from datetime import timedelta
+
+    from trust.modules.trust_ai.plan_service import recover_stuck_plans
+    from trust.platform.context import build_context
+
+    settings = get_settings()
+    ctx = build_context(settings, engine)
+    timeout = timedelta(seconds=settings.ai_plan_execution_timeout_seconds)
+    with unscoped_session(engine) as s:
+        tenant_ids = list(s.execute(select(Tenant.id).where(Tenant.status == "active")).scalars())
+    recovered = 0
+    for tid in tenant_ids:
+        try:
+            ids = recover_stuck_plans(ctx, tid, timeout=timeout)
+        except Exception:  # noqa: BLE001 - one tenant must not block the others
+            log.exception("ai plan recovery failed", extra={"ctx": {"tenant_id": str(tid)}})
+            continue
+        recovered += len(ids)
+    return {"plans_recovered": recovered}
 
 
 def run_periodic_security_sweeps(engine: Engine) -> dict[str, int]:
