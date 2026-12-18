@@ -15,7 +15,7 @@ from trust.modules.privacy_compliance.compliance_reports import (
     get_report_frameworks,
     list_reports,
 )
-from trust.platform.authorization.policy import Principal
+from trust.platform.authorization.policy import Principal, authorize
 from trust.platform.context import PlatformContext
 from trust.platform.identity.auth import get_ctx, get_principal
 
@@ -89,7 +89,8 @@ def list_compliance_reports(
 
 
 @router.get("/frameworks")
-def get_frameworks() -> dict[str, Any]:
+def get_frameworks(p: Principal = Depends(get_principal)) -> dict[str, Any]:
+    authorize(p, "privacy.read")
     return get_report_frameworks()
 
 
