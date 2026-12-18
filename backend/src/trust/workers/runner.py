@@ -576,6 +576,10 @@ def run() -> None:
                         except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
                             log.exception("periodic contract sweep error")
                         try:
+                            run_periodic_privacy_sweeps(engine)
+                        except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
+                            log.exception("periodic privacy sweep error")
+                        try:
                             run_periodic_plan_sweeps(engine)
                         except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
                             log.exception("periodic ai plan sweep error")
@@ -621,6 +625,29 @@ def run_periodic_contract_sweeps(engine: Engine) -> dict[str, int]:
         for k, v in res.items():
             totals[k] = totals.get(k, 0) + v
     return totals
+
+
+def run_periodic_privacy_sweeps(engine: Engine) -> dict[str, int]:
+    """Raise privacy incident / DSAR deadline reminders for every active tenant."""
+    from trust.modules.notifications.events import privacy_deadline_subscription
+    from trust.modules.privacy_compliance.reminders import (
+        parse_reminder_hours,
+        run_deadline_reminder_sweep,
+    )
+    from trust.platform.context import build_context
+
+    settings = get_settings()
+    ctx = build_context(settings, engine, event_subscriptions=[privacy_deadline_subscription()])
+    hours = parse_reminder_hours(settings.privacy_reminder_hours)
+    with unscoped_session(engine) as s:
+        tenant_ids = list(s.execute(select(Tenant.id).where(Tenant.status == "active")).scalars())
+    raised = 0
+    for tid in tenant_ids:
+        try:
+            raised += run_deadline_reminder_sweep(ctx, tid, hours=hours)
+        except Exception:  # noqa: BLE001 - one tenant must not block the others
+            log.exception("privacy reminder sweep failed", extra={"ctx": {"tenant_id": str(tid)}})
+    return {"reminders_raised": raised}
 
 
 def run_periodic_plan_sweeps(engine: Engine) -> dict[str, int]:
