@@ -275,6 +275,16 @@ export async function downloadSubmissionPdf(submissionId: string): Promise<Blob>
   return res.blob()
 }
 
+export async function downloadFormPdf(formId: string, versionNo?: number): Promise<Blob> {
+  const qs = versionNo !== undefined ? `?version_no=${versionNo}` : ''
+  const res = await fetch(`${API_BASE_URL}/api/v1/forms/${formId}/export.pdf${qs}`, {
+    credentials: 'include',
+    headers: { Authorization: `Bearer ${getAccessToken() ?? ''}` },
+  })
+  if (!res.ok) throw new ApiError(res.status, 'Form PDF export failed')
+  return res.blob()
+}
+
 export function assignSubmission(
   submissionId: string,
   assigneeId: string | null,

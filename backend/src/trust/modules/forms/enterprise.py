@@ -559,25 +559,7 @@ def _pdf_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
-def export_submission_pdf(ctx: PlatformContext, p: Principal, submission_id: uuid.UUID) -> bytes:
-    check_perm(ctx, p, "form.read")
-    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        sub = s.get(FormSubmission, submission_id)
-        if sub is None:
-            raise NotFound("submission not found")
-        f = s.get(Form, sub.form_id)
-        lines = [
-            "ROOMAN TRUST FORMS - SUBMISSION RECORD",
-            f"Form: {f.title if f else sub.form_id}",
-            f"Submission ID: {sub.id}",
-            f"Status: {sub.status}",
-            f"Submitted At: {sub.submitted_at.isoformat() if sub.submitted_at else 'draft'}",
-            f"Anonymous: {sub.is_anonymous} | Email: {sub.respondent_email or '-'}",
-            "Answers:",
-        ]
-        for k, v in (sub.answers or {}).items():
-            lines.append(f"  {k}: {str(v)[:90]}")
-
+def _render_pdf_lines(lines: list[str]) -> bytes:
     stream_lines = ["BT", "/F1 11 Tf", "50 760 Td", "15 TL"]
     for idx, line in enumerate(lines[:45]):
         safe = _pdf_escape(line[:110])
@@ -615,6 +597,61 @@ def export_submission_pdf(ctx: PlatformContext, p: Principal, submission_id: uui
         )
     )
     return buf.getvalue()
+
+
+def export_submission_pdf(ctx: PlatformContext, p: Principal, submission_id: uuid.UUID) -> bytes:
+    check_perm(ctx, p, "form.read")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        sub = s.get(FormSubmission, submission_id)
+        if sub is None:
+            raise NotFound("submission not found")
+        f = s.get(Form, sub.form_id)
+        lines = [
+            "ROOMAN TRUST FORMS - SUBMISSION RECORD",
+            f"Form: {f.title if f else sub.form_id}",
+            f"Submission ID: {sub.id}",
+            f"Status: {sub.status}",
+            f"Submitted At: {sub.submitted_at.isoformat() if sub.submitted_at else 'draft'}",
+            f"Anonymous: {sub.is_anonymous} | Email: {sub.respondent_email or '-'}",
+            "Answers:",
+        ]
+        for k, v in (sub.answers or {}).items():
+            lines.append(f"  {k}: {str(v)[:90]}")
+    return _render_pdf_lines(lines)
+
+
+def export_form_pdf(
+    ctx: PlatformContext, p: Principal, form_id: uuid.UUID, version_no: int | None = None
+) -> bytes:
+    """Export a form definition (sections, fields, and options) as a PDF document."""
+    check_perm(ctx, p, "form.read")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        f = s.get(Form, form_id)
+        if f is None:
+            raise NotFound("form not found")
+        ver_q = select(FormVersion).where(FormVersion.form_id == form_id)
+        if version_no is not None:
+            ver_q = ver_q.where(FormVersion.version_no == version_no)
+        else:
+            ver_q = ver_q.order_by(FormVersion.version_no.desc())
+        ver = s.execute(ver_q).scalars().first()
+        schema = ver.schema if ver else {}
+        lines = [
+            "ROOMAN TRUST FORMS - FORM PREVIEW",
+            f"Title: {f.title}",
+            f"Key: {f.key} | Status: {f.status} | Version: v{ver.version_no if ver else 1}",
+        ]
+        if f.description:
+            lines.append(f"Description: {f.description[:95]}")
+        sections = schema.get("sections", []) if isinstance(schema, dict) else []
+        for s_idx, sec in enumerate(sections, start=1):
+            lines.append(f"Section {s_idx}: {sec.get('title') or sec.get('key') or 'Untitled'}")
+            for fld in sec.get("fields", []):
+                req = "required" if fld.get("required") else "optional"
+                ftype = fld.get("type", "text")
+                label = fld.get("label") or fld.get("key") or "Field"
+                lines.append(f"  - {label} [{ftype}, {req}]")
+    return _render_pdf_lines(lines)
 
 
 def notify_submission_event(

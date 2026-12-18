@@ -524,6 +524,21 @@ def submit_public_form(token: str, body: PublicSubmissionIn, request: Request) -
     )
 
 
+@router.get("/forms/{form_id}/export.pdf")
+def export_form_pdf(
+    form_id: uuid.UUID,
+    request: Request,
+    version_no: int | None = None,
+    p: Principal = Depends(get_principal),
+) -> Response:
+    data = enterprise.export_form_pdf(get_ctx(request), p, form_id, version_no=version_no)
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="form-{form_id}.pdf"'},
+    )
+
+
 @router.get("/form-submissions/{submission_id}/export.pdf")
 def export_submission_pdf(
     submission_id: uuid.UUID,

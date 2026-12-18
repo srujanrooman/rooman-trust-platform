@@ -77,6 +77,7 @@ class UebaSummaryOut(BaseModel):
 
 
 @router.post("/baseline/compute", status_code=201)
+@router.post("/baselines/compute", status_code=201)
 def compute_baseline(
     body: BaselineComputeIn,
     request: Request,
@@ -93,6 +94,7 @@ def compute_baseline(
 
 
 @router.post("/detect", status_code=201)
+@router.post("/anomalies/detect", status_code=201)
 def detect_anomalies(
     body: AnomalyDetectionIn,
     request: Request,

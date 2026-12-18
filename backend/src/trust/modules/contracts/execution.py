@@ -510,6 +510,21 @@ def list_obligations(
         return [_obligation_view(o) for o in rows]
 
 
+def get_obligation(
+    ctx: PlatformContext,
+    p: Principal,
+    contract_id: uuid.UUID,
+    obligation_id: uuid.UUID,
+) -> dict[str, Any]:
+    check_perm(ctx, p, "contract.read")
+    with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
+        c = scope_contract(s, p, contract_id)
+        ob = s.get(ContractObligation, obligation_id)
+        if ob is None or ob.contract_id != c.id:
+            raise NotFound("obligation not found")
+        return _obligation_view(ob)
+
+
 def create_obligation(
     ctx: PlatformContext,
     p: Principal,

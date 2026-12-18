@@ -739,6 +739,16 @@ def list_obligations(
     return {"items": execution.list_obligations(get_ctx(request), p, contract_id)}
 
 
+@router.get("/contracts/{contract_id}/obligations/{obligation_id}")
+def get_obligation(
+    contract_id: uuid.UUID,
+    obligation_id: uuid.UUID,
+    request: Request,
+    p: Principal = Depends(get_principal),
+) -> dict[str, Any]:
+    return execution.get_obligation(get_ctx(request), p, contract_id, obligation_id)
+
+
 @router.post("/contracts/{contract_id}/obligations", status_code=201)
 def create_obligation(
     contract_id: uuid.UUID,

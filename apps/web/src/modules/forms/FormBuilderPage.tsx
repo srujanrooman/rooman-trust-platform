@@ -7,6 +7,7 @@ import {
   archiveForm,
   createNewVersion,
   disablePublicLink,
+  downloadFormPdf,
   enablePublicLink,
   getForm,
   publishForm,
@@ -273,6 +274,22 @@ export function FormBuilderPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [dragField, setDragField] = useState<{ sIdx: number; fIdx: number } | null>(null)
   const [publicLink, setPublicLink] = useState<PublicLinkResult | null>(null)
+  const [showPreview, setShowPreview] = useState(false)
+
+  const handleExportPdf = async () => {
+    if (!id) return
+    try {
+      const blob = await downloadFormPdf(id, selectedVersionNo ?? undefined)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `form-${form?.key ?? id}.pdf`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      setErrorMsg(errText(e))
+    }
+  }
   const [notifyEmails, setNotifyEmails] = useState('')
 
   useEffect(() => {
@@ -498,6 +515,24 @@ export function FormBuilderPage() {
           </div>
         </div>
 
+        {canRead && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowPreview(true)}
+              className="rounded border bg-white px-3 py-2 text-sm font-medium"
+            >
+              Preview Form
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportPdf()}
+              className="rounded border bg-white px-3 py-2 text-sm font-medium"
+            >
+              Export PDF
+            </button>
+          </div>
+        )}
         {canSubmit && form.status === 'published' && (
           <Link
             to={`/forms/${form.id}/submit`}
@@ -549,6 +584,60 @@ export function FormBuilderPage() {
           </div>
         )}
       </div>
+
+      {showPreview && (
+        <div
+          role="dialog"
+          aria-label="Form Preview"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        >
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-start justify-between gap-4 border-b pb-3">
+              <div>
+                <h2 className="text-lg font-semibold">{title || form.title}</h2>
+                {description && <p className="text-sm text-slate-600">{description}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPreview(false)}
+                className="rounded border px-3 py-1 text-sm"
+              >
+                Close
+              </button>
+            </div>
+            {schema.sections.length === 0 ? (
+              <p className="text-sm text-slate-500">No sections added yet.</p>
+            ) : (
+              <div className="space-y-4">
+                {schema.sections.map((sec, sIdx) => (
+                  <div key={sec.key || sIdx} className="rounded border p-3">
+                    <h3 className="mb-2 text-sm font-semibold">
+                      {sIdx + 1}. {sec.title || sec.key}
+                    </h3>
+                    {sec.fields.length === 0 ? (
+                      <p className="text-xs text-slate-500">No fields in this section.</p>
+                    ) : (
+                      <ul className="space-y-1.5 text-sm">
+                        {sec.fields.map((fld, fIdx) => (
+                          <li key={fld.key || fIdx} className="flex items-center justify-between">
+                            <span>
+                              {fld.label || fld.key}
+                              {fld.required && <span className="ml-1 text-red-600">*</span>}
+                            </span>
+                            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+                              {fld.type}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {confirmAction && canBuild && (
         <div
