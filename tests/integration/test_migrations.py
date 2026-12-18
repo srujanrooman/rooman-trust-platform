@@ -24,6 +24,7 @@ AI_PLAN_0036_PERMS = {"ai.plan.create", "ai.plan.read", "ai.plan.decide"}
 GRC_0037_PERMS = {"grc.mapping.decide"}
 PRIVACY_0038_PERMS = {"privacy.incident.manage", "privacy.dpia.manage", "privacy.decision.sign"}
 LINK_0041_PERMS = {"link.read", "link.manage", "link.verify"}
+WORKFLOW_0042_PERMS = {"workflow.task.read"}
 
 
 @contextmanager
@@ -139,7 +140,7 @@ def test_0021_document_library_upgrade_downgrade_and_recovery() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0041"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "0042"
             assert (
                 c.execute(text("SELECT to_regclass('public.library_document')")).scalar_one()
                 == "library_document"
@@ -191,6 +192,7 @@ def test_fresh_install_step_ownership_and_catalogue_parity() -> None:
             - GRC_0037_PERMS
             - PRIVACY_0038_PERMS
             - LINK_0041_PERMS
+            - WORKFLOW_0042_PERMS
         )
         for role_key, (_, expected) in ROLES.items():
             assert (
@@ -202,6 +204,7 @@ def test_fresh_install_step_ownership_and_catalogue_parity() -> None:
                 - GRC_0037_PERMS
                 - PRIVACY_0038_PERMS
                 - LINK_0041_PERMS
+                - WORKFLOW_0042_PERMS
             ), role_key
 
 
@@ -227,7 +230,7 @@ def test_0004_downgrade_to_0003_and_reupgrade_preserves_0003_state() -> None:
 
         command.upgrade(cfg, "head")
         with engine.connect() as c:
-            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0041"
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0042"
             assert c.execute(text("SELECT to_regclass('public.contract')")).scalar() == "contract"
             assert c.execute(text("SELECT to_regclass('public.form')")).scalar() == "form"
             assert (
@@ -344,6 +347,7 @@ def test_0005_downgrade_to_0004_reupgrade_and_db_integrity_constraints() -> None
                 - GRC_0037_PERMS
                 - PRIVACY_0038_PERMS
                 - LINK_0041_PERMS
+                - WORKFLOW_0042_PERMS
             ), role_key
 
 
@@ -675,6 +679,7 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
             - GRC_0037_PERMS
             - PRIVACY_0038_PERMS
             - LINK_0041_PERMS
+            - WORKFLOW_0042_PERMS
         )
         for role_key, (_, expected) in ROLES.items():
             assert (
@@ -685,6 +690,7 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
                 - GRC_0037_PERMS
                 - PRIVACY_0038_PERMS
                 - LINK_0041_PERMS
+                - WORKFLOW_0042_PERMS
             ), role_key
 
         # Explicit least-privilege checks
@@ -737,6 +743,7 @@ def test_0008_upgrade_downgrade_reupgrade_and_catalogue_parity() -> None:
                 - GRC_0037_PERMS
                 - PRIVACY_0038_PERMS
                 - LINK_0041_PERMS
+                - WORKFLOW_0042_PERMS
             ), role_key
 
 
@@ -1619,9 +1626,44 @@ def test_0035_grants_delete_on_contract_approval_only_and_is_reversible() -> Non
             assert can_delete(c, "contract_approval") is True
 
 
-def test_alembic_history_has_a_single_head_0041() -> None:
+def test_0042_workflow_task_read_mirrors_document_read_and_is_reversible() -> None:
+    def holders(c, perm: str) -> set:  # type: ignore[no-untyped-def]
+        rows = c.execute(
+            text("SELECT role_id FROM role_permission WHERE permission_key = :p"), {"p": perm}
+        )
+        return {r for (r,) in rows}
+
+    with _disposable_postgres() as (engine, cfg):
+        command.upgrade(cfg, "0041")
+        with engine.connect() as c:
+            doc_holders = holders(c, "document.read")
+            assert doc_holders
+            assert holders(c, "workflow.task.read") == set()
+
+        command.upgrade(cfg, "0042")
+        with engine.connect() as c:
+            assert holders(c, "workflow.task.read") == doc_holders  # nobody gains or loses access
+            assert holders(c, "document.read") == doc_holders  # document.read is untouched
+
+        command.downgrade(cfg, "0041")
+        with engine.connect() as c:
+            assert holders(c, "workflow.task.read") == set()
+            assert (
+                c.execute(
+                    text("SELECT count(*) FROM permission WHERE key = 'workflow.task.read'")
+                ).scalar_one()
+                == 0
+            )
+            assert holders(c, "document.read") == doc_holders
+
+        command.upgrade(cfg, "0042")
+        with engine.connect() as c:
+            assert holders(c, "workflow.task.read") == doc_holders
+
+
+def test_alembic_history_has_a_single_head_0042() -> None:
     from alembic.script import ScriptDirectory
 
     cfg = Config(str(BACKEND / "alembic.ini"))
     cfg.set_main_option("script_location", str(BACKEND / "migrations"))
-    assert ScriptDirectory.from_config(cfg).get_heads() == ["0041"]
+    assert ScriptDirectory.from_config(cfg).get_heads() == ["0042"]

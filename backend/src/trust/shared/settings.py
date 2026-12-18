@@ -51,6 +51,14 @@ class Settings(BaseSettings):
     rate_limit_requests: int = Field(default=100, ge=1, le=100000)
     rate_limit_window_seconds: int = Field(default=60, ge=1, le=86400)
 
+    # --- AI action plans ---
+    # A plan 'executing' with no heartbeat for this long is treated as orphaned and recovered.
+    ai_plan_execution_timeout_seconds: int = Field(default=900, ge=60, le=86400)
+
+    # --- Privacy deadline reminders ---
+    # Comma-separated hours-before-deadline thresholds; an 'overdue' reminder is always sent too.
+    privacy_reminder_hours: str = "24,4"
+
     # --- Identity / tokens (Step 13) ---
     jwt_issuer: str = "rooman-trust"
     jwt_audience: str = "rooman-trust-api"

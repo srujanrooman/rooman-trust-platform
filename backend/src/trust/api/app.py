@@ -41,6 +41,7 @@ from trust.modules.forms.events import (
     vendor_subscription as forms_vendor_subscription,
 )
 from trust.modules.forms.router import router as forms_router
+from trust.modules.notifications.events import privacy_deadline_subscription
 from trust.modules.notifications.router import router as notifications_router
 from trust.modules.privacy_compliance.compliance_reports_router import (
     router as compliance_reports_router,
@@ -104,6 +105,7 @@ def create_app(
             forms_vendor_subscription(),
             forms_lifecycle_subscription(),
             docs_invalidation_subscription(),
+            privacy_deadline_subscription(),
         ],
     )
 

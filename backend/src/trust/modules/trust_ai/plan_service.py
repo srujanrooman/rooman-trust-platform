@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from pydantic import ValidationError
@@ -352,6 +352,7 @@ def execute_plan(
             tool = registry.get(st.tool_key)
             if st.status == "succeeded" and st.verified:
                 continue
+            plan.updated_at = _now()  # heartbeat: proves the runner is still alive
             if blocked:
                 st.status = "skipped"
                 _event(s, plan, p, "step_skipped", step_id=st.id)
@@ -419,6 +420,7 @@ def _finish_step(
         plan = _load(s, p, plan_id)
         assert st is not None
         st.executed_at = _now()
+        plan.updated_at = st.executed_at  # heartbeat
         if ok:
             st.status = "succeeded"
             st.result = result
@@ -456,3 +458,74 @@ def _conclude(ctx: PlatformContext, p: Principal, plan_id: uuid.UUID) -> dict[st
         plan.envelope = env
         _event(s, plan, p, "execution_finished", detail={"status": final})
         return _plan_view(plan, steps)
+
+
+DEFAULT_EXECUTION_TIMEOUT = timedelta(minutes=15)
+
+
+def recover_stuck_plans(
+    ctx: PlatformContext,
+    tenant_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+    timeout: timedelta = DEFAULT_EXECUTION_TIMEOUT,
+) -> list[uuid.UUID]:
+    """Release plans left 'executing' by a crashed or killed runner (issue 35).
+
+    A running plan refreshes ``updated_at`` as each step starts and finishes, so a plan whose
+    heartbeat is older than ``timeout`` has no live runner. It moves to 'partial' so it shows
+    up for review and can be retried; the retry skips steps that already succeeded and were
+    verified. A step that was mid-flight when the runner died is still 'pending' and will run
+    again on retry, so the ledger names it for the reviewer to check first.
+    """
+    cutoff = (now or _now()) - timeout
+    recovered: list[uuid.UUID] = []
+    with tenant_session(tenant_id, ctx.engine) as s:
+        stuck = list(
+            s.execute(
+                select(AiPlan)
+                .where(
+                    AiPlan.tenant_id == tenant_id,
+                    AiPlan.status == "executing",
+                    AiPlan.updated_at < cutoff,
+                )
+                .order_by(AiPlan.updated_at, AiPlan.id)
+                .with_for_update(skip_locked=True)
+            ).scalars()
+        )
+        for plan in stuck:
+            steps = _steps(s, plan.id)
+            pending = [x for x in steps if x.status == "pending"]
+            plan.status = "partial"
+            plan.updated_at = now or _now()
+            detail: dict[str, Any] = {
+                "reason": "runner stopped heartbeating",
+                "timeout_seconds": int(timeout.total_seconds()),
+                "pending_steps": [x.seq for x in pending],
+                "check_first_seq": pending[0].seq if pending else None,
+            }
+            s.add(
+                AiPlanEvent(
+                    tenant_id=plan.tenant_id,
+                    plan_id=plan.id,
+                    step_id=None,
+                    event="plan_recovered",
+                    actor_kind="system",
+                    actor_id=None,
+                    detail=detail,
+                )
+            )
+            record_tenant_event(
+                s,
+                tenant_id=plan.tenant_id,
+                actor_id=None,
+                actor_kind="system",
+                action="ai.plan.plan_recovered",
+                resource_kind="ai_plan",
+                resource_id=plan.id,
+                outcome="success",
+                correlation_id=f"plan-recovery-{plan.id}",
+                metadata=None,
+            )
+            recovered.append(plan.id)
+    return recovered

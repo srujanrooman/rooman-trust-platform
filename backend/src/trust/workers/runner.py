@@ -576,6 +576,14 @@ def run() -> None:
                         except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
                             log.exception("periodic contract sweep error")
                         try:
+                            run_periodic_privacy_sweeps(engine)
+                        except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
+                            log.exception("periodic privacy sweep error")
+                        try:
+                            run_periodic_plan_sweeps(engine)
+                        except Exception:  # noqa: BLE001 - sweep errors must not crash worker loop
+                            log.exception("periodic ai plan sweep error")
+                        try:
                             sec_res = run_periodic_security_sweeps(engine)
                             for _ in range(sec_res.get("alerts_retried", 0)):
                                 metrics.record_job(
@@ -617,6 +625,52 @@ def run_periodic_contract_sweeps(engine: Engine) -> dict[str, int]:
         for k, v in res.items():
             totals[k] = totals.get(k, 0) + v
     return totals
+
+
+def run_periodic_privacy_sweeps(engine: Engine) -> dict[str, int]:
+    """Raise privacy incident / DSAR deadline reminders for every active tenant."""
+    from trust.modules.notifications.events import privacy_deadline_subscription
+    from trust.modules.privacy_compliance.reminders import (
+        parse_reminder_hours,
+        run_deadline_reminder_sweep,
+    )
+    from trust.platform.context import build_context
+
+    settings = get_settings()
+    ctx = build_context(settings, engine, event_subscriptions=[privacy_deadline_subscription()])
+    hours = parse_reminder_hours(settings.privacy_reminder_hours)
+    with unscoped_session(engine) as s:
+        tenant_ids = list(s.execute(select(Tenant.id).where(Tenant.status == "active")).scalars())
+    raised = 0
+    for tid in tenant_ids:
+        try:
+            raised += run_deadline_reminder_sweep(ctx, tid, hours=hours)
+        except Exception:  # noqa: BLE001 - one tenant must not block the others
+            log.exception("privacy reminder sweep failed", extra={"ctx": {"tenant_id": str(tid)}})
+    return {"reminders_raised": raised}
+
+
+def run_periodic_plan_sweeps(engine: Engine) -> dict[str, int]:
+    """Recover AI action plans orphaned in 'executing' by a crashed runner, per active tenant."""
+    from datetime import timedelta
+
+    from trust.modules.trust_ai.plan_service import recover_stuck_plans
+    from trust.platform.context import build_context
+
+    settings = get_settings()
+    ctx = build_context(settings, engine)
+    timeout = timedelta(seconds=settings.ai_plan_execution_timeout_seconds)
+    with unscoped_session(engine) as s:
+        tenant_ids = list(s.execute(select(Tenant.id).where(Tenant.status == "active")).scalars())
+    recovered = 0
+    for tid in tenant_ids:
+        try:
+            ids = recover_stuck_plans(ctx, tid, timeout=timeout)
+        except Exception:  # noqa: BLE001 - one tenant must not block the others
+            log.exception("ai plan recovery failed", extra={"ctx": {"tenant_id": str(tid)}})
+            continue
+        recovered += len(ids)
+    return {"plans_recovered": recovered}
 
 
 def run_periodic_security_sweeps(engine: Engine) -> dict[str, int]:
