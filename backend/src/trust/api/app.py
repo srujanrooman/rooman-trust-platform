@@ -65,6 +65,7 @@ from trust.platform.identity.mailer import Mailer
 from trust.platform.identity.oidc import JwksProvider
 from trust.platform.identity.router import router as identity_router
 from trust.platform.identity.saml_router import router as saml_router
+from trust.platform.links.router import router as links_router
 from trust.platform.security_audit.router import router as security_audit_router
 from trust.platform.security_audit.ueba_router import router as ueba_router
 from trust.platform.sign.router import router as sign_router
@@ -282,6 +283,7 @@ def create_app(
     app.include_router(vault_router)
     app.include_router(trust_ai_router)
     app.include_router(trust_ai_plan_router)
+    app.include_router(links_router)
     app.include_router(ai_agents_router)
     app.include_router(ai_training_router)
     app.include_router(privacy_router)
