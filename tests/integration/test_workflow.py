@@ -288,3 +288,53 @@ def test_workflow_assign_cross_tenant_assignee_denied(api: Api) -> None:
         json={"assignee_id": owner_b.user_id},
     )
     assert r.status_code == 404, r.text
+
+
+def test_workflow_task_lists_are_paged(api: Api) -> None:
+    owner = api.signup("Workflow Paging Owner")
+    headers = owner.auth
+    created = {_create_task(api, headers, f"Task {i}") for i in range(5)}
+
+    def get(path: str):  # type: ignore[no-untyped-def]
+        return api.client.get(f"/api/v1/workflow/tasks{path}", headers=headers)
+
+    default = get("").json()
+    assert default["total"] == 5 and default["limit"] == 50 and default["offset"] == 0
+
+    seen: list[str] = []
+    for offset in (0, 2, 4):
+        page = get(f"?limit=2&offset={offset}").json()
+        assert page["total"] == 5 and page["limit"] == 2 and page["offset"] == offset
+        seen += [t["id"] for t in page["items"]]
+    assert len(seen) == 5 and set(seen) == created  # no repeats, none skipped
+
+    for bad in ("?limit=0", "?limit=101", "?offset=-1"):
+        assert get(bad).status_code == 422, bad
+
+
+def test_workflow_overdue_and_workflow_lists_are_paged(api: Api) -> None:
+    owner = api.signup("Workflow Paging Overdue Owner")
+    headers = owner.auth
+    for i in range(3):
+        r = api.client.post(
+            "/api/v1/workflow/tasks",
+            headers=headers,
+            json={
+                "title": f"Late {i}",
+                "due_at": (datetime.now(UTC) - timedelta(days=i + 1)).isoformat(),
+            },
+        )
+        assert r.status_code == 201, r.text
+
+    first = api.client.get("/api/v1/workflow/tasks/overdue?limit=2", headers=headers).json()
+    assert first["total"] == 3 and len(first["items"]) == 2 and first["limit"] == 2
+    # oldest due date first
+    assert [t["title"] for t in first["items"]] == ["Late 2", "Late 1"]
+    rest = api.client.get("/api/v1/workflow/tasks/overdue?limit=2&offset=2", headers=headers).json()
+    assert [t["title"] for t in rest["items"]] == ["Late 0"]
+
+    flows = api.client.get("/api/v1/workflows?limit=10", headers=headers)
+    assert flows.status_code == 200, flows.text
+    body = flows.json()
+    assert set(body) == {"items", "total", "limit", "offset"} and body["limit"] == 10
+    assert api.client.get("/api/v1/workflows?limit=101", headers=headers).status_code == 422

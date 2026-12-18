@@ -10,12 +10,15 @@ import {
   Card,
   Input,
   PageHeader,
+  Pagination,
   StatCard,
   Table,
   TableContainer,
   Td,
   Th,
 } from '../../shared/theme'
+
+const PAGE_SIZE = 25
 
 interface WorkflowTask {
   id: string
@@ -34,13 +37,16 @@ export function WorkflowPage() {
   const [taskType, setTaskType] = useState('approval')
   const [dueAt, setDueAt] = useState('')
   const [showOverdueOnly, setShowOverdueOnly] = useState(false)
+  const [offset, setOffset] = useState(0)
   const [feedback, setFeedback] = useState<string | null>(null)
 
   const tasksQuery = useQuery({
-    queryKey: ['workflow-tasks', showOverdueOnly],
+    queryKey: ['workflow-tasks', showOverdueOnly, offset],
     queryFn: () =>
-      apiFetch<{ items: WorkflowTask[] }>(
-        showOverdueOnly ? '/api/v1/workflow/tasks/overdue' : '/api/v1/workflow/tasks',
+      apiFetch<{ items: WorkflowTask[]; total?: number }>(
+        `${
+          showOverdueOnly ? '/api/v1/workflow/tasks/overdue' : '/api/v1/workflow/tasks'
+        }?limit=${PAGE_SIZE}&offset=${offset}`,
       ),
   })
 
@@ -93,9 +99,13 @@ export function WorkflowPage() {
       />
 
       <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard label="Total Tasks" value={tasks.length} accent="blue" />
-        <StatCard label="Open / Pending" value={pendingCount} accent="warning" />
-        <StatCard label="Completed" value={completedCount} accent="success" />
+        <StatCard
+          label="Total Tasks"
+          value={tasksQuery.data?.total ?? tasks.length}
+          accent="blue"
+        />
+        <StatCard label="Open / Pending (this page)" value={pendingCount} accent="warning" />
+        <StatCard label="Completed (this page)" value={completedCount} accent="success" />
       </div>
 
       {feedback && (
@@ -147,7 +157,14 @@ export function WorkflowPage() {
       <Card padded>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-sm font-semibold">Tasks</h2>
-          <Button variant="secondary" size="sm" onClick={() => setShowOverdueOnly((v) => !v)}>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setShowOverdueOnly((v) => !v)
+              setOffset(0)
+            }}
+          >
             {showOverdueOnly ? 'Show All' : 'Show Overdue Only'}
           </Button>
         </div>
@@ -214,6 +231,13 @@ export function WorkflowPage() {
             </tbody>
           </Table>
         </TableContainer>
+        <Pagination
+          className="mt-3"
+          offset={offset}
+          limit={PAGE_SIZE}
+          total={tasksQuery.data?.total ?? 0}
+          onChange={setOffset}
+        />
       </Card>
     </div>
   )

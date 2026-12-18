@@ -71,24 +71,31 @@ def list_standalone_tasks(
     status: str | None = Query(default=None, pattern="^(pending|in_progress|completed|rejected)$"),
     assignee_id: uuid.UUID | None = Query(default=None),
     include_overdue: bool = Query(default=False),
+    limit: int = Query(default=service.DEFAULT_PAGE_SIZE, ge=1, le=service.MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
-    items = service.list_tasks(
+    """Paged task list: ``{items, total, limit, offset}``."""
+    page = service.list_tasks(
         get_ctx(request),
         p,
         status=status,
         assignee_id=assignee_id,
         include_overdue=include_overdue,
+        limit=limit,
+        offset=offset,
     )
-    return {"items": [TaskOut(**i) for i in items]}
+    return {**page, "items": [TaskOut(**i) for i in page["items"]]}
 
 
 @router.get("/workflow/tasks/overdue")
 def list_overdue_tasks(
     request: Request,
     p: Principal = Depends(get_principal),
+    limit: int = Query(default=service.DEFAULT_PAGE_SIZE, ge=1, le=service.MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
-    items = service.get_overdue_tasks(get_ctx(request), p)
-    return {"items": [TaskOut(**i) for i in items]}
+    page = service.get_overdue_tasks(get_ctx(request), p, limit=limit, offset=offset)
+    return {**page, "items": [TaskOut(**i) for i in page["items"]]}
 
 
 @router.get("/workflow/tasks/{task_id}")
@@ -176,8 +183,10 @@ def create_workflow(
 def list_workflows(
     request: Request,
     p: Principal = Depends(get_principal),
+    limit: int = Query(default=service.DEFAULT_PAGE_SIZE, ge=1, le=service.MAX_PAGE_SIZE),
+    offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
-    return {"items": service.list_workflows(get_ctx(request), p)}
+    return service.list_workflows(get_ctx(request), p, limit=limit, offset=offset)
 
 
 @router.get("/workflows/{workflow_id}")

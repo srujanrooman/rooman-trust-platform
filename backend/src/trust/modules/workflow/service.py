@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -26,9 +27,37 @@ from trust.platform.tenancy.models import Membership
 from trust.shared.db import tenant_session
 from trust.shared.errors import Conflict, Forbidden, NotFound, ValidationFailed
 
+DEFAULT_PAGE_SIZE = 50
+MAX_PAGE_SIZE = 100
+
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+def _page[Row](
+    s: Session,
+    stmt: Any,
+    order_by: list[Any],
+    limit: int,
+    offset: int,
+    view: Callable[[Row], dict[str, Any]],
+) -> dict[str, Any]:
+    """Run ``stmt`` as one bounded page: ``{items, total, limit, offset}``.
+
+    ``limit`` is clamped to 1..MAX_PAGE_SIZE and ``offset`` to >= 0. Callers pass a total
+    ordering (ending in ``id``) so consecutive pages never repeat or skip rows.
+    """
+    limit = max(1, min(limit, MAX_PAGE_SIZE))
+    offset = max(0, offset)
+    total = s.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rows = s.scalars(stmt.order_by(*order_by).limit(limit).offset(offset)).all()
+    return {
+        "items": [view(r) for r in rows],
+        "total": int(total),
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 def _audit(
@@ -147,8 +176,10 @@ def list_tasks(
     status: str | None = None,
     assignee_id: uuid.UUID | None = None,
     include_overdue: bool = False,
-) -> list[dict[str, Any]]:
-    """List standalone workflow tasks for the tenant. Requires document.read permission."""
+    limit: int = DEFAULT_PAGE_SIZE,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """One page of standalone workflow tasks (newest first). Requires document.read permission."""
     _require_permission(p, "document.read")
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
         stmt = select(WorkflowTask).where(WorkflowTask.tenant_id == p.tenant_id)
@@ -156,9 +187,14 @@ def list_tasks(
             stmt = stmt.where(WorkflowTask.status == status)
         if assignee_id is not None:
             stmt = stmt.where(WorkflowTask.assignee_id == assignee_id)
-        stmt = stmt.order_by(WorkflowTask.updated_at.desc())
-        tasks = s.scalars(stmt).all()
-        return [_task_view(t) for t in tasks]
+        return _page(
+            s,
+            stmt,
+            [WorkflowTask.updated_at.desc(), WorkflowTask.id.asc()],
+            limit,
+            offset,
+            _task_view,
+        )
 
 
 def get_task(ctx: PlatformContext, p: Principal, task_id: uuid.UUID) -> dict[str, Any]:
@@ -276,23 +312,26 @@ def reject_task(
         return _task_view(task)
 
 
-def get_overdue_tasks(ctx: PlatformContext, p: Principal) -> list[dict[str, Any]]:
-    """Return tasks whose due_at has passed and are not completed/rejected."""
+def get_overdue_tasks(
+    ctx: PlatformContext,
+    p: Principal,
+    *,
+    limit: int = DEFAULT_PAGE_SIZE,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """One page of tasks whose due_at has passed and are not completed/rejected (oldest due first)."""
     _require_permission(p, "document.read")
     now = _now()
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        stmt = (
-            select(WorkflowTask)
-            .where(
-                WorkflowTask.tenant_id == p.tenant_id,
-                WorkflowTask.due_at.is_not(None),
-                WorkflowTask.due_at < now,
-                WorkflowTask.status.not_in(("completed", "rejected")),
-            )
-            .order_by(WorkflowTask.due_at.asc())
+        stmt = select(WorkflowTask).where(
+            WorkflowTask.tenant_id == p.tenant_id,
+            WorkflowTask.due_at.is_not(None),
+            WorkflowTask.due_at < now,
+            WorkflowTask.status.not_in(("completed", "rejected")),
         )
-        tasks = s.scalars(stmt).all()
-        return [_task_view(t) for t in tasks]
+        return _page(
+            s, stmt, [WorkflowTask.due_at.asc(), WorkflowTask.id.asc()], limit, offset, _task_view
+        )
 
 
 # ------------------------------------------------------------------ State-machine workflows
@@ -334,13 +373,25 @@ def _workflow_dict(w: Workflow, tasks: list[WorkflowTask] | None = None) -> dict
     return data
 
 
-def list_workflows(ctx: PlatformContext, p: Principal) -> list[dict[str, Any]]:
-    """List workflows belonging to the caller's tenant."""
+def list_workflows(
+    ctx: PlatformContext,
+    p: Principal,
+    *,
+    limit: int = DEFAULT_PAGE_SIZE,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """One page of workflows belonging to the caller's tenant (newest first)."""
     authorize(p, "workflow.task.complete")
     _ensure_internal(p)
     with tenant_session(p.tenant_id, ctx.engine, p.user_id) as s:
-        rows = s.execute(select(Workflow).order_by(Workflow.created_at.desc())).scalars().all()
-        return [_workflow_dict(w) for w in rows]
+        return _page(
+            s,
+            select(Workflow),
+            [Workflow.created_at.desc(), Workflow.id.asc()],
+            limit,
+            offset,
+            _workflow_dict,
+        )
 
 
 def get_workflow(ctx: PlatformContext, p: Principal, workflow_id: uuid.UUID) -> dict[str, Any]:
